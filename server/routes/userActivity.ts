@@ -44,21 +44,6 @@ userActivityRouter.post('/events', asyncHandler(async (req, res) => {
   return res.status(202).json({ accepted: rows.length });
 }));
 
-function getAuthUserFullName(user: any): string | null {
-  const ssoIdentity = user?.identities?.find((identity: any) => String(identity.provider || '').toLowerCase().startsWith('sso:'));
-  const claims = { ...(user?.user_metadata || {}), ...(ssoIdentity?.identity_data || {}) } as Record<string, unknown>;
-  const candidates = [
-    claims.full_name,
-    claims.name,
-    claims.display_name,
-    claims.displayName,
-    [claims.given_name || claims.givenName || claims.first_name || claims.firstName, claims.family_name || claims.familyName || claims.surname || claims.last_name || claims.lastName]
-      .filter((part) => typeof part === 'string' && part.trim())
-      .join(' ')
-  ];
-  return (candidates.find((value) => typeof value === 'string' && value.trim()) as string | undefined)?.trim() || null;
-}
-
 userActivityRouter.get('/audit-log', asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const admin = await requireAdmin(req, res);
@@ -79,25 +64,13 @@ userActivityRouter.get('/audit-log', asyncHandler(async (req, res) => {
 
   const events = data ?? [];
   const actorIds = [...new Set(events.map((event: any) => event.actor_id).filter((id: unknown): id is string => typeof id === 'string'))];
-  const names = new Map<string, string>();
-  if (actorIds.length) {
-    const { data: profiles, error: profilesError } = await admin.serviceSupabase
-      .from('profiles')
-      .select('id,preferred_name')
-      .in('id', actorIds);
-    if (profilesError) console.error(`[Admin Audit Log] Profile name lookup failed requestId=${getRequestId(req)}`, profilesError.message);
-    for (const profile of profiles ?? []) {
-      if (typeof profile.preferred_name === 'string' && profile.preferred_name.trim()) names.set(profile.id, profile.preferred_name.trim());
-    }
+  const authUsers = await Promise.all(actorIds.map(async (id) => {
+    const { data: result, error: userError } = await admin.serviceSupabase.auth.admin.getUserById(id);
+    if (userError) console.error(`[Admin Audit Log] Account email lookup failed requestId=${getRequestId(req)} actorId=${id}`, userError.message);
+    const email = result?.user?.email;
+    return [id, typeof email === 'string' && email.trim() ? email.trim() : null] as const;
+  }));
+  const emails = new Map(authUsers);
 
-    const idsNeedingAuthLookup = actorIds.filter((id) => !names.has(id));
-    const authUsers = await Promise.all(idsNeedingAuthLookup.map(async (id) => {
-      const { data: result, error: userError } = await admin.serviceSupabase.auth.admin.getUserById(id);
-      if (userError) console.error(`[Admin Audit Log] Account name lookup failed requestId=${getRequestId(req)} actorId=${id}`, userError.message);
-      return [id, getAuthUserFullName(result?.user)] as const;
-    }));
-    for (const [id, name] of authUsers) if (name) names.set(id, name);
-  }
-
-  return res.json({ events: events.map((event: any) => ({ ...event, actor_name: event.actor_id ? names.get(event.actor_id) ?? null : null })) });
+  return res.json({ events: events.map((event: any) => ({ ...event, actor_email: event.actor_id ? emails.get(event.actor_id) ?? null : null })) });
 }));
