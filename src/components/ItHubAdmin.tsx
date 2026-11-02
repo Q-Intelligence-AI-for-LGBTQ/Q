@@ -41,6 +41,11 @@ export default function ItHubAdmin() {
       cache: 'no-store',
       headers: { Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json', ...options?.headers }
     });
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!contentType.toLowerCase().includes('application/json')) {
+      if (!response.ok) throw new Error(`The IT Hub API returned an unexpected response (${response.status}). Check that the site API is deployed and reachable.`);
+      throw new Error('The IT Hub API returned HTML instead of JSON. Check the API route deployment.');
+    }
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'The IT Hub request failed.');
     return result;

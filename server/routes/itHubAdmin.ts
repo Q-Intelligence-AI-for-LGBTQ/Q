@@ -55,6 +55,11 @@ itHubAdminRouter.get('/supabase-diagnostics', asyncHandler(async (req, res) => {
         ? 'Supabase rejected the diagnostics token. Check its analytics log read permission and project access.'
         : `Supabase diagnostics are temporarily unavailable (${status}).` });
     }
+    const logsContentType = logsResponse.headers.get('content-type') ?? '';
+    if (!logsContentType.toLowerCase().includes('application/json')) {
+      console.error('[IT Hub] Supabase logs endpoint returned an unexpected content type:', logsContentType || 'missing');
+      return res.status(502).json({ error: 'Supabase returned an unexpected response for project logs. Check the Management API endpoint and token permissions.' });
+    }
     const [logsPayload, metricsText] = await Promise.all([logsResponse.json(), metricsResponse.text()]);
     if (logsPayload?.error) return res.status(502).json({ error: 'Supabase could not run the recent log query.' });
     return res.json({ logs: Array.isArray(logsPayload?.result) ? logsPayload.result.slice(0, 50) : [], metrics: metricsText.slice(0, 120000), checkedAt: Date.now() });
