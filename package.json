@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "packageManager": "npm@11.20.0",
   "scripts": {
     "check:staff-chat": "tsx scripts/check-staff-chat.ts",
     "check:staff-chat-notifications": "tsx scripts/check-staff-chat-notifications.ts",
@@ -68,6 +69,7 @@
     "supabase": "^2.121.0",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
+    "turbo": "^2.11.10",
     "typescript": "~5.8.2",
     "vite": "^6.4.5"
   }

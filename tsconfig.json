@@ -28,7 +28,6 @@
     "build",
     "coverage",
     "supabase/functions",
-    "site-tests/q-playwright-tests",
     "it-hub"
   ]
 }
