@@ -92,7 +92,7 @@ export default function CommsPortal({ onSignOut }: { onSignOut: () => Promise<vo
     if (!client) throw new Error('Q sign-in is not configured. Contact an Admin.');
     const { data } = await client.auth.getSession();
     if (!data.session) throw new Error('Sign in to Q to use communications.');
-    const response = await fetch(`/api/comms${mode}${path}`, { ...init, credentials: 'same-origin', cache: 'no-store', signal, headers: { ...(init.body && typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...(init.headers || {}) } });
+    const response = await fetch(`/api/comms${mode}${path}`, { ...init, credentials: 'same-origin', cache: 'no-store', signal, headers: { ...(init.body && typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...(init.headers || {}), Authorization: `Bearer ${data.session.access_token}` } });
     if (!response.ok) { const result = await response.json().catch(() => ({})); throw new Error(result.error || 'Unable to complete this email request.'); }
     return response;
   }
