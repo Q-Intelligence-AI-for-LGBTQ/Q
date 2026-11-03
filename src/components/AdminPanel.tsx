@@ -722,7 +722,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
           {showAdminFunctions && <div className="flex items-center justify-between gap-4">
             <div>
               <p className="text-sm font-semibold text-white">Live site</p>
-              <p className="mt-1 text-sm text-slate-400">When on, the public can access the site. When off, visitors can only see the waitlist.</p>
+              <p className="mt-1 text-sm text-slate-400">When on, the public can access the site. When off, visitors see the maintenance page.</p>
             </div>
             <button
               type="button"
@@ -745,7 +745,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
         </div>}</>}
 
         {view === "settings" && <>{showAdminFunctions && <div className="mt-6 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">
-          Current status: {enabled ? 'Live site enabled' : 'Waitlist enabled'}
+          Current status: {enabled ? 'Live site enabled' : 'Maintenance page enabled'}
         </div>}</>}
 
         {view === "publishing" && <>{showAdminFunctions && <HelpVideoAdmin />}</>}
