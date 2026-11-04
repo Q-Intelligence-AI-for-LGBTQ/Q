@@ -115,7 +115,9 @@ export function OnlinePresenceProvider({ children }: { children: React.ReactNode
         const topics = new Set([access.publishTopic, ...(viewing ? access.readTopics : [])]);
         for (const topic of topics) {
           const reading = viewing && access.readTopics.includes(topic);
-          const channel = client!.channel(topic, { config: { private: true, presence: { key: userId!, enabled: reading } } });
+          // Accounts must publish presence outside the CRM too; otherwise staff only
+          // see users who have the Online Users page open themselves.
+          const channel = client!.channel(topic, { config: { private: true, presence: { key: userId! } } });
           channels.set(topic, channel);
           if (topic === access.publishTopic) publish = channel;
           if (reading) channel.on('presence', { event: 'sync' }, scheduleResolve);
