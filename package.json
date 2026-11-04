@@ -1,5 +1,5 @@
 {
-  "name": "react-example",
+  "name": "q-platform",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -28,7 +28,7 @@
     "check:paypal": "node scripts/check-paypal-plans.mjs",
     "check:ai-safety": "tsx scripts/check-ai-safety.ts",
     "check:local-ai": "tsx scripts/check-local-ai.ts",
-    "clean": "rm -rf dist server.js",
+    "clean": "node -e \"for (const path of ['dist', 'server.js']) require('node:fs').rmSync(path, { recursive: true, force: true })\"",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "check:crm-workspace": "tsx scripts/check-crm-workspace.ts"
