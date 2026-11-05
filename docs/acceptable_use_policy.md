@@ -10,6 +10,10 @@ operator: Scott Harvey-Whittle trading as SHW Digital Services
 
 # Acceptable Use Policy
 
+## Account restrictions
+
+Q may restrict or suspend access to an account for abuse or safety reasons. Administrators may use account email and a keyed hash of a previously observed IP address to apply a time-limited or lifetime restriction and to identify repeated registrations. IP-based signals are not proof that two accounts belong to the same person, because people can share networks or change addresses. See [Customer access bans and abuse prevention](customer-access-bans.md) for how these signals are handled.
+
 ## 1. Purpose
 
 This Acceptable Use Policy ("AUP") forms part of the **Terms of Service** for **Q Intelligence**, operated by **Scott Harvey-Whittle trading as SHW Digital Services**.

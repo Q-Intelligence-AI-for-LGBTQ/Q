@@ -1,0 +1,9 @@
+# Customer access bans and abuse prevention
+
+Administrators can temporarily or permanently block a customer account from Q. When available, the account's email address and a keyed, one-way hash of the IP address observed by Q at an authenticated sign-in are used to recognise that account and optionally deter repeat signups from the same network. Q does not retain the raw IP address for this feature. The signal may also include the Q account ID, a limited user-agent string, and timestamps. These records are restricted to the server and administrators.
+
+IP matching is an imperfect signal: a shared household, workplace, school, mobile carrier, VPN or other network can expose multiple people to the same IP address. It can also fail to recognise a person whose address changes. Administrators should review the account and available signals before applying an IP-wide block. A ban applied to an account is enforced through Supabase Auth; active email or IP matches are checked when an authenticated access signal is recorded. Sign-up may complete at the identity provider before Q can evaluate the signal, so an attempted registration can be created and then denied access.
+
+Ban records include the selected account, email hash, optional IP hash, administrator, reason, creation time, start time, expiry time (or no expiry for a lifetime ban), and revocation time. These records are retained while needed to enforce or audit the decision and should be reviewed under Q's applicable retention policy. Do not put sensitive personal information in the reason field.
+
+This feature is for account abuse and safety enforcement. It is not a substitute for identity verification or a determination that people sharing an IP address are the same person. Administrators can revoke an active ban; a revoked ban does not restore an account that was separately deleted or otherwise disabled.

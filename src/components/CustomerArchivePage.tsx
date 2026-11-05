@@ -19,6 +19,9 @@ export default function CustomerArchivePage() {
   const [status, setStatus] = useState('');
   const [deletePrompt, setDeletePrompt] = useState(false);
   const [deleteResults, setDeleteResults] = useState<{ name: string; ok: boolean; message: string }[] | null>(null);
+  const [banDays,setBanDays]=useState('30');
+  const [banReason,setBanReason]=useState('');
+  const [includeIp,setIncludeIp]=useState(false);
 
   async function authHeaders() {
     const { data } = await getSupabaseClient()!.auth.getSession();
@@ -104,6 +107,19 @@ export default function CustomerArchivePage() {
     setDeleteResults(results); setStatus('Deletion finished. Review the result for each selected account.'); setBusy(false);
   }
 
+  async function banSelectedCustomer() {
+    if(busy||selectedCustomers.length!==1)return;
+    const customer=selectedCustomers[0];
+    setBusy(true);setError('');setStatus('');
+    try {
+      const days=banDays==='lifetime'?null:Number(banDays);
+      const response=await fetch('/api/v1/admin/customer-bans',{method:'POST',headers:await authHeaders(),cache:'no-store',body:JSON.stringify({email:customer.email,userId:customer.id,days,reason:banReason,includeIp})});
+      const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not ban this customer.');
+      setStatus(`Access ban applied to ${customer.email}${days===null?' for life':` for ${days} days`}.${includeIp?' The recorded signup IP is included where available.':''}`);setBanReason('');
+    } catch(e){setError(e instanceof Error?e.message:'Could not ban this customer.');}
+    finally{setBusy(false);}
+  }
+
   return <main className="mx-auto w-full max-w-6xl text-slate-100">
     <section className="rounded-3xl border border-amber-400/20 bg-amber-500/5 p-4 sm:p-6"><div className="flex items-start gap-3"><ShieldAlert className="mt-1 h-5 w-5 shrink-0 text-amber-300"/><div><h2 className="font-bold text-amber-100">Administrator-only customer data</h2><p className="mt-1 text-sm leading-6 text-slate-300">The ZIP contains private account and support records. Keep it in an approved secure location and handle it according to your retention policy. Account deletion is a separate choice after the download.</p></div></div></section>
 
@@ -129,7 +145,8 @@ export default function CustomerArchivePage() {
     {error && <p role="alert" className="mt-5 rounded-xl border border-rose-400/30 bg-rose-500/10 p-4 text-sm text-rose-200">{error}</p>}
     {status && <p role="status" className="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-500/5 p-4 text-sm text-emerald-100">{status}</p>}
     {deleteResults && <section aria-label="Deletion results" className="mt-5 rounded-2xl border border-white/10 bg-slate-900/70 p-4"><h2 className="font-bold">Deletion results</h2><ul className="mt-3 space-y-2">{deleteResults.map((result, index) => <li key={`${result.name}-${index}`} className={`rounded-lg p-3 text-sm ${result.ok ? 'bg-emerald-500/10 text-emerald-100' : 'bg-rose-500/10 text-rose-100'}`}><strong>{result.name}:</strong> {result.message}</li>)}</ul></section>}
-    <section className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/70 p-4"><p className="text-sm text-slate-300">The archive includes account-linked Q records and available private support attachments. The ZIP must finish downloading before deletion can be offered.</p><button type="button" onClick={() => void createArchive()} disabled={busy || !selected.length} className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-bold text-white hover:bg-violet-500 disabled:opacity-50"><Archive className="h-4 w-4"/>{busy ? 'Preparing…' : `Archive ${selected.length || ''} customer${selected.length === 1 ? '' : 's'}`}</button></section>
+    <section className="mt-5 rounded-2xl border border-rose-400/20 bg-rose-500/5 p-4"><h2 className="font-bold text-rose-100">Ban customer access</h2><p className="mt-1 text-sm text-slate-300">Select exactly one customer above. Q records their email and, when available, a keyed hash of the IP address seen at sign-in. Raw IP addresses are not retained. IP matching can affect other people on shared networks.</p><div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-sm text-slate-300">Duration<select value={banDays} disabled={busy} onChange={e=>setBanDays(e.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-white/10 bg-slate-950 px-3 text-white"><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="lifetime">Lifetime</option></select></label><label className="text-sm text-slate-300">Reason (internal)<input maxLength={500} value={banReason} onChange={e=>setBanReason(e.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-white/10 bg-slate-950 px-3 text-white"/></label></div><label className="mt-3 flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={includeIp} onChange={e=>setIncludeIp(e.target.checked)}/>Also block signups from this customer’s recorded IP</label><button type="button" onClick={()=>void banSelectedCustomer()} disabled={busy||selectedCustomers.length!==1||!banReason.trim()} className="mt-4 min-h-11 rounded-xl bg-rose-700 px-4 font-semibold text-white disabled:opacity-50">{selectedCustomers.length===1?'Apply ban':'Select exactly one customer to ban'}</button></section>
+    <section className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/70 p-4"><p className="text-sm text-slate-300">The archive includes account-linked Q records and available private support attachments. The ZIP must finish downloading before deletion can be offered.</p><button type="button" onClick={() => void createArchive()} disabled={busy || !selected.length} className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-bold text-white hover:bg-violet-500 disabled:opacity-50"><Archive className="h-4 w-4"/>{busy ? 'Preparing…' : `Archive ${selected.length || ''} customer${selected.length === 1 ? '' : 's'}`}</button></section>
 
     {deletePrompt && <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/80 p-4"><section role="alertdialog" aria-modal="true" aria-labelledby="archive-delete-title" className="w-full max-w-lg rounded-2xl border border-white/15 bg-slate-900 p-5 shadow-2xl"><div className="flex items-start gap-3"><Download className="mt-1 h-5 w-5 text-emerald-300"/><div><h2 id="archive-delete-title" className="text-lg font-bold">ZIP downloaded</h2><p className="mt-2 text-sm leading-6 text-slate-300">Would you like to delete {selectedCustomers.length === 1 ? <strong>{selectedCustomers[0]?.name}</strong> : <strong>these {selectedCustomers.length} customer accounts</strong>} from Supabase? This removes the Q login and account-linked data covered by account deletion rules. PayPal subscriptions must be resolved first; some financial, security and support records may remain under retention rules. Already-issued access tokens may stay valid until they expire.</p><p className="mt-3 text-xs text-slate-400">Yes processes accounts individually; any blocked accounts remain and are reported. No keeps them in Q.</p></div></div><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setDeletePrompt(false)} className={button}>No, keep in Q</button><button type="button" disabled={busy} onClick={() => void deleteArchivedCustomers()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-rose-700 px-4 py-2 text-sm font-bold text-white hover:bg-rose-600 disabled:opacity-50"><Trash2 className="h-4 w-4"/>Yes, delete</button></div></section></div>}
   </main>;

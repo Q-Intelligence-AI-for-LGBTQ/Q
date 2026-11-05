@@ -45,4 +45,28 @@ if (new URL(origin).protocol === 'https:') {
 }
 const report={checkedAt:new Date().toISOString(),origin,scope:'Public HTML, initial assets, redirects and TLS. Not a malware scan, Search Console integration or trust-score guarantee.',findings};
 await fs.mkdir('artifacts',{recursive:true}); await fs.writeFile('artifacts/public-trust-audit.json',JSON.stringify(report,null,2)+'\n');
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const summary = [
+    '## Public website trust checks',
+    '',
+    `Checked ${report.checkedAt} at ${origin}.`,
+    '',
+    '| Check | Result | Details |',
+    '| --- | --- | --- |',
+    ...findings.map(item => {
+      const details = [
+        item.error,
+        item.status && `HTTP ${item.status}`,
+        item.daysRemaining !== undefined && `${item.daysRemaining} days TLS remaining`,
+        item.issuer && `Certificate issuer ${item.issuer}`,
+        item.chain?.map(hop => `${hop.status} ${hop.url}`).join(' → '),
+      ].filter(Boolean).join('; ');
+      return `| ${item.check} | ${item.pass ? 'PASS' : 'FAIL'} | ${details.replaceAll('|', '\\|')} |`;
+    }),
+    '',
+    `Scope: ${report.scope}`,
+    '',
+  ].join('\n');
+  await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
+}
 console.log(JSON.stringify(report,null,2)); if(findings.some(item=>!item.pass))process.exitCode=1;

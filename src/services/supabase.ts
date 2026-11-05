@@ -89,6 +89,19 @@ export async function signInWithMicrosoftForCrm() {
 }
 
 // Map Supabase User to App AuthUser
+// Record a privacy-minimised access signal after each authenticated browser session.
+// Run outside the auth callback to avoid re-entering Supabase's auth lock.
+const accessSignalClient = getSupabaseClient();
+accessSignalClient?.auth.onAuthStateChange((event, session) => {
+  if (!session || !['SIGNED_IN', 'INITIAL_SESSION', 'TOKEN_REFRESHED'].includes(event)) return;
+  window.setTimeout(async () => {
+    try {
+      const response = await fetch('/api/customer-access/signal', { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${session.access_token}` } });
+      if (response.status === 403) await accessSignalClient.auth.signOut();
+    } catch { /* Access telemetry outage must not break a legitimate sign-in. */ }
+  }, 0);
+});
+
 export function mapSupabaseUser(user: User | null): AuthUser | null {
   if (!user) return null;
   return {

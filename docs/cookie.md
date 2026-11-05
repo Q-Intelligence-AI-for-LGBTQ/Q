@@ -258,6 +258,10 @@ The news relationships and Help Video step fields do not add a separate tracking
 
 The CRM saves unfinished forms as you type in account-scoped browser session storage under `q-crm-draft-v1:` keys. This includes news/update and Help Video details, customer notes/tasks, product and user creation, payment details, support replies, email recipients/subject/body, attachment references and personalised template values. Customer and mailbox drafts use separate keys. Draft recovery is plaintext, lasts within the browser tab's session, and is cleared on Q logout. Successful form submission clears the relevant creation draft. Selected video files that have not finished uploading must be selected again after a refresh. A legacy news draft in local storage is recovered into session storage when available and then removed from local storage.
 
+## Customer access restriction signals
+
+Q may record a keyed, one-way hash of an IP address observed when an authenticated account connects, together with the account ID, an email hash, a limited user-agent string and timestamps. This supports administrator decisions to restrict abusive accounts and identify repeated registrations from a previously blocked email or network. Raw IP addresses are not stored for this feature. IP matching is approximate and can include unrelated people using the same shared network; it can also miss a person whose IP changes. Administrators can apply time-limited or lifetime account bans and optionally include the recorded IP signal. Further details are in [Customer access bans and abuse prevention](customer-access-bans.md).
+
 
 ### Q support access
 
