@@ -1,8 +1,8 @@
 import express from 'express';
 import { createHmac } from 'node:crypto';
 import { asyncHandler } from '../middleware.js';
-import { getServiceSupabase, getAuthenticatedUser } from '../middleware.js';
-import { requireAdmin } from './admin.js';
+import { getAuthenticatedUser } from '../middleware.js';
+import { getServiceSupabase, requireAdmin } from './admin.js';
 import { isUuid, requireExactObject, writeSecurityEvent } from '../security.js';
 
 function digest(value: string) {
