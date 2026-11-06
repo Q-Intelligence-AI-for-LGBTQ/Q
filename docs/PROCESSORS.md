@@ -1,15 +1,24 @@
 ---
 title: Processor Register
 description: Sub-processor and Processor Register for Q Intelligence
-version: 1.6.3
+version: 1.6.4
 effective_date: 02/08/2026
-last_updated: 14/10/2026
+last_updated: 06/11/2026
 website: https://q-ai.online
 operator: Scott Harvey-Whittle trading as SHW Digital Services
 jurisdiction: Worldwide
 ---
 
 # Processor Register
+
+## Merchandise storefront scope
+
+Q's link to [merch.q-ai.online](https://merch.q-ai.online) opens a separate
+Shopify-hosted merchandise storefront. This register describes providers used
+for the Q Intelligence platform at q-ai.online; it is not a processor list for
+merchandise orders. Shopify's role and any providers used for storefront visits,
+checkout, payment and fulfilment are described in the storefront's own legal
+notices and are subject to its configuration and agreements.
 
 ## 1. Purpose
 
@@ -189,6 +198,7 @@ This Register should be read together with:
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 1.6.4 | 06/11/2026 | Clarified that this register covers Q's platform, not separate Shopify merchandise orders. |
 | 1.6.3 | 14/10/2026 | Replaced the CRM mailbox processor disclosure with Microsoft 365 and documented delegated access and unresolved tenant-specific contract/location details. |
 | 1.5.0 | 28/09/2026 | Added Groq hosted AI processing, data retention and US data-location disclosures. |
 | 1.4.0 | 28/09/2026 | Added Brevo Conversations purposes, data categories and support-record handling. |

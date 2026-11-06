@@ -49,6 +49,7 @@ const LaunchLandingPage: React.FC = () => {
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-3 text-right">
           <a href="/news" className="text-xs font-semibold text-purple-100 hover:text-white">{t('landingNews')}</a>
           <a href="/roadmap" className="text-xs font-semibold text-purple-100 hover:text-white">Roadmap</a>
+          <a href="https://merch.q-ai.online" target="_blank" rel="noopener noreferrer" className="rounded-full border border-fuchsia-300/40 bg-fuchsia-400/15 px-4 py-2 text-xs font-bold text-white transition hover:bg-fuchsia-400/25">Shop merchandise</a>
           <span className="hidden text-xs font-semibold text-purple-200/80 sm:inline">{t('landingNowLive')}</span>
         </div>
       </nav>
@@ -77,6 +78,14 @@ const LaunchLandingPage: React.FC = () => {
               className="inline-flex justify-center w-full sm:w-auto items-center rounded-full border border-white/20 bg-white/10 px-5 py-4 text-sm font-semibold text-purple-50 transition hover:bg-white/15"
             >
               {t('landingSeeInside')}
+            </a>
+            <a
+              href="https://merch.q-ai.online"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-full items-center justify-center rounded-full border border-fuchsia-300/40 bg-fuchsia-400/15 px-5 py-4 text-sm font-bold text-white transition hover:bg-fuchsia-400/25 sm:w-auto"
+            >
+              Shop Q merchandise <ArrowRight className="ml-2 h-4 w-4" />
             </a>
           </div>
         </div>
@@ -126,8 +135,9 @@ const MaintenanceLandingPage: React.FC = () => (
     <div className="absolute left-0 top-0 h-[32rem] w-[32rem] max-w-full rounded-full bg-purple-600/20 blur-[140px] pointer-events-none" />
     <div className="absolute bottom-0 right-0 h-[28rem] w-[28rem] max-w-full rounded-full bg-indigo-500/20 blur-[130px] pointer-events-none" />
 
-    <nav className="relative z-10 mx-auto flex w-full max-w-6xl items-center px-4 pb-6 pt-32 sm:px-6 lg:pt-6">
+    <nav className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 pb-6 pt-32 sm:px-6 lg:pt-6">
       <QLogo size="sm" />
+      <a href="https://merch.q-ai.online" target="_blank" rel="noopener noreferrer" className="rounded-full border border-fuchsia-300/40 bg-fuchsia-400/15 px-4 py-2 text-xs font-bold text-white transition hover:bg-fuchsia-400/25">Shop merchandise</a>
     </nav>
 
     <section className="relative z-10 mx-auto max-w-4xl px-4 pb-10 pt-16 text-center sm:px-6 sm:pt-24">
@@ -138,6 +148,7 @@ const MaintenanceLandingPage: React.FC = () => (
         <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-purple-100/80 sm:text-lg">
           We’re making improvements and will be back soon. Thank you for your patience.
         </p>
+        <a href="https://merch.q-ai.online" target="_blank" rel="noopener noreferrer" className="mt-7 inline-flex min-h-12 items-center justify-center rounded-full bg-fuchsia-500 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-fuchsia-950/30 transition hover:bg-fuchsia-400">Shop Q merchandise <ArrowRight className="ml-2 h-4 w-4" /></a>
       </div>
     </section>
 

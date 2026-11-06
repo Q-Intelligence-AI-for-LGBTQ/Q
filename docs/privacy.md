@@ -1,15 +1,28 @@
 ---
 title: Privacy Policy
 description: Privacy Policy for Q Intelligence
-version: 1.5.5
+version: 1.5.6
 effective_date: 02/08/2026
-last_updated: 19/10/2026
+last_updated: 06/11/2026
 applies_to: https://q-ai.online
 owner: Scott Harvey-Whittle trading as SHW Digital Services
 product: Q Intelligence
 ---
 
 # Privacy Policy
+
+## Merchandise storefront
+
+Q Intelligence links to a separate merchandise storefront at
+[merch.q-ai.online](https://merch.q-ai.online), which is hosted by Shopify.
+This Privacy Policy describes Q Intelligence at q-ai.online; it does not replace
+the privacy notice shown on the storefront. If you follow the link, Shopify and
+the storefront operator may collect and process information about your visit,
+checkout and order under the storefront's privacy policy and Shopify's own terms.
+Review those notices before providing information or placing an order. For
+requests about a merchandise order or information collected through that
+storefront, use the contact details in its privacy/contact policies. This does
+not affect rights that apply to processing by Q Intelligence.
 
 ## Staff communications and incoming service events
 
@@ -1005,6 +1018,7 @@ This Privacy Policy should be read together with the Terms of Service,Cookie Pol
 
 Version   Date         Summary
 
+1.5.6     06/11/2026  Clarified the separate Shopify merchandise storefront and its own privacy notices.
 1.5.5     19/10/2026  Described fictional CRM training data, local-only demo interactions and site-wide visit data boundaries.
 1.5.4     14/10/2026  Updated office mailbox, customer-history, support-notification and processor disclosures for Microsoft 365.
 1.5.0     28/09/2026   Added Groq hosted AI provider, retention, data-location and transfer disclosures.

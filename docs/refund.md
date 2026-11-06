@@ -1,12 +1,21 @@
 ---
 title: Refund & Cancellation Policy
 description: Cancellation, refunds and consumer rights for Q Intelligence
-version: 1.0.0
-last_updated: 01/10/2026
+version: 1.1.0
+last_updated: 06/11/2026
 operator: Scott Harvey-Whittle trading as SHW Digital Services
 ---
 
 # Refund & Cancellation Policy
+
+## Merchandise purchases
+
+This Policy covers Q Intelligence digital subscriptions and services. It does
+not set the return, cancellation, delivery or refund terms for merchandise
+orders. Merchandise is purchased through our separate
+[Shopify-hosted storefront](https://merch.q-ai.online), and the policies shown
+there apply to those orders. Contact the storefront using the contact details in
+its order and contact policies. Mandatory consumer rights continue to apply.
 
 Q Intelligence is operated by **Scott Harvey-Whittle trading as SHW Digital
 Services**, United Kingdom. For billing questions, cancellations or refund
@@ -77,6 +86,9 @@ payment provider. This policy does not remove those rights. Contacting us first
 can help resolve a billing issue, but is not a condition that removes legal rights.
 
 ## 6. Related policies and legal information
+
+Version history: 1.1.0 (06/11/2026) — clarified that merchandise orders are
+covered by the separate storefront's refund and returns policies.
 
 - [Terms of Service](/legal/terms)
 - [Subscription Terms](/legal/subscription_terms)

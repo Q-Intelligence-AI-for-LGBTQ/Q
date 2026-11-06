@@ -64,7 +64,7 @@ legalRouter.get('/:page', asyncHandler(async (req, res) => {
         @media(max-width:600px){main{margin:1.5rem auto;padding:0 1rem}h1{font-size:1.75rem}th,td{padding:.5rem}}
       </style></head>
       <body><main><nav><a href="/">← Return to Dashboard</a></nav><article>${html}</article>
-      <footer>${identityDetails()}<p><a href="/about">About us</a> · <a href="/contact">Contact us</a> · <a href="/legal/terms">Terms of Service</a> · <a href="/legal/privacy">Privacy Policy</a> · <a href="/legal/refund">Refund Policy</a></p>© ${new Date().getFullYear()} Q Intelligence. All rights reserved.</footer></main></body></html>`);
+      <footer>${identityDetails()}<p><a href="/about">About us</a> · <a href="/contact">Contact us</a> · <a href="https://merch.q-ai.online" target="_blank" rel="noopener noreferrer">Merchandise</a> · <a href="/legal/terms">Terms of Service</a> · <a href="/legal/privacy">Privacy Policy</a> · <a href="/legal/refund">Refund Policy</a></p>© ${new Date().getFullYear()} Q Intelligence. All rights reserved.</footer></main></body></html>`);
   } catch (error) {
     console.error(`[Legal] Error rendering ${page}:`, error);
     return res.status(404).send('Document not found');

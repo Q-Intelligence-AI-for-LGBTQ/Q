@@ -1,14 +1,25 @@
 ---
 title: Terms of Service
 description: Terms of Service for Q Intelligence
-version: 1.5.5
+version: 1.5.6
 effective_date: 02/08/2026
-last_updated: 19/10/2026
+last_updated: 06/11/2026
 website: https://q-ai.online
 operator: Scott Harvey-Whittle trading as SHW Digital Services
 ---
 
 # Terms of Service
+
+## Merchandise storefront
+
+Q Intelligence provides a link to our merchandise storefront at
+[merch.q-ai.online](https://merch.q-ai.online). The storefront is hosted on
+Shopify and is a separate shopping and checkout service from the Q Intelligence
+platform. Purchases, product terms, delivery, returns and refunds for merchandise
+are governed by the terms and policies displayed on that storefront, not by the
+subscription, billing or refund terms for Q's digital service. Review the
+storefront's terms, privacy, cookie and refund policies before placing an order.
+Nothing in those policies or these Terms limits any mandatory consumer rights.
 
 ## CRM communications and administration
 
@@ -609,6 +620,7 @@ Where there is any conflict between these Terms and a mandatory provision of app
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 1.5.6 | 06/11/2026 | Clarified the separate merchandise storefront and applicable store policies. |
 | 1.5.5 | 19/10/2026 | Described the fictional, client-side CRM training environment and its operational boundaries. |
 | 1.5.4 | 14/10/2026 | Updated CRM communications terms for the Microsoft 365 mail migration. |
 | 1.5.0 | 28/09/2026 | Added Groq hosted AI provider and provider-specific processing disclosures. |
@@ -629,7 +641,7 @@ Where there is any conflict between these Terms and a mandatory provision of app
 **Operator:** Scott Harvey-Whittle trading as SHW Digital Services  
 **Availability:** Worldwide  
 **Governing Law:** England & Wales  
-**Current Version:** 1.5.5
+**Current Version:** 1.5.6
 
 ---
 

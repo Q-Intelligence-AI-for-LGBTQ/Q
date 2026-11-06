@@ -5,6 +5,7 @@ import { businessIdentity } from '../shared/businessIdentity';
 const legalLinks = [
   { name: 'About us', path: '/about' },
   { name: 'Contact us', path: '/contact' },
+  { name: 'Merchandise', path: 'https://merch.q-ai.online' },
   { name: 'Acceptable Use', path: '/legal/acceptable_use_policy' },
   { name: 'Accessibility', path: '/legal/accessibility' },
   { name: 'AI Disclaimer', path: '/legal/ai_disclaimer' },
@@ -37,6 +38,7 @@ export const LegalFooter = () => {
         <a
           key={link.path}
           href={link.path}
+          {...(link.path.startsWith('https://') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
           className="hover:text-indigo-400 transition-colors uppercase tracking-widest font-semibold"
         >
           {link.name}

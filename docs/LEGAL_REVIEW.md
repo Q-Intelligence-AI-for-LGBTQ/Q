@@ -1,5 +1,17 @@
 Use this file to record legal reviews and approvals for the policies in docs/.
 
+## 6 November 2026: Merchandise storefront link
+
+Added a link from the public Q site and public legal pages to the Shopify-hosted
+merchandise storefront at merch.q-ai.online. Updated the Terms, Privacy, Cookie,
+Refund, Processor Register and Third-Party Notices documents to distinguish the
+separate storefront and direct visitors to its own policies. This is an
+implementation-scope disclosure update only; it does not record legal approval
+or verification of the storefront's operator, Shopify configuration, payment,
+fulfilment, cookie, privacy or consumer-law settings. Confirm those details
+against the live store and applicable agreements before treating the notices as
+a complete legal review.
+
 ## 19 October 2026: CRM training environment
 
 Updated the Privacy Policy, Terms, Cookie Policy, Acceptable Use Policy and Security Policy to describe the public `/crm-training` client-side demonstration. The disclosures state that demo records are fictional, demo edits stay in page memory, and the training page does not call CRM APIs or trigger live customer, account, billing or support actions. They also direct staff not to enter real customer information. Existing site-wide technical monitoring or analytics may still process ordinary visit/device data; demo form values are not submitted to Q's CRM or other Q application APIs. This records an implementation disclosure update only; it does not record legal approval or replace review of site-wide analytics configuration.

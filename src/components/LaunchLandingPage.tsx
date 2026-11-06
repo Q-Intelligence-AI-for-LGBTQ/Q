@@ -13,7 +13,10 @@ export const LaunchLandingPage: React.FC = () => {
         <div className="flex items-center gap-3">
           <QLogo size="sm" />
         </div>
-        <span className="text-xs font-semibold text-purple-200/80">Now live</span>
+        <div className="flex items-center gap-4">
+          <a href="https://merch.q-ai.online" target="_blank" rel="noopener noreferrer" className="rounded-full border border-fuchsia-300/40 bg-fuchsia-400/15 px-4 py-2 text-xs font-bold text-white transition hover:bg-fuchsia-400/25">Shop merchandise</a>
+          <span className="text-xs font-semibold text-purple-200/80">Now live</span>
+        </div>
       </nav>
 
       <section className="relative z-10 max-w-6xl mx-auto px-6 pt-16 pb-20 grid lg:grid-cols-[1.05fr_.95fr] gap-14 items-center">
@@ -40,6 +43,14 @@ export const LaunchLandingPage: React.FC = () => {
               className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-purple-50 transition hover:bg-white/15"
             >
               See what’s inside
+            </a>
+            <a
+              href="https://merch.q-ai.online"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center rounded-full border border-fuchsia-300/40 bg-fuchsia-400/15 px-5 py-3 text-sm font-bold text-white transition hover:bg-fuchsia-400/25"
+            >
+              Shop Q merchandise <ArrowRight className="ml-2 h-4 w-4" />
             </a>
           </div>
         </div>

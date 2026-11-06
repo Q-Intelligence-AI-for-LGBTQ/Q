@@ -1,14 +1,23 @@
 ---
 title: Cookie Policy
 description: Cookie Policy for Q Intelligence
-version: 1.3.5
+version: 1.3.6
 effective_date: 02/08/2026
-last_updated: 19/10/2026
+last_updated: 06/11/2026
 website: https://q-ai.online
 operator: Scott Harvey-Whittle trading as SHW Digital Services
 ---
 
 # Cookie Policy
+
+## Merchandise storefront
+
+The Merchandise link takes you to [merch.q-ai.online](https://merch.q-ai.online),
+a separate Shopify-hosted storefront. Shopify and the storefront may use cookies
+and similar technologies for storefront operation, checkout, security and other
+purposes described in the storefront's cookie and privacy policies. This Cookie
+Policy covers Q Intelligence at q-ai.online and does not control technologies
+used by the storefront. Review its cookie choices and notices when you visit.
 
 ## CRM Microsoft 365 mail connection
 
@@ -241,6 +250,7 @@ Support: cs@q-ai.online
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 1.3.6 | 06/11/2026 | Clarified cookie-policy scope for the separate Shopify merchandise storefront. |
 | 1.3.5 | 19/10/2026 | Clarified browser-state handling and site-wide technologies for CRM training. |
 | 1.3.4 | 14/10/2026 | Updated CRM mail token and temporary attachment disclosures for Microsoft 365. |
 | 1.2.0 | 28/09/2026 | Added Brevo Conversations loading, browser storage, consent boundaries and deletion disclosures. |
