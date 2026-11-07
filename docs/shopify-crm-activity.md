@@ -20,3 +20,21 @@ Events for unmatched customers remain in `crm_shopify_events` for later reconcil
 - Shopify refunds may omit currency; missing values remain unset rather than guessed.
 - Review retention and privacy notices before enabling production customer tracking.
 - Reconciliation of unmatched events and crash-safe exactly-once activity creation are follow-up hardening tasks; do not treat this initial webhook receiver as production-ready until they are implemented and tested.
+
+## Storefront visit and product-view tracking (Shopify setup)
+
+Shopify Customer Events / Web Pixels must be configured separately on the **merch.q-ai.online** store. Subscribe to `page_viewed` and `product_viewed` only when Shopify's applicable analytics consent permits collection. A web pixel runs in a sandbox and must not access Q authentication tokens or service-role credentials.
+
+A Shopify browser event alone is **not proof of a Q account identity**. Before writing these events to a named Customer 360 record, implement an explicit Q-to-Shopify identity binding (for example, an authenticated Q session initiating a short-lived, signed, single-use store-link flow). The receiving API must validate the signature, expiry, audience, and consent, then link the resulting Shopify customer identifier to exactly one Q account. Unlinked page views should remain anonymous and should not be inserted into a person's CRM history.
+
+**Status:** Pixel deployment and Q-to-Shopify identity binding require Shopify store administration and consent configuration and are not enabled by this pull request.
+
+## Verification checklist
+
+- Run `npm run check:shopify-crm` and `npm run typecheck` in CI.
+- Send a signed `orders/paid` webhook twice (same delivery ID) and confirm exactly one CRM activity.
+- Send concurrent duplicate deliveries and verify the RPC row lock produces exactly one activity.
+- Send invalid HMAC and malformed order IDs and confirm no CRM data is written.
+- Confirm Customer 360 → Activity displays `Q Merch · Shopify` and order metadata.
+- Verify a Shopify email with no uniquely verified Q account stays unmatched.
+- Configure the webhook subscriptions in Shopify admin and test against the actual production endpoint before enabling.
