@@ -31,7 +31,11 @@ shopifyWebhookRouter.post('/', async (req, res) => {
 
   const orderId = String(topic === 'refunds/create' ? payload.order_id ?? '' : payload.id ?? '');
   if (!/^\d{1,24}$/.test(orderId)) return res.sendStatus(400);
-  const email = String(payload.email || payload.customer?.email || '').trim().toLowerCase();
+  let email = String(payload.email || payload.customer?.email || '').trim().toLowerCase();
+  if (!email && topic === 'refunds/create') {
+    const { data: paid } = await db.from('crm_shopify_events').select('customer_email').eq('order_id', orderId).eq('topic', 'orders/paid').limit(1).maybeSingle();
+    email = String(paid?.customer_email || '').toLowerCase();
+  }
   const amount = topic === 'refunds/create' ? payload.transactions?.[0]?.amount : payload.total_price;
   const currency = String(payload.currency || '').slice(0, 3).toUpperCase();
 
@@ -57,15 +61,13 @@ shopifyWebhookRouter.post('/', async (req, res) => {
   const { data: auth, error: authError } = await db.auth.admin.getUserById(userId);
   if (authError || auth.user?.email?.toLowerCase() !== email || !auth.user.email_confirmed_at) return res.sendStatus(200);
 
-  const { data: activity, error: activityError } = await db.from('crm_activities').insert({
-    user_id: userId, actor_id: null, activity_type: supportedTopics[topic],
-    summary: topic === 'orders/paid' ? 'Purchased merchandise from Q Merch'
+  const { error: activityError } = await db.rpc('crm_record_shopify_activity', {
+    p_webhook_id: webhookId, p_user_id: userId, p_activity_type: supportedTopics[topic],
+    p_summary: topic === 'orders/paid' ? 'Purchased merchandise from Q Merch'
       : topic === 'orders/cancelled' ? 'Cancelled a Q Merch order' : 'Received a Q Merch refund',
-    metadata: { source: 'shopify', order_id: orderId, order_name: String(payload.name || '').slice(0, 80),
-      amount: amount == null ? null : String(amount).slice(0, 32), currency, store: 'merch.q-ai.online', webhook_id: webhookId }
-  }).select('id').single();
+    p_metadata: { order_id: orderId, order_name: String(payload.name || '').slice(0, 80),
+      amount: amount == null ? null : String(amount).slice(0, 32), currency, store: 'merch.q-ai.online' }
+  });
   if (activityError) return res.sendStatus(503);
-  await db.from('crm_shopify_events').update({ activity_id: activity.id, matched_user_id: userId })
-    .eq('webhook_id', webhookId).is('activity_id', null);
   return res.sendStatus(200);
 });
