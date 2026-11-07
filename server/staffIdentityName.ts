@@ -9,8 +9,9 @@ function emailLocalPart(value: string | null | undefined): string | undefined {
   return clean;
 }
 
-function candidateName(value: string | null | undefined): string | undefined {
-  const trimmed = value?.trim();
+function candidateName(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
   if (!trimmed) return undefined;
   const normalized = trimmed.toLowerCase();
   if (['team member', 'staff member', 'staff', 'admin', 'administrator', 'team', 'member'].includes(normalized)) {

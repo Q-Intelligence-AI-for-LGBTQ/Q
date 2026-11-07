@@ -16,7 +16,7 @@ import { ChatMessage, UserMemoryProfile, LifeGuide } from '../types';
 import { getChatHistory, saveChatMessage, clearChatHistory, getMemoryProfile, saveMemoryProfile, saveLifeGuide } from '../services/storage';
 import { maskPII, sanitizeChatHistory, sanitizeProfileForExternalService } from '../services/pii';
 import { queryVettedKnowledge } from '../services/trustedKnowledge';
-import { getRelevantMemoryBlobs, saveMemoryBlob } from '../services/memory';
+import { getRelevantMemoryBlobs, saveMemoryBlob, type MemoryBlob } from '../services/memory';
 import { QLogo } from './QLogo';
 import { detectUserCountry } from '../services/localeDetection';
 import { generateLocalReply, isWebLlmSupported, WEBLLM_MODEL } from '../services/webLlm';
@@ -143,7 +143,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
         localStorage.setItem('q_ai_provider', 'local');
         setHostedFallbackNotice('Q starts in private local AI. Hosted AI is available after an active subscription is confirmed.');
       }
-      let recentMemories = [];
+      let recentMemories: MemoryBlob[] = [];
       if (profile.optInMemory) {
         try {
           recentMemories = await getRelevantMemoryBlobs(userId, query);

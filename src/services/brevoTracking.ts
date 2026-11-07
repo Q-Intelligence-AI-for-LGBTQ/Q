@@ -3,7 +3,7 @@ export const BREVO_CONSENT_KEY = 'q_brevo_analytics_consent_v1';
 
 declare global {
   interface Window {
-    Brevo?: unknown[] & { push: (...args: unknown[]) => number };
+    Brevo?: unknown[];
     __qBrevoTrackerStarted?: boolean;
   }
 }
@@ -24,7 +24,7 @@ export function readBrevoConsent(): boolean | null {
 export function startBrevoTracker(clientKey: string) {
   if (!clientKey || readBrevoConsent() !== true || !publicAnalyticsPage(window.location) || window.__qBrevoTrackerStarted) return;
   window.__qBrevoTrackerStarted = true;
-  window.Brevo = window.Brevo || [] as unknown[] & { push: (...args: unknown[]) => number };
+  window.Brevo ??= [];
   // Disable the SDK's automatic full-URL page event; send a sanitised event below.
   window.Brevo.push(['init', { client_key: clientKey, do_not_track_page: true }]);
   const script = document.createElement('script');

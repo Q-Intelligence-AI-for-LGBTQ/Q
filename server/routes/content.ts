@@ -69,11 +69,11 @@ function buildPublisherPost(body: any, clientId: string) {
   if (Object.keys(body).some((key) => !allowed.includes(key))) return { error: 'Unexpected request fields.' };
 
   const title = contentField(body.title, 180, true);
-  if (title === null || title.length < 3) return { error: 'Title must be between 3 and 180 characters.' };
+  if (!title || title.length < 3) return { error: 'Title must be between 3 and 180 characters.' };
   const summary = contentField(body.summary, 500, true);
-  if (summary === null || summary.length < 10) return { error: 'Summary must be between 10 and 500 characters.' };
+  if (!summary || summary.length < 10) return { error: 'Summary must be between 10 and 500 characters.' };
   const postBody = contentField(body.body, 20000, true);
-  if (postBody === null || postBody.length < 20) return { error: 'Body must be between 20 and 20,000 characters.' };
+  if (!postBody || postBody.length < 20) return { error: 'Body must be between 20 and 20,000 characters.' };
   const slug = body.slug === undefined ? cleanSlug(title) : cleanSlug(String(body.slug));
   if (slug.length < 3) return { error: 'Slug must contain at least 3 URL-safe characters.' };
   const contentType = body.contentType === undefined ? 'news' : String(body.contentType);

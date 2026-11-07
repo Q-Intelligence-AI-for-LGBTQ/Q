@@ -8,7 +8,7 @@ for (const url of ['https://www.youtube.com/watch?v=M7lc1UVf-VE', 'https://youtu
 for (const url of ['https://youtube.com.attacker.test/watch?v=M7lc1UVf-VE', 'javascript:alert(1)', 'https://www.youtube.com/watch?v=invalid', 'https://user@youtube.com/watch?v=M7lc1UVf-VE']) assert.equal(youtubeVideoId(url), null);
 // The exact browser encoder in a worker-compatible Node test context.
 (globalThis as any).self = { location: { href: 'file:///ffmpeg-core.js' } };
-const factory = typeof createCore === 'function' ? createCore : (createCore as any).default;
+const factory = typeof createCore === 'function' ? createCore : createCore.default;
 const core = await factory({ wasmBinary: await readFile('node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm') });
 core.setLogger(() => {});
 const input = await readFile('scripts/help-video-fixture.mp4');

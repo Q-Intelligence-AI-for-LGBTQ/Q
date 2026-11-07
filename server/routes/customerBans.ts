@@ -21,6 +21,7 @@ customerBansRouter.post('/signal', asyncHandler(async (req,res) => {
   const identity = await getAuthenticatedUser(req);
   if (!identity) return res.status(401).json({error:'Authentication required.'});
   const db = getServiceSupabase();
+  if (!db) return res.status(503).json({error:'Account access checks are temporarily unavailable.'});
   const user = await db.auth.admin.getUserById(identity.user.id);
   const email = emailHash(user.data?.user?.email);
   if (!email) return res.status(400).json({error:'A verified account email is required.'});

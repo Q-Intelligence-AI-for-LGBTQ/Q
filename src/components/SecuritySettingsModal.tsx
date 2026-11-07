@@ -60,7 +60,7 @@ export const SecuritySettingsModal: React.FC<SecuritySettingsModalProps> = ({
         supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
         supabase.auth.mfa.listFactors()
       ]).then(([assurance, factors]) => {
-        setMfaVerified(assurance.data.currentLevel === 'aal2');
+        setMfaVerified(assurance.data?.currentLevel === 'aal2');
         const enrolled = factors.data?.totp.find((factor) => factor.status === 'verified');
         if (enrolled) setMfaFactorId(enrolled.id);
       });

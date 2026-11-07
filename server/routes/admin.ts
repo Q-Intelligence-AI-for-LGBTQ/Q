@@ -567,7 +567,7 @@ export async function requireStaff(req: express.Request, res: express.Response) 
         profile = refreshed.data;
       }
     }
-    if (!['staff', 'partner_admin'].includes(profile?.role)) { res.status(403).json({ error: 'Staff access required.' }); return null; }
+    if (!profile || (profile.role !== 'staff' && profile.role !== 'partner_admin')) { res.status(403).json({ error: 'Staff access required.' }); return null; }
     return { identity, serviceSupabase, role: profile.role as 'staff' | 'partner_admin', permissions: profile.staff_permissions ?? [] };
   } catch { res.status(401).json({ error: 'Authentication check failed.' }); return null; }
 }
