@@ -29,7 +29,7 @@ assert.equal((await db.query('select * from support_notifications')).rows.length
 await db.exec(`create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text);alter table storage.objects enable row level security;grant usage on schema storage to anon,authenticated;grant all on storage.objects to anon,authenticated;create policy fixture_open on storage.objects for all to anon,authenticated using(true) with check(true);`);
 await db.exec(await readFile('supabase/migrations/20261008125504_help_centre_support_attachments.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261008131436_crm_ticket_workspace.sql','utf8'));
-await db.exec(await readFile('supabase/migrations/20261019153500_allow_slashes_in_microsoft_mail_ids.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261019154343_allow_slashes_in_microsoft_mail_ids.sql','utf8'));
 const userA: string = randomUUID(), userB: string = randomUUID(), staffId: string = randomUUID(), noAccessStaff: string = randomUUID();
 for (const id of [userA,userB,staffId,noAccessStaff]) await db.query('insert into auth.users(id) values($1)',[id]);
 await db.query(`insert into profiles(id,role,staff_permissions) values($1,'staff',array['support.read','support.write']),($2,'staff',array['crm.read'])`,[staffId,noAccessStaff]);

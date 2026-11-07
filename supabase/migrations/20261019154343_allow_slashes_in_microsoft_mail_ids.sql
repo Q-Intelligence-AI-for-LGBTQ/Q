@@ -14,7 +14,7 @@ begin
  then raise exception 'CRM_EMAIL_INVALID'; end if;
  if p_inbound then
   insert into public.contact_requests(user_id,email,name,category,subject,message,guest_access,email_key,email_account_id,email_folder_id,email_message_id,created_at,updated_at)
-  values(p_user,p_email,null,'general',left('Email: '||coalesce(nullif(p_subject,''),'Customer email'),160),'Email received by cs@q-ai.online. Open the linked office email to read the message and send an email reply.',false,mail_key,p_account,p_folder,p_message,coalesce(p_received,now()),coalesce(p_received,now()))
+  values(p_user,p_email,null,'general',left('Email: '||coalesce(nullif(p_subject,''),'Customer email'),160),'Email received by cs@q-ai.online. Open the linked shared mailbox email to read the message and send an email reply.',false,mail_key,p_account,p_folder,p_message,coalesce(p_received,now()),coalesce(p_received,now()))
   on conflict(email_key) do nothing returning id into ticket_id;
   if ticket_id is not null then insert into public.support_events(request_id,action,status) values(ticket_id,'created','new');
   else select id into ticket_id from public.contact_requests where email_key=mail_key and user_id=p_user;
@@ -23,7 +23,7 @@ begin
   end if;
  end if;
  insert into public.crm_communications(user_id,contact_request_id,direction,channel,status,sender_email,recipient_email,subject,body,external_source,external_id,metadata,created_at)
- values(p_user,ticket_id,case when p_inbound then 'inbound' else 'outbound' end,'email',case when p_inbound then 'logged' else 'sent' end,case when p_inbound then p_email else 'cs@q-ai.online' end,case when p_inbound then 'cs@q-ai.online' else p_email end,left(coalesce(p_subject,'Customer email'),160),'Email held privately in Microsoft 365. Open the linked office email to read it.','microsoft365_office',mail_key,jsonb_build_object('accountId',p_account,'folderId',p_folder,'messageId',p_message),coalesce(p_received,now()))
+ values(p_user,ticket_id,case when p_inbound then 'inbound' else 'outbound' end,'email',case when p_inbound then 'logged' else 'sent' end,case when p_inbound then p_email else 'cs@q-ai.online' end,case when p_inbound then 'cs@q-ai.online' else p_email end,left(coalesce(p_subject,'Customer email'),160),'Email held privately in Microsoft 365. Open the linked shared mailbox email to read it.','microsoft365_office',mail_key,jsonb_build_object('accountId',p_account,'folderId',p_folder,'messageId',p_message),coalesce(p_received,now()))
  on conflict(user_id,external_source,external_id) do update set metadata=excluded.metadata returning id into mail_id;
  return mail_id;
 end $$;
