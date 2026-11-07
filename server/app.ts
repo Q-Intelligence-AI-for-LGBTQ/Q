@@ -3,6 +3,7 @@ import 'dotenv/config';
 import path from 'path';
 import { randomUUID } from 'node:crypto';
 import { billingRouter } from './routes/billing.js';
+import { shopifyWebhookRouter } from './routes/shopifyWebhooks.js';
 import { aiRouter } from './routes/ai.js';
 import { legalRouter } from './routes/legal.js';
 import { adminRouter } from './routes/admin.js';
@@ -224,6 +225,7 @@ app.use(['/api/v1/admin/help-videos', '/api/admin/help-videos'], helpVideosAdmin
 app.use(['/api/v1/admin/brevo-webhooks', '/api/admin/brevo-webhooks'], brevoWebhookAdminRouter);
 app.use('/api/v1/admin/it-hub', itHubAdminRouter);
 app.use('/api/webhooks/brevo', brevoWebhookReceiver);
+app.use('/api/webhooks/shopify', shopifyWebhookRouter);
 app.use('/api/referrals', referralsRouter);
 app.use('/api/privacy', privacyRouter);
 app.use('/api/premium', premiumRouter);
