@@ -31,7 +31,8 @@
     "clean": "node -e \"for (const path of ['dist', 'server.js']) require('node:fs').rmSync(path, { recursive: true, force: true })\"",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "check:crm-workspace": "tsx scripts/check-crm-workspace.ts"
+    "check:crm-workspace": "tsx scripts/check-crm-workspace.ts",
+    "check:shopify-crm": "tsx --test scripts/check-shopify-crm.test.ts"
   },
   "dependencies": {
     "@ffmpeg/core": "0.12.10",
