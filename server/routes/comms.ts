@@ -188,7 +188,7 @@ export function createCommsRouter(dependencies: Dependencies) {
     const account = mailId(req.params.account);
     const name = typeof req.query.name === 'string' ? req.query.name : '';
     if (!name || name.length > 180 || /[\x00-\x1f/\\]/.test(name) || !Buffer.isBuffer(req.body) || !req.body.length || req.body.length > 3 * 1024 * 1024) throw new MailError(400, 'Choose an attachment up to 3 MB.');
-    const data = await (res.locals.mailClient as Microsoft365MailClient).json(`/accounts/${account}/messages/attachments?${new URLSearchParams({ fileName: name, isInline: 'false' })}`, { method: 'POST', body: req.body, headers: { 'Content-Type': 'application/octet-stream' } });
+    const data = await (res.locals.mailClient as Microsoft365MailClient).json(`/accounts/${account}/messages/attachments?${new URLSearchParams({ fileName: name, isInline: 'false' })}`, { method: 'POST', body: Buffer.from(req.body), headers: { 'Content-Type': 'application/octet-stream' } });
     const result = Array.isArray(data) ? data[0] : data;
     if (!result?.storeName || !result?.attachmentPath || !result?.attachmentName) throw new MailError(502, 'Microsoft 365 did not confirm the attachment upload.');
     const proof: AttachmentProof = { owner: res.locals.mailOwner, account, expires: Date.now() + 60 * 60 * 1000, attachment: { storeName: result.storeName, attachmentName: result.attachmentName, attachmentPath: result.attachmentPath } };
