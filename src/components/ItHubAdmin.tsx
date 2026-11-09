@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Activity, AlertCircle, CheckCircle2, RefreshCw, Send, Database, CreditCard } from 'lucide-react';
 import { getSupabaseClient } from '../services/supabase';
+import SiteWebhookEvents from './SiteWebhookEvents';
 
 type Health = { status?: string; services?: Record<string, string>; timestamp?: string };
 type HubEvent = { id: string; type: string; payload: unknown; created_at: string };
@@ -153,6 +154,8 @@ export default function ItHubAdmin() {
         </>}
       </article>
     </div>
+
+    <SiteWebhookEvents request={request} />
 
     <form onSubmit={createIncident} className="rounded-2xl border border-white/10 bg-white/5 p-5">
       <h2 className="font-semibold text-white">Create a BetterStack incident</h2>

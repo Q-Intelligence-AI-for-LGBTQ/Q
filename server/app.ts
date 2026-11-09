@@ -32,6 +32,9 @@ import { feedbackRouter } from './routes/feedback.js';
 import { userActivityRouter } from './routes/userActivity.js';
 import { itHubAdminRouter } from './routes/itHubAdmin.js';
 import { waitlistRouter } from './routes/waitlist.js';
+import { siteApiPath } from '../src/shared/siteApi.js';
+import { siteApiRouter } from './routes/siteApi.js';
+import { siteWebhookDispatchRouter } from './routes/siteWebhookDispatch.js';
 
 export const app = express();
 const port = Number(process.env.PORT ?? 3000);
@@ -232,6 +235,8 @@ app.use('/api/premium', premiumRouter);
 app.use('/api/content', contentRouter);
 app.use('/api/peer-knowledge', peerKnowledgeRouter);
 app.use('/api/internal/community-newsletter', communityNewsletterRouter);
+app.use('/api/internal/it-hub/site-webhooks', siteWebhookDispatchRouter);
+app.use(siteApiPath, siteApiRouter);
 app.use('/api/life-guides', lifeGuidesRouter);
 app.use('/api/help-videos', helpVideosRouter);
 app.use('/legal', legalRouter);

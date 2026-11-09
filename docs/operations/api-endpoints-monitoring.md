@@ -146,6 +146,8 @@ Admin routes below are available under both `/api/v1/admin` and `/api/admin`, un
 | DELETE | `/api/v1/admin/delete-users/:id`, `/api/admin/delete-users/:id` | Destructive; never synthetic. |
 | GET/POST | `/api/v1/admin/customer-archive/customers`, `/api/v1/admin/customer-archive/candidates`, `/api/v1/admin/customer-archive/export` | Sensitive customer data; never synthetic in production. |
 | GET | `/api/v1/admin/it-hub/events`, `/api/v1/admin/it-hub/status-page` | Admin operational reads. |
+| GET | `/api/v1/admin/it-hub/site-events` | Admin read of the site webhook queue and delivery history. |
+| POST | `/api/internal/it-hub/site-webhooks/dispatch` | Secret-protected scheduler endpoint. Delivers due events to the configured receiver. See [site webhook setup](site-webhooks.md). |
 | POST | `/api/v1/admin/it-hub/incidents` | Incident creation; never a synthetic check. |
 
 ## Public non-API routes

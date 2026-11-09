@@ -2,22 +2,20 @@ import React from 'react';
 import { ArrowLeft, BookOpen, Braces, CheckCircle2, Code2, KeyRound, Newspaper, ShieldCheck } from 'lucide-react';
 import { QLogo } from './QLogo';
 import { LegalFooter } from './LegalFooter';
+import { siteApiPath, siteResources } from '../shared/siteApi';
 
 const endpoints = [
+  ...siteResources.filter(resource => resource.name !== 'Developer documentation').map(resource => ({
+    method: 'GET', path: resource.endpoint, auth: 'Public', description: resource.description
+  })),
   { method: 'POST', path: '/api/webhooks/brevo/:endpointId', auth: 'Endpoint bearer token', description: 'Receive and store one Brevo event or a batch of 1–100. Admins create endpoints under CRM → Admin Only. The generated @q-ai.online identifier is not a mailbox or receiving URL.' },
   { method: 'GET', path: '/api/v1/admin/brevo-webhooks/events', auth: 'Admin session', description: 'Inspect received/reviewed events with endpointId, status and offset filters. Event detail and endpoint management remain Admin-only.' },
   { method: 'GET', path: '/api/comms/status', auth: 'Staff/Admin session', description: 'Report Microsoft 365 connection status without exposing tokens. The communications portal relays mailbox content without saving it in Supabase.' },
-  { method: 'GET', path: '/api/comms/status', auth: 'Staff/Admin session', description: 'Check the shared cs@q-ai.online mailbox configuration. Uses server-only Microsoft 365 credentials, refresh token and attachment encryption key; no individual mailbox connection.' },
   { method: 'DELETE', path: '/api/v1/admin/delete-users/:id', auth: 'Admin session', description: 'Permanently delete a non-Admin Q account after exact email confirmation and subscription checks. Does not cancel external payments or delete Microsoft 365 mail.' },
-  { method: 'GET', path: '/api/help-videos', auth: 'Public', description: 'List published Help Videos with titles, written steps and one-hour playback URLs for uploaded videos.' },
   { method: 'POST', path: '/api/v1/admin/help-videos', auth: 'Admin session', description: 'Create a Help Video with title, steps, draft/published status and either videoUrl or videoPath.' },
   { method: 'POST', path: '/api/v1/admin/help-videos/upload', auth: 'Admin session', description: 'Create a signed upload token for an MP4, WebM or Ogg processed file up to 50 MB. Upload directly to the private help-videos bucket.' },
   { method: 'PATCH', path: '/api/v1/admin/help-videos/:id', auth: 'Admin session', description: 'Publish, unpublish or archive a Help Video by setting status.' },
-  { method: 'GET', path: '/api/content', auth: 'Public', description: 'List published news with nested updates. Supports limit and q (news search); type=update returns news with updates within the selected news limit.' },
-  { method: 'GET', path: '/api/content/:slug', auth: 'Public', description: 'Read one published news item with nested updates. Update slugs are not standalone pages.' },
   { method: 'POST', path: '/api/content/publish', auth: 'CRM token', description: 'Create a draft or published content post from an authorised external publisher.' },
-  { method: 'GET', path: '/api/life-guides', auth: 'Public', description: 'List CRM-published Life Guides for the app catalogue.' },
-  { method: 'GET', path: '/api/peer-knowledge', auth: 'Public', description: 'List approved Peer Knowledge entries.' },
   { method: 'POST', path: '/api/peer-knowledge', auth: 'Optional user session', description: 'Submit a reflection for staff moderation.' }
 ];
 
@@ -59,7 +57,7 @@ export const DeveloperPage: React.FC = () => (
           </div>
           <h1 className="mt-5 max-w-3xl text-3xl font-black tracking-tight sm:text-5xl">Q API Documentation</h1>
           <p className="mt-4 max-w-2xl text-base leading-7 text-slate-300">
-            Use Q's public APIs to read published content, Life Guides and Peer Knowledge. Approved publishing partners can also create News & Updates posts with a CRM-authorised API token.
+            Start with the <a href={siteApiPath} className="font-semibold text-purple-200 underline">public site API directory</a> to find news, help, the roadmap, policies and more. Approved publishing partners can create News &amp; Updates posts with a CRM-authorised API token.
           </p>
         </div>
 

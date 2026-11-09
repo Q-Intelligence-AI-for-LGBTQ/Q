@@ -1,8 +1,9 @@
 import express from 'express';
 import { asyncHandler } from '../middleware.js';
 import { requireAdmin } from './admin.js';
-import { requireExactObject } from '../security.js';
+import { isUuid, requireExactObject } from '../security.js';
 import { createIncident, getStatusPage } from '../services/itHubBetterstack.js';
+import { deliverSiteEvents, getSiteWebhookConfig, siteEventColumns } from '../services/siteWebhooks.js';
 
 export const itHubAdminRouter = express.Router();
 const eventColumns = 'id,type,payload,created_at';
@@ -13,6 +14,40 @@ itHubAdminRouter.use(asyncHandler(async (req, res, next) => {
   res.locals.itHubAdmin = context;
   res.setHeader('Cache-Control', 'no-store');
   next();
+}));
+
+itHubAdminRouter.get('/site-events', asyncHandler(async (_req, res) => {
+  const { serviceSupabase: db } = res.locals.itHubAdmin;
+  const { data, error } = await db.from('it_hub_site_events').select(siteEventColumns)
+    .order('created_at', { ascending: false }).order('id').limit(50);
+  if (error) return res.status(503).json({ error: 'Unable to load site events. Check that the IT Hub site webhook migration has been applied.' });
+  return res.json({ configured: Boolean(getSiteWebhookConfig()), events: data ?? [] });
+}));
+
+itHubAdminRouter.post('/site-events/dispatch', asyncHandler(async (_req, res) => {
+  const config = getSiteWebhookConfig();
+  if (!config) return res.status(503).json({ error: 'Configure the site webhook URL and signing secret.' });
+  const results = await deliverSiteEvents(res.locals.itHubAdmin.serviceSupabase, config);
+  return res.json({ attempted: results.length, delivered: results.filter(result => result.delivered).length });
+}));
+
+itHubAdminRouter.post('/site-events/test', asyncHandler(async (_req, res) => {
+  const config = getSiteWebhookConfig();
+  if (!config) return res.status(503).json({ error: 'Configure the site webhook URL and signing secret.' });
+  const { serviceSupabase: db } = res.locals.itHubAdmin;
+  const { data, error } = await db.from('it_hub_site_events').insert({ type: 'site.test' }).select('id').single();
+  if (error) return res.status(503).json({ error: 'Unable to queue a test event.' });
+  const [result] = await deliverSiteEvents(db, config, data.id);
+  return res.status(201).json({ id: data.id, delivered: result?.delivered ?? false });
+}));
+
+itHubAdminRouter.post('/site-events/:id/retry', asyncHandler(async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(400).json({ error: 'Invalid site event.' });
+  const config = getSiteWebhookConfig();
+  if (!config) return res.status(503).json({ error: 'Configure the site webhook URL and signing secret.' });
+  const [result] = await deliverSiteEvents(res.locals.itHubAdmin.serviceSupabase, config, req.params.id);
+  if (!result) return res.status(409).json({ error: 'The event is unavailable for retry. Refresh its status.' });
+  return res.json(result);
 }));
 
 itHubAdminRouter.get('/events', asyncHandler(async (req, res) => {
