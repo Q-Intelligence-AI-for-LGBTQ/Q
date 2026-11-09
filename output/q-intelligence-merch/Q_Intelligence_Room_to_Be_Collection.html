@@ -1,0 +1,851 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Room to Be · Q Intelligence Collection</title>
+  <style>
+    :root { color-scheme: light; --ink:#201238; --muted:#5d526e; --ice:#f5f3ff; --line:#ded5ee; --violet:#5b21b6; }
+    * { box-sizing:border-box; }
+    html { scroll-padding-top:12px; }
+    body { margin:0; background:#faf8ff; color:var(--ink); font:16px/1.55 Inter,"Segoe UI",sans-serif; }
+    main { width:min(1240px,100%); margin:auto; padding:22px; }
+    h1,h2,h3,p,dl,dd { margin:0; }
+    a { color:var(--violet); text-underline-offset:3px; }
+    a:focus-visible { outline:2px solid #7c3aed; outline-offset:4px; }
+    .mast { display:flex; align-items:center; gap:10px; font-weight:750; margin-bottom:18px; }
+    .mast img { width:35px; height:35px; }
+    .hero { min-height:340px; display:grid; grid-template-columns:1.3fr 1fr; align-items:center; padding:clamp(24px,5vw,64px); border-radius:24px; color:white; background:linear-gradient(135deg,#020617,#1e1235 55%,#082f49); overflow:hidden; }
+    .hero .eyebrow { color:#d8c9ff; }
+    .hero h1 { font-size:clamp(3rem,8vw,7.25rem); letter-spacing:-.07em; line-height:.98; margin:10px 0 18px; }
+    .hero p:last-child { max-width:38ch; color:#eee7fa; font-size:clamp(1rem,2.3vw,1.25rem); }
+    .hero img { width:min(100%,380px); justify-self:center; }
+    .eyebrow,.serial { font:700 .76rem/1.3 "JetBrains Mono",Consolas,monospace; letter-spacing:.11em; text-transform:uppercase; }
+    nav { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0 12px; }
+    nav a { display:inline-block; padding:7px 13px; border:1px solid var(--line); background:white; border-radius:999px; font-weight:650; }
+    .meta { color:var(--muted); margin-bottom:34px; max-width:95ch; }
+    .shelf { margin-bottom:40px; }
+    .shelf-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding-bottom:10px; border-bottom:1px solid var(--line); margin-bottom:14px; }
+    h2 { font-size:clamp(1.4rem,3vw,2rem); line-height:1.16; letter-spacing:-.035em; }
+    .shelf-head span { color:var(--muted); white-space:nowrap; }
+    .grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+    .card,.panel { border:1px solid var(--line); border-radius:16px; background:white; overflow:hidden; }
+    .card { display:flex; flex-direction:column; }
+    .visual { position:relative; background:radial-gradient(ellipse at 50% 20%,#fff 5%,#efe8fc 55%,#ded4f4); border-bottom:1px solid var(--line); }
+    .concept { display:block; width:100%; height:175px; }
+    .serial { position:absolute; left:14px; top:12px; color:#503486; }
+    .body { padding:16px; display:flex; flex:1; flex-direction:column; }
+    h3 { font-size:1.18rem; line-height:1.25; }
+    .blank { color:var(--muted); margin-top:3px; }
+    .provider { color:#503486; font-size:.86rem; font-weight:700; margin:6px 0 12px; }
+    dl { display:grid; gap:8px; margin-bottom:14px; font-size:.92rem; }
+    dt { font-weight:750; }
+    dd { color:var(--muted); }
+    .card-foot { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 12px; padding-top:10px; margin-top:auto; border-top:1px solid var(--line); font-size:.88rem; font-weight:700; }
+    .panel { padding:20px; margin-bottom:18px; }
+    .panel p { margin-top:9px; color:var(--muted); }
+    .assets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:0; list-style:none; }
+    .assets li { padding:10px; border:1px solid var(--line); border-radius:9px; }
+    .assets a { display:inline-block; margin-right:10px; }
+    li + li { margin-top:0; }
+    ol { padding-left:22px; }
+    ol li { margin:6px 0; }
+    footer { padding:14px 0 24px; color:var(--muted); }
+    @media(max-width:900px) { .grid,.assets { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:570px) { main{padding:14px;} .grid,.assets,.hero{grid-template-columns:1fr;} .hero{min-height:0; gap:10px;} .hero img{width:165px;} .concept{height:155px;} }
+  </style>
+</head>
+<body>
+<main>
+  <div class="mast"><img src="artwork/Q_Signature_Original.png" alt="">Q Intelligence</div>
+  <header class="hero">
+    <div>
+      <p class="eyebrow">Printify × Shopify · 30 product concepts</p>
+      <h1>Room to Be</h1>
+      <p>Everyday pieces for quiet routines, private reflection and making a little more room for yourself.</p>
+    </div>
+    <img src="artwork/Q_orbit.svg" alt="Open violet, sky-blue and rose orbital lines.">
+  </header>
+  <nav aria-label="Collection sections">
+    <a href="#wear">Wear</a><a href="#carry">Carry &amp; sip</a><a href="#desk">Desk &amp; reflection</a><a href="#home">Home &amp; gifts</a>
+    <a href="#artwork">Artwork</a><a href="#setup">Shopify setup</a><a href="#ready-made">Ready-made app</a>
+  </nav>
+  <p class="meta">Illustrated placements and proposed GBP retail targets. The public catalogue routes were reviewed on 8 November 2026. Confirm the exact blank, colour, availability and dispatch country in Printify for your customer’s destination before setting the price.</p>
+  
+  <section class="shelf" id="wear" aria-labelledby="wear-heading">
+    <div class="shelf-head"><h2 id="wear-heading">Wear</h2><span>8 products</span></div>
+    <div class="grid">
+    
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-01"><path d="M100 53l37-14q23 14 46 0l37 14 23 43-33 15-8-14v84h-84V97l-8 14-33-15z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M100 53l37-14q23 14 46 0l37 14 23 43-33 15-8-14v84h-84V97l-8 14-33-15z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-01)"><image href="artwork/Q_room-ice.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        
+      </svg><span class="serial">01</span></div>
+      <div class="body">
+        <h3>Room to Be Tee</h3>
+        <p class="blank">Unisex Softstyle T-Shirt · Gildan 64000</p>
+        <p class="provider">T Shirt and Sons · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Black</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre the two-line statement on the chest, about 240 mm wide.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_room-ice.png" download>Make room for yourself · ice</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/145/gildan/unisex-softstyle-t-shirt">Printify blank</a><span>£25 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-02"><path d="M103 57l35-15q22 13 44 0l35 15 31 113-29 8-17-68v72h-84v-72l-17 68-29-8z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M103 57l35-15q22 13 44 0l35 15 31 113-29 8-17-68v72h-84v-72l-17 68-29-8z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-02)"><image href="artwork/Q_orbit.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        
+      </svg><span class="serial">02</span></div>
+      <div class="body">
+        <h3>Open Orbit Crewneck</h3>
+        <p class="blank">Unisex Heavy Blend Crewneck Sweatshirt · Gildan 18000</p>
+        <p class="provider">T Shirt and Sons · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Black</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre a 245 mm orbit on the front and keep the lower arc above the ribbing.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_orbit.png" download>Open Orbit · transparent</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/49/gildan/0054">Printify blank</a><span>£36 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-03"><path d="M101 60l31-14q0-26 28-26t28 26l31 14 28 111-29 8-16-63v68h-84v-68l-16 63-29-8z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M101 60l31-14q0-26 28-26t28 26l31 14 28 111-29 8-16-63v68h-84v-68l-16 63-29-8z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-03)"><image href="artwork/Q_time-ice.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        <path d="M138 164l10-15h24l10 15zM139 46q21 17 42 0" fill="none" stroke="#594879"/>
+      </svg><span class="serial">03</span></div>
+      <div class="body">
+        <h3>Take Your Time Hoodie</h3>
+        <p class="blank">Unisex College Hoodie · AWDis JH001</p>
+        <p class="provider">T Shirt and Sons · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Black</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre the statement above the pouch pocket and check its position on the smallest size.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_time-ice.png" download>Take the time you need · ice</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/92/awdis/unisex-college-hoodie">Printify blank</a><span>£44 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-04"><path d="M103 57l35-15q22 13 44 0l35 15 31 113-29 8-17-68v72h-84v-72l-17 68-29-8z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M103 57l35-15q22 13 44 0l35 15 31 113-29 8-17-68v72h-84v-72l-17 68-29-8z" fill="#f5f3ff" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-04)"><image href="artwork/Q_room-ink.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        
+      </svg><span class="serial">04</span></div>
+      <div class="body">
+        <h3>Room to Be Long Sleeve</h3>
+        <p class="blank">Unisex Ultra Cotton Long Sleeve Tee · Gildan 2400</p>
+        <p class="provider">T Shirt and Sons · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>White</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Set the dark-ink statement about 220 mm wide, centred on the front.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_room-ink.png" download>Make room for yourself · ink</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/print-provider/6/tiktok">Provider catalogue</a><span>£29 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-05"><path d="M118 40l25-3q0 32 17 32t17-32l25 3q-4 42 16 57l-14 83h-88l-14-83q20-15 16-57z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M118 40l25-3q0 32 17 32t17-32l25 3q-4 42 16 57l-14 83h-88l-14-83q20-15 16-57z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-05)"><image href="artwork/Q_orbit.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        
+      </svg><span class="serial">05</span></div>
+      <div class="body">
+        <h3>Open Orbit Tank</h3>
+        <p class="blank">Unisex Jersey Tank · Bella+Canvas 3480</p>
+        <p class="provider">T Shirt and Sons · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Black</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre a 180 mm orbit below the neckline and clear of the armholes.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_orbit.png" download>Open Orbit · transparent</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/39/bellacanvas/unisex-jersey-tank">Printify blank</a><span>£24 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-06"><path d="M101 60l31-14q0-26 28-26t28 26l31 14 28 111-29 8-16-63v68h-84v-68l-16 63-29-8z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M101 60l31-14q0-26 28-26t28 26l31 14 28 111-29 8-16-63v68h-84v-68l-16 63-29-8z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-06)"><image href="artwork/Q_Signature_Original.png" x="168" y="83" width="24" height="24"/></g>
+        <path d="M160 59v125M139 46q21 17 42 0" fill="none" stroke="#796893"/>
+      </svg><span class="serial">06</span></div>
+      <div class="body">
+        <h3>Q Signature Zip Hoodie</h3>
+        <p class="blank">Unisex Full Zip Hoodie · AWDis JH050</p>
+        <p class="provider">T Shirt and Sons · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Black</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Place the original Q mark about 30–35 mm wide on the wearer’s left chest, using the separate front area beside the zip.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_Signature_Original.png" download>Original Q signature</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/91/awdis/unisex-full-zip-hoodie">Printify blank</a><span>£49 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-07"><path d="M100 53l37-14q23 14 46 0l37 14 23 59-33 15-8-30v84h-84V97l-8 30-33-15z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M100 53l37-14q23 14 46 0l37 14 23 59-33 15-8-30v84h-84V97l-8 30-33-15z" fill="#f5f3ff" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-07)"><image href="artwork/Q_orbit.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        <path d="M100 53l37-14-19 58-8 30-33-15zm120 0-37-14 19 58 8 30 33-15z" fill="#261b3d"/>
+      </svg><span class="serial">07</span></div>
+      <div class="body">
+        <h3>Open Orbit Baseball Tee</h3>
+        <p class="blank">Unisex 3/4 Sleeve Baseball Tee · Bella+Canvas 3200</p>
+        <p class="provider">T Shirt and Sons · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Light body / dark sleeves</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre a 200 mm orbit on the light body and keep all artwork off the contrasting seams.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_orbit.png" download>Open Orbit · transparent</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/79/bella-canvas/unisex-3-4-sleeve-baseball-tee">Printify blank</a><span>£32 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-08"><path d="M100 53l37-14q23 14 46 0l37 14 23 43-33 15-8-14v84h-84V97l-8 14-33-15z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M100 53l37-14q23 14 46 0l37 14 23 43-33 15-8-14v84h-84V97l-8 14-33-15z" fill="#f5f3ff" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-08)"><image href="artwork/Q_room-ink.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        
+      </svg><span class="serial">08</span></div>
+      <div class="body">
+        <h3>Room to Be Youth Tee</h3>
+        <p class="blank">Youth Short Sleeve Tee · Bella+Canvas 3001Y</p>
+        <p class="provider">T Shirt and Sons · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>White</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre the statement at 155–175 mm wide and confirm its fit across the youth size range.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_room-ink.png" download>Make room for yourself · ink</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/print-provider/6/tiktok">Provider catalogue</a><span>£22 target</span></div>
+      </div>
+    </article>
+    </div>
+  </section>
+  <section class="shelf" id="carry" aria-labelledby="carry-heading">
+    <div class="shelf-head"><h2 id="carry-heading">Carry &amp; sip</h2><span>6 products</span></div>
+    <div class="grid">
+    
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-09"><path d="M100 73h120l-8 110H108z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M100 73h120l-8 110H108z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-09)"><image href="artwork/Q_room-ice.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        <path d="M130 76V56a30 30 0 0 1 60 0v20" fill="none" stroke="#8a78a7" stroke-width="5"/>
+      </svg><span class="serial">09</span></div>
+      <div class="body">
+        <h3>Room to Be Tote</h3>
+        <p class="blank">Cotton Tote</p>
+        <p class="provider">T Shirt and Sons · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Black</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre the statement on one face, 190 mm wide, with room beneath the handles.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_room-ice.png" download>Make room for yourself · ice</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/720/generic-brand/cotton-tote">Printify blank</a><span>£19 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-10"><path d="M144 35h32v22l13 16v106q-29 12-58 0V73l13-16z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M144 35h32v22l13 16v106q-29 12-58 0V73l13-16z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-10)"><image href="artwork/Q_Signature_Original.png" x="135.5" y="83.5" width="49" height="49"/></g>
+        
+      </svg><span class="serial">10</span></div>
+      <div class="body">
+        <h3>Q Signature Water Bottle</h3>
+        <p class="blank">Sky Water Bottle</p>
+        <p class="provider">T Shirt and Sons · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Clear or smoke if listed</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Use the original Q as a small front mark. Check transparency and contrast against the chosen bottle and water fill.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_Signature_Original.png" download>Original Q signature</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/716/generic-brand/tiktok">Printify blank</a><span>£23 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-11"><path d="M100 64h99v91q-2 24-49 24t-50-24z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M100 64h99v91q-2 24-49 24t-50-24z" fill="#f5f3ff" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-11)"><image href="artwork/Q_time-ink.png" x="105.5" y="63.5" width="89" height="89"/></g>
+        <path d="M199 81h15a23 23 0 0 1 0 46h-15" fill="none" stroke="#8a78a7" stroke-width="7"/>
+      </svg><span class="serial">11</span></div>
+      <div class="body">
+        <h3>Take Your Time Accent Mug</h3>
+        <p class="blank">Accent Coffee Mug (11, 15oz)</p>
+        <p class="provider">Harrier · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>11 oz · violet or black accent if listed</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Place the statement on both outward-facing sides of the white body. Keep both copies clear of the handle and wrap seam.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_time-ink.png" download>Take the time you need · ink</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/635/generic-brand/accent-coffee-mug-11-15oz">Printify blank</a><span>£17 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-12"><path d="M100 64h99v91q-2 24-49 24t-50-24z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M100 64h99v91q-2 24-49 24t-50-24z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-12)"><image href="artwork/Q_orbit.png" x="105.5" y="63.5" width="89" height="89"/></g>
+        <path d="M199 81h15a23 23 0 0 1 0 46h-15" fill="none" stroke="#8a78a7" stroke-width="7"/>
+      </svg><span class="serial">12</span></div>
+      <div class="body">
+        <h3>Open Orbit Black Mug</h3>
+        <p class="blank">Black Mug (11oz, 15oz)</p>
+        <p class="provider">Harrier · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>15 oz · black</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre a single high-contrast orbit on the front-facing panel and proof how the edges blend into the black ceramic.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_orbit.png" download>Open Orbit · transparent</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/479/generic-brand/black-mug-11oz-15oz">Printify blank</a><span>£20 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-13"><path d="M108 51h99l-12 66-10 63h-47l-10-63z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M108 51h99l-12 66-10 63h-47l-10-63z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-13)"><image href="artwork/Q_orbit.png" x="135.5" y="83.5" width="49" height="49"/></g>
+        <path d="M205 67h18v56h-29M162 51V27h25" fill="none" stroke="#8a78a7" stroke-width="5"/>
+      </svg><span class="serial">13</span></div>
+      <div class="body">
+        <h3>Open Orbit Tumbler</h3>
+        <p class="blank">Tumbler, 40oz</p>
+        <p class="provider">Harrier · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>40 oz · listed finish</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Use a single vertical orbit panel on the flat-looking front. Use the provider preview to check distortion on the taper.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_orbit.png" download>Open Orbit · transparent</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/1509/generic-brand/tumbler-40oz">Printify blank</a><span>£45 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-14"><path d="M132 47h56l9 56 28 25v58H95v-58l28-25z"/></clipPath>
+          <pattern id="tile-14" width="65" height="65" patternUnits="userSpaceOnUse"><image href="artwork/Q_field.png" width="65" height="65"/></pattern>
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M132 47h56l9 56 28 25v58H95v-58l28-25z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-14)"><rect width="320" height="210" fill="url(#tile-14)"/></g>
+        <path d="M132 47v-6a28 20 0 0 1 56 0v6" fill="none" stroke="#8a78a7" stroke-width="4"/>
+      </svg><span class="serial">14</span></div>
+      <div class="body">
+        <h3>Orbit Field Apron</h3>
+        <p class="blank">Adult Apron (AOP)</p>
+        <p class="provider">Print Clever · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>All-over print</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Repeat the constellation across the front and bleed, aligning the repeat so a complete motif sits on the bib.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_field.png" download>Orbit Field · repeat tile</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/830/generic-brand/adult-apron-aop">Printify blank</a><span>£29 target</span></div>
+      </div>
+    </article>
+    </div>
+  </section>
+  <section class="shelf" id="desk" aria-labelledby="desk-heading">
+    <div class="shelf-head"><h2 id="desk-heading">Desk &amp; reflection</h2><span>7 products</span></div>
+    <div class="grid">
+    
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-15"><path d="M110 33h102v149H110q-7 0-7-8V41q0-8 7-8z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M110 33h102v149H110q-7 0-7-8V41q0-8 7-8z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-15)"><image href="artwork/Q_room-ice.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        
+      </svg><span class="serial">15</span></div>
+      <div class="body">
+        <h3>Room to Be Hardback</h3>
+        <p class="blank">Hard Backed Journal</p>
+        <p class="provider">Prodigi · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Midnight cover</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre the statement on the front cover. Carry midnight through the spine, back and wrap areas.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_room-ice.png" download>Make room for yourself · ice</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/1481/generic-brand/hard-backed-journal">Printify blank</a><span>£22 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-16"><path d="M110 33h102v149H110q-7 0-7-8V41q0-8 7-8z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M110 33h102v149H110q-7 0-7-8V41q0-8 7-8z" fill="#e1d4fc" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-16)"><image href="artwork/Q_orbit.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        <path d="M100 55h16m-16 20h16m-16 20h16m-16 20h16m-16 20h16m-16 20h16" stroke="#78659b" stroke-width="3"/>
+      </svg><span class="serial">16</span></div>
+      <div class="body">
+        <h3>Open Orbit Wiro Notebook</h3>
+        <p class="blank">Wirobound Softcover Notebook, A5</p>
+        <p class="provider">Harrier · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>A5 · lavender cover</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Set the orbit at roughly 95 mm across and shift it away from the binding.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_orbit.png" download>Open Orbit · transparent</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/1193/generic-brand/wirobound-softcover-notebook-a5">Printify blank</a><span>£18 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-17"><path d="M110 33h102v149H110q-7 0-7-8V41q0-8 7-8z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M110 33h102v149H110q-7 0-7-8V41q0-8 7-8z" fill="#f5f3ff" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-17)"><image href="artwork/Q_time-ink.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        
+      </svg><span class="serial">17</span></div>
+      <div class="body">
+        <h3>Take Your Time Notebook</h3>
+        <p class="blank">Softcover Notebook, A5</p>
+        <p class="provider">Harrier · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>A5 · ice cover</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre a 100 mm statement on the front. Leave the back ice with a small orbit detail if the template allows.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_time-ink.png" download>Take the time you need · ink</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/1194/generic-brand/softcover-notebook-a5">Printify blank</a><span>£16 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-18"><path d="M92 44h136v132H92z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M92 44h136v132H92z" fill="#f5f3ff" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-18)"><image href="artwork/Q_orbit.png" x="126.5" y="48" width="67" height="67"/></g>
+        <path d="M105 119h110m-110 13h110m-110 13h110m-110 13h110m-95-39v42m16-42v42m16-42v42m16-42v42m16-42v42m16-42v42" stroke="#9d8bb5" stroke-width="1"/>
+      </svg><span class="serial">18</span></div>
+      <div class="body">
+        <h3>Q 2027 Desk Calendar</h3>
+        <p class="blank">Simplex Desk Calendar (2027 grid)</p>
+        <p class="provider">Harrier · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>2027 · supplied grid</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Keep the supplied date grids and vary the orbit crop in the artwork area across the 12 months. Check dates and type contrast.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_orbit.png" download>Open Orbit · transparent</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/1352/generic-brand/simplex-desk-calendar-2027-grid">Printify blank</a><span>£22 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-19"><path d="M92 44h136v132H92z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M92 44h136v132H92z" fill="#f5f3ff" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-19)"><image href="artwork/Q_field.png" x="126.5" y="48" width="67" height="67"/></g>
+        <path d="M105 119h110m-110 13h110m-110 13h110m-110 13h110m-95-39v42m16-42v42m16-42v42m16-42v42m16-42v42m16-42v42" stroke="#9d8bb5" stroke-width="1"/>
+      </svg><span class="serial">19</span></div>
+      <div class="body">
+        <h3>Open Orbit Wall Calendar</h3>
+        <p class="blank">Wall Calendars (Blank)</p>
+        <p class="provider">Harrier · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>2027 · select a UK-routed size</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Build and proof the twelve 2027 date grids, using the repeat as a header strip. Keep the dates and artwork clear of the hanging edge.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_field.png" download>Orbit Field · repeat tile</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/1368/generic-brand/wall-calendars-blank">Printify blank</a><span>£25 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-20"><path d="M117 35h86q8 0 8 8v128q0 8-8 8h-86q-8 0-8-8V43q0-8 8-8z"/></clipPath>
+          <pattern id="tile-20" width="65" height="65" patternUnits="userSpaceOnUse"><image href="artwork/Q_field.png" width="65" height="65"/></pattern>
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M117 35h86q8 0 8 8v128q0 8-8 8h-86q-8 0-8-8V43q0-8 8-8z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-20)"><rect width="320" height="210" fill="url(#tile-20)"/></g>
+        
+      </svg><span class="serial">20</span></div>
+      <div class="body">
+        <h3>Orbit Field Playing Cards</h3>
+        <p class="blank">Poker Cards</p>
+        <p class="provider">Harrier · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Standard poker deck</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Use a continuous pattern on the card backs and check the crop at rounded corners. Retain the provider’s standard faces where supplied.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_field.png" download>Orbit Field · repeat tile</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/1138/generic-brand/poker-cards">Printify blank</a><span>£18 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-21"><path d="M110 33h102v149H110q-7 0-7-8V41q0-8 7-8z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M110 33h102v149H110q-7 0-7-8V41q0-8 7-8z" fill="#f5f3ff" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-21)"><image href="artwork/Q_room-ink.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        
+      </svg><span class="serial">21</span></div>
+      <div class="body">
+        <h3>Room to Reflect Book</h3>
+        <p class="blank">Softcover Photo Book</p>
+        <p class="provider">Harrier · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Select the Harrier format</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Use the statement on the cover. Build interior pages with one short reflection prompt and generous writing space per spread.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_room-ink.png" download>Make room for yourself · ink</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/2733/generic-brand/softcover-photo-book">Printify blank</a><span>£24 target</span></div>
+      </div>
+    </article>
+    </div>
+  </section>
+  <section class="shelf" id="home" aria-labelledby="home-heading">
+    <div class="shelf-head"><h2 id="home-heading">Home &amp; gifts</h2><span>9 products</span></div>
+    <div class="grid">
+    
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-22"><path d="M109 32h102v150H109z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M109 32h102v150H109z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-22)"><image href="artwork/Q_orbit.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        
+      </svg><span class="serial">22</span></div>
+      <div class="body">
+        <h3>Open Orbit Fine Art Print</h3>
+        <p class="blank">Fine Art Posters</p>
+        <p class="provider">Print Clever · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Portrait · start at 12 × 16 in if listed</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre the orbit on a midnight field. Size the visible artwork to around two-thirds of the print width.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_orbit.png" download>Open Orbit · transparent</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/804/generic-brand/fine-art-posters/">Printify blank</a><span>£25 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-23"><path d="M105 29h110v156H105z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M105 29h110v156H105z" fill="#f5f3ff" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-23)"><image href="artwork/Q_room-ink.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        <path d="M105 29h110v156H105z" fill="none" stroke="#49415d" stroke-width="8"/>
+      </svg><span class="serial">23</span></div>
+      <div class="body">
+        <h3>Room to Be Framed Print</h3>
+        <p class="blank">Framed Posters</p>
+        <p class="provider">Print Clever · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Portrait · black frame</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre the dark statement on an ice field. Leave generous space so the frame lip cannot cover the ornament or letters.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_room-ink.png" download>Make room for yourself · ink</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/764/generic-brand/framed-posters">Printify blank</a><span>£44 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-24"><path d="M105 29h110v156H105z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M105 29h110v156H105z" fill="#f5f3ff" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-24)"><image href="artwork/Q_time-ink.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        <path d="M105 29h110v156H105z" fill="none" stroke="#49415d" stroke-width="8"/>
+      </svg><span class="serial">24</span></div>
+      <div class="body">
+        <h3>Take Your Time Mounted Print</h3>
+        <p class="blank">Mounted Prints</p>
+        <p class="provider">Prodigi · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Portrait · supplied mount</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Keep the statement and its small stars inside the mount opening. Use an ice field in the visible area.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_time-ink.png" download>Take the time you need · ink</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/894/generic-brand/tiktok">Printify blank</a><span>£34 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-25"><path d="M92 39h136v136H92z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M92 39h136v136H92z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-25)"><image href="artwork/Q_orbit.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        
+      </svg><span class="serial">25</span></div>
+      <div class="body">
+        <h3>Open Orbit Canvas</h3>
+        <p class="blank">Stretched Canvas</p>
+        <p class="provider">Prodigi · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Square · start at 12 × 12 in if listed</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre the artwork on the face and extend midnight through the wrapped sides and staples.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_orbit.png" download>Open Orbit · transparent</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/555/generic-brand/stretched-canvas">Printify blank</a><span>£48 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-26"><path d="M99 44q61 8 122 0-6 62 0 124-61-8-122 0 6-62 0-124z"/></clipPath>
+          <pattern id="tile-26" width="65" height="65" patternUnits="userSpaceOnUse"><image href="artwork/Q_field.png" width="65" height="65"/></pattern>
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M99 44q61 8 122 0-6 62 0 124-61-8-122 0 6-62 0-124z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-26)"><rect width="320" height="210" fill="url(#tile-26)"/></g>
+        
+      </svg><span class="serial">26</span></div>
+      <div class="body">
+        <h3>Orbit Field Cushion</h3>
+        <p class="blank">Square Pillow, White Back</p>
+        <p class="provider">Print Clever · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Square · white reverse</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Cover the front with the repeat. Keep the strongest orbit away from seams and ensure the repeat reaches the bleed.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_field.png" download>Orbit Field · repeat tile</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/809/generic-brand/square-pillow-white-back">Printify blank</a><span>£32 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-27"><path d="M75 48h170v119H75z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M75 48h170v119H75z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-27)"><image href="artwork/Q_time-ice.png" x="115.5" y="63.5" width="89" height="89"/></g>
+        
+      </svg><span class="serial">27</span></div>
+      <div class="body">
+        <h3>Take Your Time Fleece</h3>
+        <p class="blank">Arctic Fleece Blanket</p>
+        <p class="provider">Harrier · Check UK route</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Select a UK-routed medium size</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre the statement at about half the face width, on midnight. Extend the field through the seam allowance.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_time-ice.png" download>Take the time you need · ice</a> · Use template DPI, typically 120–150</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/1328/generic-brand/arctic-fleece-blanket">Printify blank</a><span>£46 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-28"><path d="M107 32h106v150H107z"/></clipPath>
+          <pattern id="tile-28" width="65" height="65" patternUnits="userSpaceOnUse"><image href="artwork/Q_field.png" width="65" height="65"/></pattern>
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M107 32h106v150H107z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-28)"><rect width="320" height="210" fill="url(#tile-28)"/></g>
+        
+      </svg><span class="serial">28</span></div>
+      <div class="body">
+        <h3>Orbit Field Gift Wrap</h3>
+        <p class="blank">Gift Wrapping Paper Sheets, 1pc</p>
+        <p class="provider">Prodigi · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Single sheet · smaller listed size</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Repeat the tile at approximately 100–140 mm intervals across the full sheet and bleed. Check how a motif lands on a small box.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_field.png" download>Orbit Field · repeat tile</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/848/generic-brand/gift-wrapping-paper-sheets-1pc">Printify blank</a><span>£13 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-29"><path d="M160 54a59 59 0 1 1 0 118 59 59 0 1 1 0-118z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M160 54a59 59 0 1 1 0 118 59 59 0 1 1 0-118z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-29)"><image href="artwork/Q_Signature_Original.png" x="135.5" y="83.5" width="49" height="49"/></g>
+        <path d="M160 64V31" stroke="#a88ae0" stroke-width="3"/><circle cx="160" cy="65" r="3.5" fill="#c4b5fd"/>
+      </svg><span class="serial">29</span></div>
+      <div class="body">
+        <h3>Q Signature Metal Ornament</h3>
+        <p class="blank">Metal Plaque Ornament</p>
+        <p class="provider">Print Clever · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>Select the listed metal shape</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Centre the small Q on a midnight field and clear the hanging hole. Check both faces in the preview.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_Signature_Original.png" download>Original Q signature</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/824/generic-brand/metal-plaque-ornament">Printify blank</a><span>£17 target</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="visual">
+      <svg class="concept" viewBox="0 0 320 210" aria-hidden="true" focusable="false">
+        <defs>
+          <clipPath id="clip-30"><path d="M160 54a59 59 0 1 1 0 118 59 59 0 1 1 0-118z"/></clipPath>
+          
+        </defs>
+        <ellipse cx="160" cy="181" rx="99" ry="12" fill="#120c27" opacity=".16"/>
+        <path d="M160 54a59 59 0 1 1 0 118 59 59 0 1 1 0-118z" fill="#110c23" stroke="#8a78a7" stroke-width="1.3"/>
+        <g clip-path="url(#clip-30)"><image href="artwork/Q_orbit.png" x="135.5" y="83.5" width="49" height="49"/></g>
+        <path d="M160 64V31" stroke="#a88ae0" stroke-width="3"/><circle cx="160" cy="65" r="3.5" fill="#c4b5fd"/>
+      </svg><span class="serial">30</span></div>
+      <div class="body">
+        <h3>Open Orbit Ceramic Ornament</h3>
+        <p class="blank">Ceramic Ornament, 2-Side Print</p>
+        <p class="provider">Harrier · UK option listed</p>
+        <dl>
+          <div><dt>Starting variant</dt><dd>2.95 in round</dd></div>
+          <div><dt>Artwork and placement</dt><dd>Use the same simplified orbit on both sides. Keep the endpoints clear of the hole and outer trim.</dd></div>
+          <div><dt>Print file</dt><dd><a href="artwork/Q_orbit.png" download>Open Orbit · transparent</a> · Use the variant template and aim for 300 DPI</dd></div>
+        </dl>
+        <div class="card-foot"><a href="https://printify.com/app/products/1676/generic-brand/ceramic-ornament-2-side-print">Printify blank</a><span>£18 target</span></div>
+      </div>
+    </article>
+    </div>
+  </section>
+
+  <section class="panel" id="artwork" aria-labelledby="artwork-heading">
+    <h2 id="artwork-heading">Artwork masters</h2>
+    <p>The designs use the Q Intelligence guide’s midnight, violet, sky and rose. The Open Orbit and repeat are collection graphics. The original glossy Q is supplied separately for compact placements.</p>
+    <ul class="assets">
+      <li><strong>Make room for yourself · ice</strong><br><a href="artwork/Q_room-ice.svg" download>Editable SVG</a><a href="artwork/Q_room-ice.png" download>Print PNG</a></li><li><strong>Make room for yourself · ink</strong><br><a href="artwork/Q_room-ink.svg" download>Editable SVG</a><a href="artwork/Q_room-ink.png" download>Print PNG</a></li><li><strong>Take the time you need · ice</strong><br><a href="artwork/Q_time-ice.svg" download>Editable SVG</a><a href="artwork/Q_time-ice.png" download>Print PNG</a></li><li><strong>Take the time you need · ink</strong><br><a href="artwork/Q_time-ink.svg" download>Editable SVG</a><a href="artwork/Q_time-ink.png" download>Print PNG</a></li><li><strong>Open Orbit · transparent</strong><br><a href="artwork/Q_orbit.svg" download>Editable SVG</a><a href="artwork/Q_orbit.png" download>Print PNG</a></li><li><strong>Orbit Field · repeat tile</strong><br><a href="artwork/Q_field.svg" download>Editable SVG</a><a href="artwork/Q_field.png" download>Print PNG</a></li>
+      <li><strong>Original Q signature</strong><br><a href="artwork/Q_Signature_Original.png" download>Original 414 px PNG</a></li>
+    </ul>
+    <p>The six masters include 3000 × 3000 px PNGs. Use the exact product template to compose wraps, full-bleed backgrounds, repeat tiles and multi-page products. Scale the editable vectors for larger surfaces. Keep the original Q around 35 mm or smaller where 300 DPI is the target.</p>
+    <p><a href="https://help.printify.com/hc/en-us/articles/4483617936657-What-type-of-print-files-does-Printify-require">Printify file requirements</a></p>
+  </section>
+
+  <section class="panel" id="setup" aria-labelledby="setup-heading">
+    <h2 id="setup-heading">Build in Printify, publish to Shopify</h2>
+    <ol>
+      <li>Connect your Shopify store in Printify and open the linked blank. Pick the named provider and verify the chosen colour and size in Product Creator. Where the card says “Check UK route,” verify domestic dispatch before committing to that blank.</li>
+      <li>Fit the artwork to each print area. Keep lettering out of trim, spine, folds and seams. Use the matching ice or dark-ink variant when the blank colour changes. Use Printify’s product mockups for your live listing.</li>
+      <li>Calculate your margin using the exact variant cost, delivery, applicable taxes, platform fees and discounts. The GBP prices are draft retail targets.</li>
+      <li>Publish from Printify so the product remains linked to fulfilment. Add <code>q-room-to-be</code> to each product and set the Shopify smart collection rule to <strong>Product tag is equal to q-room-to-be</strong>.</li>
+    </ol>
+    <p><a href="https://help.printify.com/hc/en-us/articles/4483630095505-How-can-I-connect-my-Shopify-store">Connect Shopify</a> · <a href="https://help.printify.com/hc/en-us/articles/4483644382865-How-can-I-create-a-product-with-Printify">Create a Printify product</a> · <a href="https://help.shopify.com/en/manual/products/collections/conditions">Shopify collection conditions</a></p>
+  </section>
+
+  <section class="panel" id="ready-made" aria-labelledby="ready-heading">
+    <h2 id="ready-heading">Ready-made merchandise · Syncee</h2>
+    <p>Use Syncee for a separate “Q Curated” shelf of supplier-designed products you can import into Shopify without uploading artwork. It lists UK suppliers and supports product imports, inventory updates and order forwarding.</p>
+    <p>Search for soft-lavender desk organisers, smoke-grey tech pouches, charcoal cable wraps or simple violet stationery. Choose colours and shapes that sit alongside the Q collection. Check each supplier’s UK dispatch, visible branding, product images and returns before listing.</p>
+    <p><a href="https://apps.shopify.com/syncee-1">Syncee on the Shopify App Store</a></p>
+  </section>
+  <footer>Q Intelligence · Room to Be · Collection design and production brief</footer>
+</main>
+</body>
+</html>

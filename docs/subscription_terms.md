@@ -1,9 +1,9 @@
 ---
 title: Subscription Terms
 description: Subscription Terms for Q Intelligence
-version: 1.0.1
+version: 1.0.2
 effective_date: 02/08/2026
-last_updated: 29/09/2026
+last_updated: 08/11/2026
 website: https://q-ai.online
 operator: Scott Harvey-Whittle trading as SHW Digital Services
 ---
@@ -15,6 +15,9 @@ operator: Scott Harvey-Whittle trading as SHW Digital Services
 These Subscription Terms govern all paid plans and recurring subscriptions for **Q Intelligence**, operated by **Scott Harvey-Whittle trading as SHW Digital Services**.
 
 They supplement the Terms of Service and apply to every paid subscription purchased through Q Intelligence.
+
+Physical merchandise orders placed through the separate Shopify checkout are
+covered by the [merchandise store terms](https://merch.q-ai.online/policies/terms-of-service).
 
 ---
 
@@ -222,6 +225,7 @@ These Subscription Terms should be read together with:
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 1.0.2 | 08/11/2026 | Clarified the scope of digital subscriptions and linked the merchandise store terms. |
 | 1.0.0 | 02/08/2026 | Initial release. |
 
 ---

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="3000" viewBox="0 0 100 100"><title>Make room for yourself · ice</title>
+    <path d="M17 23H39M61 77H83" stroke="#8b5cf6" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M78 18v8m-4-4h8" stroke="#0ea5e9" stroke-width="1.2" stroke-linecap="round"/>
+    <circle cx="23" cy="75" r="1.4" fill="#db2777"/>
+    <g text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-weight="700" fill="#f5f3ff">
+      <text x="50" y="45" font-size="12.6">Make room</text>
+      <text x="50" y="61" font-size="12.6">for yourself.</text>
+    </g></svg>

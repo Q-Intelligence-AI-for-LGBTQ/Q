@@ -1,233 +1,80 @@
 ---
-title: Subscription Terms
-description: Subscription Terms for Q Intelligence
-version: 1.0.1
-effective_date: 02/08/2026
-last_updated: 29/09/2026
+title: Data Processing Agreement
+description: Terms for processing personal data on behalf of Q Intelligence platform customers
+version: 1.0.0
+last_updated: 08/11/2026
 website: https://q-ai.online
 operator: Scott Harvey-Whittle trading as SHW Digital Services
 ---
 
-# Subscription Terms
+# Data Processing Agreement
 
-## 1. Purpose
+## 1. Parties and scope
 
-These Subscription Terms govern all paid plans and recurring subscriptions for **Q Intelligence**, operated by **Scott Harvey-Whittle trading as SHW Digital Services**.
+This Data Processing Agreement (DPA) is between **Scott Harvey-Whittle trading as SHW Digital Services** (Q) and the customer identified in the written services agreement or order that incorporates this DPA (Customer). The parties may also agree to this DPA in a separate written instrument, including electronically. It takes effect on the date the parties agree and prevails over conflicting service terms for the processing it covers. Mandatory transfer clauses prevail to the extent they conflict with this DPA.
 
-They supplement the Terms of Service and apply to every paid subscription purchased through Q Intelligence.
+This DPA applies to personal data that Q processes on the Customer's behalf to provide the agreed Q Intelligence platform services (Customer Personal Data). The Customer acts as controller and Q as processor for that processing. Where the Customer is a processor for another controller, Q acts as its sub-processor and the Customer must have that controller's authority to appoint and instruct Q.
 
----
+For activities where Q determines the purposes and means of processing, such as its own billing, legal compliance, or operation of the separate merchandise store, see the applicable [platform privacy policy](/legal/privacy) or [store privacy policy](https://merch.q-ai.online/policies/privacy-policy).
 
-# 2. Subscription Plans
+## 2. Instructions and confidentiality
 
-Q Intelligence may offer one or more subscription plans, including:
+Q will process Customer Personal Data only on the Customer's documented instructions, including for international transfers. The services agreement, this DPA, the Customer's choices in the service and subsequent written directions form those instructions. If applicable law requires other processing, Q will inform the Customer before processing unless the law prohibits that notice on important grounds of public interest. Q will immediately inform the Customer if, in Q's opinion, an instruction infringes the UK GDPR, EU GDPR or other applicable data protection law. Q may suspend the affected processing while the parties resolve the instruction.
 
-- Free
-- Personal
-- Professional
-- Business
-- Enterprise
-- Promotional or beta plans
+The Customer is responsible for lawful instructions, an appropriate legal basis, required notices and permissions, and limiting the data it provides to what is necessary. Q will limit access to authorised personnel who need it to perform the services and are bound by confidentiality obligations or an appropriate statutory duty of confidentiality.
 
-Available features, limits, storage, AI usage allowances, and pricing are described on the Q Intelligence website and may change over time.
+## 3. Security and personal data breaches
 
----
+Q will implement and maintain appropriate technical and organisational measures under applicable data protection law, including Article 32 of the UK GDPR or EU GDPR where applicable. Q will assess the risks to individuals and review its safeguards as the processing or risks change. The baseline measures appear in Schedule 2.
 
-# 3. Billing
+Q will notify the Customer without undue delay after becoming aware of a personal data breach affecting Customer Personal Data. As information becomes available, Q will provide the nature of the breach, approximate numbers and categories of affected individuals and records where known, likely consequences, steps taken or proposed, and a contact for follow-up. Q will take reasonable steps to contain and mitigate the breach and assist the Customer with its investigation and notification duties.
 
-Subscriptions are billed through **PayPal**.
+## 4. Sub-processors
 
-Depending on the selected plan, billing may occur:
+The Customer gives general written authorisation for Q to use the providers identified for the agreed processing in the [Processor Register](/legal/PROCESSORS) and any customer-specific schedule. Q will give the Customer at least 30 calendar days' written notice before adding or replacing a sub-processor for that processing. The Customer may object during that period on reasonable data protection grounds. The parties will seek a workable alternative. If they cannot agree, either party may terminate the affected service before the change takes effect, and Q will refrain from using the disputed sub-processor for the Customer's data while the objection remains unresolved.
 
-- Monthly
-- Quarterly
-- Annually
+Q will appoint each sub-processor under a written agreement imposing the same data protection obligations applicable to the processing it carries out, including security, confidentiality, assistance, transfers and return or deletion. Q remains responsible to the Customer for the sub-processor's performance of those obligations.
 
-All prices are displayed before purchase.
+## 5. Rights, assistance and audits
 
-Applicable taxes may be added where required by law.
+Taking into account the nature of the processing, Q will assist the Customer through appropriate technical and organisational measures, insofar as possible, to respond to requests from individuals exercising their data protection rights. Q will promptly pass on requests it receives about Customer Personal Data and will respond only as instructed by the Customer or as required by law.
 
----
+Taking into account the nature of the processing and the information available to Q, Q will assist the Customer with security, breach assessment and notifications, data protection impact assessments and prior consultation with supervisory authorities, including the obligations under Articles 32 to 36 of the UK GDPR or EU GDPR where applicable.
 
-# 4. Automatic Renewal
+Q will make available all information necessary to demonstrate compliance with the applicable processor obligations and will allow and contribute to audits, including inspections by the Customer or an auditor it appoints. The parties will coordinate reasonable notice, confidentiality and measures to protect other customers' data. Urgent incidents and lawful supervisory authority requests may require a shorter timetable. Q will cooperate with competent supervisory authorities as required by law.
 
-Unless cancelled before the renewal date, subscriptions renew automatically for the same billing period.
+## 6. International transfers
 
-Renewal payments are processed using your PayPal billing agreement.
+Q will make international transfers only on documented instructions or as required by law under section 2. Before making or authorising a restricted transfer, including onward transfers by sub-processors, Q will ensure a valid transfer mechanism and any required transfer assessment and supplementary safeguards are in place. Depending on the transfer, the parties will rely on an applicable adequacy decision or execute the appropriate instrument, such as the UK International Data Transfer Agreement, or the applicable EU Standard Contractual Clauses with the UK Addendum where required. Where a transfer instrument requires completed annexes or signatures, the parties will complete them before the transfer.
 
-It is your responsibility to cancel before renewal if you do not wish to continue your subscription.
+## 7. Return and deletion
 
----
+When the processing services end, Q will, at the Customer's choice, return or delete the Customer Personal Data and delete existing copies, including copies held by its sub-processors, unless applicable law requires storage. Q will agree the return format, secure delivery method and timetable with the Customer. If backup copies cannot be erased immediately, Q will isolate them from ordinary use, protect them under this DPA and delete them on the applicable backup expiry cycle. If a backup is restored, Q will reapply the deletion before ordinary use. Q will identify any legally required retention to the Customer where permitted, restrict retained data to that purpose and delete it once the requirement ends. Q will confirm completion on request. These duties continue until Q and its sub-processors have returned or deleted all covered data as required.
 
-# 5. Upgrades and Downgrades
+## 8. Contact
 
-You may upgrade or downgrade your subscription where those options are available.
+Send written instructions, privacy requests and audit enquiries to [cs@q-ai.online](mailto:cs@q-ai.online). The Customer will provide a contact for breach and sub-processor notices in the order or other written agreement.
 
-### Upgrades
+## Schedule 1. Processing details
 
-When upgrading:
+| Item | Agreed processing |
+|------|-------------------|
+| Subject matter and purpose | Providing, securing, supporting and administering the Q Intelligence platform features agreed with the Customer. |
+| Duration | For the term of the agreed services and the time required for return or deletion under section 7. |
+| Nature of processing | Receiving, transmitting, storing, retrieving, displaying, organising, exporting and deleting data. Where the Customer enables hosted AI as part of the agreed services, processing can include sending masked inputs and relevant context to a configured provider to generate responses or embeddings. |
+| Categories of individuals | The Customer's authorised users and administrators, and individuals whose data the Customer lawfully includes in the agreed services, such as staff, customers, contacts or support correspondents. |
+| Types of personal data | Names, business contact details, user identifiers, account roles and access records, support or CRM records where applicable, submitted content and files, selected AI inputs or saved context where enabled, and related technical or audit data. |
+| Sensitive data | The Customer must document any agreed processing of special category or criminal offence data and the additional safeguards before submitting that data. |
+| Customer rights and obligations | The Customer controls the purposes of the processing, gives documented instructions, exercises its authorisation and audit rights, and chooses return or deletion when the services end. |
 
-- additional features may become immediately available;
-- a prorated charge may apply where supported.
+The order or a written processing schedule may narrow these details for a particular Customer. The parties will document any additional agreed processing, providers, storage or access locations, or retention requirements that the baseline schedule does not cover.
 
-### Downgrades
+## Schedule 2. Technical and organisational measures
 
-When downgrading:
+- Limit access through authenticated, role-based controls and apply least privilege to personnel and providers.
+- Protect network communications with encryption in transit and restrict access to service credentials and hosting secrets.
+- Separate access to customer records through account- or role-based authorisation and apply appropriate logging for security and investigation.
+- Maintain incident response, backup and recovery procedures appropriate to the agreed processing and regularly review and test safeguards.
+- Use secure return and deletion procedures and assess providers before permitting them to handle Customer Personal Data.
 
-- reduced features apply from the next billing cycle unless otherwise stated;
-- some stored data or functionality may become unavailable if it exceeds the limits of the new plan.
-
-Users are responsible for exporting any data before a downgrade if required.
-
----
-
-# 6. Free Trials
-
-From time to time, SHW Digital Services may offer:
-
-- free trials;
-- introductory offers;
-- promotional pricing;
-- beta access.
-
-Trial eligibility is determined at our discretion.
-
-We may withdraw or modify promotional offers at any time.
-
----
-
-# 7. Failed Payments
-
-If a payment cannot be collected, we may:
-
-- retry the payment;
-- notify you of the failure;
-- suspend premium features;
-- downgrade your account;
-- terminate the subscription after a reasonable period of non-payment.
-
-Access may be restored once payment has been successfully received.
-
----
-
-# 8. Cancellation
-
-You may cancel your subscription at any time through your account settings or PayPal subscription management.
-
-Unless otherwise required by law:
-
-- cancellation prevents future renewals;
-- access continues until the end of the current paid billing period;
-- unused time is generally not refunded.
-
-Refund eligibility is governed by the Refund & Cancellation Policy.
-
----
-
-# 9. Price Changes
-
-We may revise subscription pricing from time to time.
-
-Where reasonably practicable, existing subscribers will receive advance notice before revised pricing takes effect.
-
-Continued use of the Service after the effective date constitutes acceptance of the updated pricing.
-
----
-
-# 10. Feature Changes
-
-We may:
-
-- introduce new features;
-- retire existing functionality;
-- change usage limits;
-- modify storage allocations;
-- replace third-party integrations;
-- improve platform capabilities.
-
-Subscription plans may evolve as the Service develops.
-
----
-
-# 11. Enterprise Customers
-
-Enterprise agreements may include additional contractual terms covering:
-
-- invoicing;
-- service levels;
-- support;
-- security requirements;
-- procurement obligations;
-- negotiated pricing.
-
-Where an enterprise agreement conflicts with these Subscription Terms, the enterprise agreement prevails for that customer.
-
----
-
-# 12. Suspension and Termination
-
-We may suspend or terminate a subscription where:
-
-- payment remains outstanding;
-- fraud is suspected;
-- these Terms are breached;
-- use presents a security risk;
-- required by law.
-
-Termination does not affect outstanding payment obligations or accrued rights.
-
----
-
-# 13. Changes to These Terms
-
-We may update these Subscription Terms to reflect:
-
-- pricing changes;
-- legal requirements;
-- operational improvements;
-- new subscription models;
-- payment provider changes.
-
-Material updates will be communicated where appropriate.
-
----
-
-# 14. Contact
-
-**Scott Harvey-Whittle**  
-Trading as **SHW Digital Services**
-
-Website: https://q-ai.online
-
-Support: cs@q-ai.online
-
-Billing: office@q-ai.online
-
----
-
-# 15. Related Documents
-
-These Subscription Terms should be read together with:
-
-- Terms of Service
-- Privacy Policy
-- Refund & Cancellation Policy
-- Cookie Policy
-- AI Disclaimer
-- Acceptable Use Policy
-
----
-
-# 16. Version History
-
-| Version | Date | Summary |
-|---------|------|---------|
-| 1.0.0 | 02/08/2026 | Initial release. |
-
----
-
-© Scott Harvey-Whittle trading as **SHW Digital Services**. All rights reserved.
-
-## Publishing records and tutorial media
-
-News relationships, Help Video titles and steps, video URLs, uploaded files and administrator publishing identifiers are stored through Supabase as described in the Privacy Policy and Processor Register. Use demonstration data and avoid customer personal information in public material. Archiving a record does not itself delete its uploaded file. A hosted video link sends the viewer to an external website only when selected. This feature notice does not create or replace a separately agreed data processing agreement.
+See the [Security Policy](/legal/security) for the platform's controls. Record any customer-specific measures in the written agreement before the relevant processing begins.
