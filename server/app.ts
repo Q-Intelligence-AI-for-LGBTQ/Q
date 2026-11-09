@@ -35,6 +35,7 @@ import { waitlistRouter } from './routes/waitlist.js';
 import { siteApiPath } from '../src/shared/siteApi.js';
 import { siteApiRouter } from './routes/siteApi.js';
 import { siteWebhookDispatchRouter } from './routes/siteWebhookDispatch.js';
+import { itHubWebhookPath, itHubWebhookRouter } from './routes/itHubWebhooks.js';
 
 export const app = express();
 const port = Number(process.env.PORT ?? 3000);
@@ -229,6 +230,7 @@ app.use(['/api/v1/admin/brevo-webhooks', '/api/admin/brevo-webhooks'], brevoWebh
 app.use('/api/v1/admin/it-hub', itHubAdminRouter);
 app.use('/api/webhooks/brevo', brevoWebhookReceiver);
 app.use('/api/webhooks/shopify', shopifyWebhookRouter);
+app.use(itHubWebhookPath, itHubWebhookRouter);
 app.use('/api/referrals', referralsRouter);
 app.use('/api/privacy', privacyRouter);
 app.use('/api/premium', premiumRouter);

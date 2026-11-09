@@ -4,6 +4,7 @@ import { requireAdmin } from './admin.js';
 import { isUuid, requireExactObject } from '../security.js';
 import { createIncident, getStatusPage } from '../services/itHubBetterstack.js';
 import { deliverSiteEvents, getSiteWebhookConfig, siteEventColumns } from '../services/siteWebhooks.js';
+import { itHubWebhookAdminRouter } from './itHubWebhooks.js';
 
 export const itHubAdminRouter = express.Router();
 const eventColumns = 'id,type,payload,created_at';
@@ -15,6 +16,8 @@ itHubAdminRouter.use(asyncHandler(async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   next();
 }));
+
+itHubAdminRouter.use('/webhook-endpoints', itHubWebhookAdminRouter);
 
 itHubAdminRouter.get('/site-events', asyncHandler(async (_req, res) => {
   const { serviceSupabase: db } = res.locals.itHubAdmin;

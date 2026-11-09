@@ -1,8 +1,19 @@
-# Site API and outbound webhooks
+# Site API and webhooks
 
 Start at `GET /api/v1/site` for the machine-readable directory or visit `/developer`. About, Contact and policy detail responses include the same public HTML fragments used by the site. The directory links to the existing News & Updates, Help Centre, Roadmap, Life Guides and Peer Knowledge APIs. Account data and administrative actions require their existing permissions.
 
-## Configure delivery
+## Generate a Q-hosted webhook URL
+
+Apply the `it_hub_webhook_endpoints` Supabase migration. In **CRM → Admin Only → IT Hub → Webhook endpoints**, name the integration and select **Generate webhook URL**. Copy the URL and save the read and write tokens when they appear. IT Hub stores token hashes. An Admin can disable the endpoint or replace both tokens.
+
+| Method | Credential | Result |
+| --- | --- | --- |
+| GET | Read token | Returns the latest Q publication events as `{ version, events }`. Use `?limit=100` to increase the default limit of 50. Polling clients can deduplicate events by ID. |
+| POST | Write token | Accepts one JSON event up to 32 KB. A new event returns 201 and appears in **Recent IT Hub events**. Retrying the same event ID at the same endpoint returns 200 with `duplicate: true`. |
+
+Send the appropriate token in `Authorization: Bearer <token>`. For POST, also send `Content-Type: application/json` and a body such as `{"id":"order-123","type":"order.created","data":{"orderId":"123"}}`. Use IDs and types made up of letters, digits, periods, underscores, colons or hyphens. IDs support up to 160 characters and types up to 80. Both start with a letter or digit. Optional `data` is visible to IT Hub administrators.
+
+## Configure outbound push delivery
 
 1. Apply the `it_hub_site_webhooks` Supabase migration to the Q project.
 2. Set `IT_HUB_SITE_WEBHOOK_URL` to the trusted HTTPS receiver in Q's server environment. Set `IT_HUB_SITE_WEBHOOK_SECRET` to a random signing secret of at least 32 bytes and give it to the receiver.
@@ -13,7 +24,7 @@ Start at `GET /api/v1/site` for the machine-readable directory or visit `/develo
    Authorization: Bearer <dispatch-secret>
    ```
 
-4. In **CRM → Admin Only → IT Hub → Site webhook events**, select **Send test webhook**. Check that the receiver acknowledges the test and the panel shows **Delivered**.
+4. In **CRM → Admin Only → IT Hub → Outbound site webhook events**, select **Send test webhook**. Check that the receiver acknowledges the test and the panel shows **Delivered**.
 
 The queue captures changes to published news and updates, help articles and videos, roadmap items, Life Guides and approved Peer Knowledge. Existing content starts producing events when its published data changes. A resource link tells the receiver which public API to refresh. Static pages and private account activity are outside the event catalogue.
 

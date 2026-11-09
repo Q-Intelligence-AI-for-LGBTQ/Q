@@ -147,6 +147,8 @@ Admin routes below are available under both `/api/v1/admin` and `/api/admin`, un
 | GET/POST | `/api/v1/admin/customer-archive/customers`, `/api/v1/admin/customer-archive/candidates`, `/api/v1/admin/customer-archive/export` | Sensitive customer data; never synthetic in production. |
 | GET | `/api/v1/admin/it-hub/events`, `/api/v1/admin/it-hub/status-page` | Admin operational reads. |
 | GET | `/api/v1/admin/it-hub/site-events` | Admin read of the site webhook queue and delivery history. |
+| GET/POST | `/api/webhooks/it-hub/:id` | Integration token required. GET reads recent Q publication events. POST records an inbound event. |
+| GET/POST/PATCH | `/api/v1/admin/it-hub/webhook-endpoints` | Admin endpoint management. POST creates a credential pair. PATCH on `/:id` changes active state. POST on `/:id/rotate` replaces both tokens. |
 | POST | `/api/internal/it-hub/site-webhooks/dispatch` | Secret-protected scheduler endpoint. Delivers due events to the configured receiver. See [site webhook setup](site-webhooks.md). |
 | POST | `/api/v1/admin/it-hub/incidents` | Incident creation; never a synthetic check. |
 

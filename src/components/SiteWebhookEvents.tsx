@@ -62,7 +62,7 @@ export default function SiteWebhookEvents({ request }: { request: (path: string,
     <article className="rounded-2xl border border-white/10 bg-white/5 p-5" aria-labelledby="site-webhook-heading">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 id="site-webhook-heading" className="font-semibold text-white">Site webhook events</h2>
+          <h2 id="site-webhook-heading" className="font-semibold text-white">Outbound site webhook events</h2>
           <p className="mt-1 text-xs leading-5 text-slate-400">Publication changes and delivery status for the latest 50 events.</p>
           <a href={siteApiPath} className="mt-2 inline-block text-xs text-cyan-200 underline">Public site API directory</a>
         </div>
@@ -72,7 +72,7 @@ export default function SiteWebhookEvents({ request }: { request: (path: string,
           <button type="button" className={buttonClass} disabled={busy || !data?.configured} onClick={() => void run('test')}>Send test webhook</button>
         </div>
       </div>
-      {data && !data.configured && <p className="mt-3 text-sm text-amber-200">Set the site webhook URL and signing secret on the server to enable delivery.</p>}
+      {data && !data.configured && <p className="mt-3 text-sm text-amber-200">To push Q events to another service, set its HTTPS receiver URL and the signing secret on the server. Generate Q-hosted URLs under Webhook endpoints.</p>}
       {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
       <p role="status" className="mt-3 text-sm text-slate-300">{busy ? 'Updating site webhook events…' : notice}</p>
       {data?.events.length === 0 && <p className="mt-3 text-sm text-slate-400">No site webhook events recorded.</p>}
