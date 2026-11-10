@@ -1,2 +1,5 @@
 # Local and generated development artifacts.
 coverage/
+
+# Gather is a standalone application, not part of the Q deployment.
+gather/
