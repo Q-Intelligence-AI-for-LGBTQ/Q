@@ -1,4 +1,5 @@
 from pathlib import Path
+import argparse
 import json, zipfile
 from reportlab.pdfgen import canvas
 from reportlab.lib.colors import HexColor, white
@@ -7,7 +8,14 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import ImageReader
 import fitz
 
-OUT=Path('D:/Dev/Q/output/pdf/university-pack'); OUT.mkdir(parents=True,exist_ok=True)
+parser = argparse.ArgumentParser(description='Build the Q university PDF pack and review images.')
+parser.add_argument(
+ '--output-dir', type=Path,
+ default=Path(__file__).resolve().parents[1] / 'output' / 'pdf' / 'university-pack',
+ help='Destination for PDFs, review images, editable source and ZIP archive.',
+)
+OUT = parser.parse_args().output_dir.resolve()
+OUT.mkdir(parents=True, exist_ok=True)
 W,H=595.28,841.89
 NAVY='#102B3F'; TEAL='#006E73'; INK='#203442'
 style=ParagraphStyle('body',fontName='Helvetica',fontSize=11,leading=16,textColor=HexColor(INK))
