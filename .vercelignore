@@ -1,5 +1,18 @@
 # Local and generated development artifacts.
 coverage/
+.turbo/
+supabase/.temp/
+tmp/
+__pycache__/
+*.py[cod]
+playwright-report/
+test-results/
+
+# Deliverables and authoring resources are retained in Git, not deployed as app source.
+/output/
+/training-materials/
+/agent-skills/
+/Q_PLATFORM_REPORT.pdf
 
 # Gather is a standalone application, not part of the Q deployment.
 gather/

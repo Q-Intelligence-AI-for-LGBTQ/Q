@@ -3,6 +3,14 @@ build/
 dist/
 coverage/
 .turbo/
+supabase/.temp/
+tmp/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.tsbuildinfo
+playwright-report/
+test-results/
 .DS_Store
 *.log
 .env*

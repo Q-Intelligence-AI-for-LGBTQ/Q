@@ -32,7 +32,7 @@
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "check:crm-workspace": "tsx scripts/check-crm-workspace.ts",
-    "check:shopify-crm": "tsx --test scripts/check-shopify-crm.test.ts"
+    "check:shopify-crm": "tsx --test scripts/check-shopify-crm.test.ts scripts/check-shopify-orders.test.ts"
   },
   "dependencies": {
     "@ffmpeg/core": "0.12.10",
@@ -65,7 +65,7 @@
     "@types/node": "^26.6.6",
     "@types/pg": "^8.20.3",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.2",
     "pg": "^8.22.0",
     "sharp": "^0.35.3",
     "supabase": "^2.121.0",

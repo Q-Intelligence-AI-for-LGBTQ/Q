@@ -1,73 +1,45 @@
-# Repository Cleanup & Dependency Review Status
+# Repository cleanup review
 
-## Completed Cleanup (Branch: cleanup-root-and-gitignore)
+Reviewed 10 November 2026. This file records local repository housekeeping; it is
+not a live report of GitHub issues, dependency alerts or deployment status.
 
-### Root-level Files Removed
-The following temporary/generated files should be deleted from the repository root:
-- `.tmp-status-page-current.html`
-- `.tmp-status-page-finalcheck.html`
-- `.tmp-status-page-recheck.html`
-- `.tmp-status-page.html`
-- `4661b82a-b856-48ad-b6cd-652fa9f9e266.html`
+## Changes
 
-### .gitignore Updated
-- Removed duplicate `.env*` entries (lines 7 and 13)
-- Added pattern for `.tmp-status-page*.html` to prevent recurrence
-- Added pattern for the UUID-named HTML artifact
-- File is now cleaner and more maintainable
+- Removed 12 Turborepo cache and Supabase CLI state files from the Git index.
+  Their existing local copies remain available; new clones create their own state.
+- Ignored Supabase CLI state, scratch files, Python bytecode, TypeScript build
+  metadata and browser test reports so they do not re-enter source control.
+- Excluded authoring exports, training materials, packaged agent skills and local
+  state from Vercel uploads. Runtime documentation and public assets remain included.
+- Moved the university pack generator from `tmp/pdfs` to
+  `scripts/build-university-pack.py`, replaced its hard-coded Windows destination
+  with a repository-relative default, and added `--output-dir` for safe previews.
+- Retained the university review image beside the exported pack under `output/`.
+- Added a repository map and tool documentation; corrected a garbled Vite comment.
+- Replaced this file's outdated PR/issue lists with the current cleanup scope.
 
-## Open Issues & PRs Requiring Review
+## Intentionally retained
 
-### Critical: Issue #14
-**Title:** "Please address Issues on PR13"
-- Status: Open
-- Assigned to: SHW-Digital-Services
-- **Action Required:** Review security and dependency checks from PR #13 before merging
+- Application source, migrations and the in-progress Shopify implementation.
+- Merchandise artwork, design-kit archives, PDF exports and staff training decks.
+- Public videos, downloadable backgrounds, brand assets and deployment workflows.
+- Dependencies and lockfiles. No package upgrades or Git history rewrites are part
+  of this cleanup. Removing current cache files from tracking does not remove them
+  from existing history.
 
-### Primary PR: #13
-**Title:** "Add read-only publisher verification for Social Media Manager"
-- Status: Open
-- Comments: 1
-- **Note:** Blocking issue #14 depends on resolving this PR
+The extracted Cosmic Solstice design kit duplicates some standalone artwork, and
+one merchandise artwork file matches the public logo. These are useful asset and
+export locations, so they were retained rather than removed based only on hashes.
 
-## Dependency Update PRs (All Open - Require Manual Review)
+## Validation
 
-### GitHub Actions Updates (6 PRs)
-- **PR #10:** Bump actions/dependency-review-action from 4.7.3 to 5.0.0
-- **PR #4:** Bump gitleaks/gitleaks-action from 2.3.9 to 3.0.0
-- **PR #3:** Bump actions/setup-node from 4 to 7
-- **PR #2:** Bump actions/upload-artifact from 4 to 7
-- **PR #1:** Bump actions/checkout from 4 to 7
+Use `npm run lint`, `npm run typecheck`, `npm run check:local-ai`,
+`npm run check:shopify-crm`, `npm run build` and `git diff --check` for the root app.
+Run `npm run build --prefix it-hub` separately for the standalone service.
+Validation passed for root lint and typecheck, local AI checks, all 20 Shopify
+checks, the root production build, and the IT Hub build. The generator was run
+with `--output-dir /tmp/q-university-cleanup-preview`: all five PDFs, 12 pages
+and review images, and the six-entry ZIP archive were verified. Both staged and
+unstaged diffs passed `git diff --check`.
 
-**Recommendation:** These are major version bumps. Review changelog and test compatibility before merging. Consider a single consolidation PR if tests pass.
-
-### JavaScript/TypeScript Dependencies (5 PRs)
-- **PR #9:** Bump lucide-react from 0.546.0 to 1.38.0 (major version jump)
-- **PR #8:** Bump @types/node from 22.20.1 to 26.5.1 (major version jump)
-- **PR #7:** Bump pg and @types/pg (version bump)
-- **PR #6:** Bump esbuild from 0.25.12 to 0.28.2
-- **PR #5:** Bump @supabase/supabase-js from 2.112.0 to 2.117.2
-
-**Recommendation:** Test each major version bump individually in CI before merging. Lucide-react (0.546 → 1.38) and @types/node (22 → 26) are significant jumps requiring verification.
-
-## Next Steps
-
-1. **Immediate:** Delete the temporary root HTML files (or use cleanup branch)
-2. **High Priority:** Review and resolve PR #13 and issue #14
-3. **Medium Priority:** Test and merge dependency PRs in order:
-   - Start with patch updates (esbuild, @supabase/supabase-js)
-   - Then major version updates (lucide-react, @types/node, pg)
-   - Finally action updates (if CI passes)
-4. **Cleanup:** Merge the cleanup-root-and-gitignore branch once root files are removed
-
-## Files Status
-
-- `package.json`: ✅ No syntax errors detected
-- `tsconfig.json`: ✅ Path aliases correct
-- `vite.config.ts`: ✅ Build config valid
-- `.gitignore`: ✅ Updated in cleanup branch
-- Workflows: ✅ All 10 workflows present and configured
-
----
-**Branch:** cleanup-root-and-gitignore  
-**Last Updated:** 2026-10-03
+See [repository tools](scripts/README.md) and the [main README](README.md).

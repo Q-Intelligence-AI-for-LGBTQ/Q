@@ -8,6 +8,7 @@ import { createAdminSecurityMiddleware, isUuid, requireExactObject, writeSecurit
 import { listAdminContent } from '../adminContentList.js';
 import { syncPayPalProductStatus } from '../paypalProductStatus.js';
 import { sendEmailChangeConfirmations } from '../supportMail.js';
+import { registerShopifyCrmRoutes } from './shopifyCrm.js';
 import { normalizeCrmEmailSignature } from '../../src/services/crmEmailSignature.js';
 import { buildCommunityNewsletter, deliverCommunityNewsletter } from '../communityNewsletter.js';
 
@@ -70,6 +71,7 @@ function sendContentSchemaMissing(res: express.Response) {
 }
 
 adminRouter.use(createAdminSecurityMiddleware(getServiceSupabase));
+registerShopifyCrmRoutes(adminRouter, requireStaff);
 
 adminRouter.get('/community-competition', asyncHandler(async (req, res) => {
   const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
@@ -841,7 +843,7 @@ adminRouter.get('/crm/users/:id', asyncHandler(async (req, res) => {
     serviceSupabase.from('crm_entitlements').select('*, crm_products(name, price_minor, currency, billing_interval)').eq('user_id', userId).order('created_at', { ascending: false }),
     adminCtx.role === 'partner_admin'
       ? serviceSupabase.from('crm_activities').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100)
-      : Promise.resolve({ data: [], error: null }),
+      : serviceSupabase.from('crm_activities').select('*').eq('user_id', userId).eq('metadata->>source', 'shopify').order('created_at', { ascending: false }).limit(100),
     serviceSupabase.from('crm_communications').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100),
     serviceSupabase.from('referral_credits').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
     serviceSupabase.from('peer_knowledge_posts').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100)
