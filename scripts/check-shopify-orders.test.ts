@@ -109,7 +109,7 @@ class Query {
 }
 const db = {
   from: (table: string) => new Query(table),
-  auth: { admin: { getUserById: async (id: string) => ({ data: { user: { id, email, email_confirmed_at: new Date().toISOString() } }, error: null }) } },
+  auth: { admin: { listUsers: async () => ({ data: { users: [{ id: customerId, email }] }, error: null }), getUserById: async (id: string) => ({ data: { user: { id, email, email_confirmed_at: new Date().toISOString() } }, error: null }) } },
   rpc: async (name: string, args: any) => {
     assert.equal(name, 'crm_finish_shopify_operation');
     const row = journal.get(args.p_id);
@@ -289,3 +289,4 @@ test('failed gateway refunds are marked for review and lock the order against an
   assert.equal((await request('/refund', payload)).data.state, 'review');
   assert.equal((await request('/refund', { ...payload, requestId: randomUUID() })).status, 409);
 });
+

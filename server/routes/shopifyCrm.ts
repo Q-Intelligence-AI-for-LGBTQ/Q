@@ -1,3 +1,4 @@
+import { merchandiseIdentityMatches } from '../merchandiseIdentity.js';
 import type { Request, Response, Router } from 'express';
 import { createHash } from 'node:crypto';
 import { asyncHandler } from '../middleware.js';
@@ -51,7 +52,7 @@ export function registerShopifyCrmRoutes(router: Router, requireStaff: StaffGuar
     const user = customer.data.user;
     if (!user.email || !user.email_confirmed_at) return res.status(409).json({ error: 'The customer must have a verified email before using merchandise order management.' });
     // Match the same unique account identity as incoming merchandise webhooks.
-    const matches = await context.serviceSupabase.from('profiles').select('id').ilike('email', normalizeEmail(user.email)).limit(2);
+    const matches = await merchandiseIdentityMatches(context.serviceSupabase, normalizeEmail(user.email));
     if (matches.error) return res.status(503).json({ error: 'Customer identity lookup is unavailable.' });
     if (matches.data?.length !== 1 || matches.data[0].id !== user.id) return res.status(409).json({ error: 'Resolve the customer email match before managing merchandise.' });
     try { return await handler(req, res, context, normalizeEmail(user.email)); }
@@ -128,7 +129,7 @@ export function registerShopifyCrmRoutes(router: Router, requireStaff: StaffGuar
   router.get(`${prefix}/products`, route(async (req, res) => {
     const search = String(req.query.q ?? '').trim();
     if (search.length > 100 || String(req.query.after ?? '').length > 500) throw new MerchandiseError('Search is too long.');
-    const query = `product_status:active${search ? ` AND (title:${searchValue(search + '*')} OR sku:${searchValue(search + '*')})` : ''}`;
+    const query = `product_status:ACTIVE${search ? ` AND (${searchValue(search)} OR sku:${searchValue(search + '*')})` : ''}`;
     const data = await call(operations.products, { query, after: req.query.after || null });
     return res.json({ products: data.productVariants.nodes.filter((v: any) => v.product?.status === 'ACTIVE'), currency: data.shop.currencyCode, pageInfo: data.productVariants.pageInfo });
   }));
@@ -225,3 +226,5 @@ export function registerShopifyCrmRoutes(router: Router, requireStaff: StaffGuar
     });
   }));
 }
+
+

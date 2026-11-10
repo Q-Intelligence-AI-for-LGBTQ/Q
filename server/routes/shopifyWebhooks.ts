@@ -1,3 +1,4 @@
+import { merchandiseIdentityMatches } from '../merchandiseIdentity.js';
 import express from 'express';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { getServiceSupabase } from './admin.js';
@@ -54,7 +55,7 @@ shopifyWebhookRouter.post('/', async (req, res) => {
   if (!event || event.activity_id || !email) return res.sendStatus(200);
 
   // Only match a unique, verified Q account. Never create a new CRM customer from Shopify alone.
-  const { data: matches, error: matchError } = await db.from('profiles').select('id').ilike('email', email).limit(2);
+  const { data: matches, error: matchError } = await merchandiseIdentityMatches(db, email);
   if (matchError) return res.sendStatus(200); // queued for reconciliation
   if (!matches || matches.length !== 1) return res.sendStatus(200);
   const userId = matches[0].id;
@@ -71,3 +72,4 @@ shopifyWebhookRouter.post('/', async (req, res) => {
   if (activityError) return res.sendStatus(503);
   return res.sendStatus(200);
 });
+
