@@ -111,6 +111,7 @@ const db = {
   from: (table: string) => new Query(table),
   auth: { admin: { listUsers: async () => ({ data: { users: [{ id: customerId, email }] }, error: null }), getUserById: async (id: string) => ({ data: { user: { id, email, email_confirmed_at: new Date().toISOString() } }, error: null }) } },
   rpc: async (name: string, args: any) => {
+    if (name === 'crm_merchandise_identity_matches') return { data: args.p_email === email ? [{ id: customerId }] : [], error: null };
     assert.equal(name, 'crm_finish_shopify_operation');
     const row = journal.get(args.p_id);
     row.state = args.p_state; row.result = args.p_result; activities.push({ ...args });

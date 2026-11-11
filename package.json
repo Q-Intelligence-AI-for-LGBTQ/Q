@@ -32,7 +32,7 @@
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "check:crm-workspace": "tsx scripts/check-crm-workspace.ts",
-    "check:shopify-crm": "tsx --test scripts/check-shopify-crm.test.ts scripts/check-shopify-orders.test.ts"
+    "check:shopify-crm": "tsx --test scripts/check-shopify-crm.test.ts scripts/check-shopify-orders.test.ts scripts/check-merchandise-identity.test.ts"
   },
   "dependencies": {
     "@ffmpeg/core": "0.12.10",
