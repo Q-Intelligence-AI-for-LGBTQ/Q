@@ -8,6 +8,7 @@ import { createAdminSecurityMiddleware, isUuid, requireExactObject, writeSecurit
 import { listAdminContent } from '../adminContentList.js';
 import { syncPayPalProductStatus } from '../paypalProductStatus.js';
 import { sendEmailChangeConfirmations } from '../supportMail.js';
+import { registerShopifyCrmRoutes } from './shopifyCrm.js';
 import { normalizeCrmEmailSignature } from '../../src/services/crmEmailSignature.js';
 import { buildCommunityNewsletter, deliverCommunityNewsletter } from '../communityNewsletter.js';
 
@@ -70,6 +71,7 @@ function sendContentSchemaMissing(res: express.Response) {
 }
 
 adminRouter.use(createAdminSecurityMiddleware(getServiceSupabase));
+registerShopifyCrmRoutes(adminRouter, requireStaff);
 
 adminRouter.get('/community-competition', asyncHandler(async (req, res) => {
   const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
@@ -99,120 +101,9 @@ adminRouter.post('/community-competition', asyncHandler(async (req, res) => {
 }));
 
 const vercelLogLimits = new Set([10, 30, 50, 100]);
-const maxVercelRuntimeLogsPerDeployment = 256;
 
-function parseVercelRuntimeLogs(raw: string): any[] {
-  if (!raw.trim()) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return parsed;
-    if (Array.isArray(parsed?.logs)) return parsed.logs;
-    if (Array.isArray(parsed?.data)) return parsed.data;
-    if (parsed && typeof parsed === 'object' && parsed.rowId) return [parsed];
-  } catch { /* Runtime logs may be returned as newline-delimited JSON. */ }
-  return raw.split(/\r?\n/).filter(Boolean).flatMap(line => {
-    try { const parsed = JSON.parse(line); return Array.isArray(parsed) ? parsed : [parsed]; }
-    catch { return []; }
-  });
-}
-
-function getVercelLogItems(parsed: any): any[] {
-  if (Array.isArray(parsed)) return parsed;
-  if (Array.isArray(parsed?.logs)) return parsed.logs;
-  if (Array.isArray(parsed?.data)) return parsed.data;
-  if (parsed && typeof parsed === 'object' && parsed.rowId) return [parsed];
-  return [];
-}
-
-function collectVercelLogObjects(buffer: string): { logs: any[]; remainder: string } {
-  if (!buffer.trim()) return { logs: [], remainder: buffer };
-  try {
-    return { logs: getVercelLogItems(JSON.parse(buffer)), remainder: '' };
-  } catch { /* A streaming response may not contain a complete JSON document yet. */ }
-
-  const logs: any[] = [];
-  const seen = new Set<string>();
-  const starts: number[] = [];
-  let inString = false;
-  let escaped = false;
-  let consumed = 0;
-
-  for (let index = 0; index < buffer.length; index += 1) {
-    const character = buffer[index];
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (character === '\\') escaped = true;
-      else if (character === '"') inString = false;
-      continue;
-    }
-    if (character === '"') {
-      inString = true;
-      continue;
-    }
-    if (character === '{') starts.push(index);
-    else if (character === '}' && starts.length) {
-      const start = starts.pop()!;
-      try {
-        const parsed = JSON.parse(buffer.slice(start, index + 1));
-        const items = getVercelLogItems(parsed);
-        for (const item of items) {
-          const key = String(item?.rowId ?? `${item?.timestampInMs}-${item?.message}`);
-          if (item && typeof item === 'object' && !seen.has(key)) {
-            seen.add(key);
-            logs.push(item);
-          }
-        }
-        if (starts.length === 0) consumed = index + 1;
-      } catch { /* Keep incomplete JSON in the buffer for the next chunk. */ }
-    }
-  }
-
-  return { logs, remainder: consumed ? buffer.slice(consumed) : buffer };
-}
-
-async function readVercelRuntimeLogs(response: Response, limit: number) {
-  if (!response.body) return parseVercelRuntimeLogs(await response.text()).slice(0, limit);
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  const logs: any[] = [];
-  let buffer = '';
-
-  try {
-    while (logs.length < maxVercelRuntimeLogsPerDeployment) {
-      const idleMs = logs.length ? 600 : 1500;
-      const nextChunk = await new Promise<
-        | { kind: 'read'; result: ReadableStreamReadResult<Uint8Array> }
-        | { kind: 'idle' }
-      >((resolve, reject) => {
-        const timer = setTimeout(() => resolve({ kind: 'idle' }), idleMs);
-        reader.read().then(
-          result => { clearTimeout(timer); resolve({ kind: 'read', result }); },
-          error => { clearTimeout(timer); reject(error); }
-        );
-      });
-
-      if (nextChunk.kind === 'idle') break;
-      if (nextChunk.result.done) {
-        buffer += decoder.decode();
-        logs.push(...parseVercelRuntimeLogs(buffer));
-        break;
-      }
-
-      buffer += decoder.decode(nextChunk.result.value, { stream: true });
-      const parsed = collectVercelLogObjects(buffer);
-      logs.push(...parsed.logs);
-      buffer = parsed.remainder;
-    }
-  } catch (error) {
-    // Keep entries already received if the shared provider deadline expires.
-    if (logs.length && isVercelTimeout(error)) return logs.slice(0, maxVercelRuntimeLogsPerDeployment);
-    throw error;
-  } finally {
-    await reader.cancel().catch(() => undefined);
-  }
-
-  return logs.slice(0, limit);
+function vercelLogText(value: unknown, maxLength: number) {
+  return typeof value === 'string' ? value.slice(0, maxLength) : '';
 }
 
 function isVercelTimeout(error: unknown) {
@@ -239,45 +130,61 @@ adminRouter.get('/vercel-logs', asyncHandler(async (req, res) => {
   const teamId = process.env.Q_VERCEL_TEAM_ID;
   if (!token || !projectId) return res.status(503).json({ error: 'Vercel log access is not configured. Set Q_VERCEL_API_TOKEN and Q_VERCEL_PROJECT_ID in the server environment.' });
 
-  const teamQuery = teamId ? `&teamId=${encodeURIComponent(teamId)}` : '';
+  const vercelApi = 'https://api.vercel.com';
   const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
-  let rows: Array<Record<string, any>>;
-  // Keep the provider work bounded so the function can return before Vercel's
-  // gateway deadline. The auth and role checks above happen before this timer.
-  const vercelSignal = AbortSignal.timeout(7000);
+  const signal = AbortSignal.timeout(7000);
   try {
-    const deploymentsResponse = await fetch(`https://api.vercel.com/v7/deployments?projectId=${encodeURIComponent(projectId)}&target=production&state=READY&limit=10${teamQuery}`, { headers, cache: 'no-store', signal: vercelSignal });
-    if (!deploymentsResponse.ok) return res.status(502).json({ error: `Vercel could not list deployments (${deploymentsResponse.status}).` });
-    const deploymentsPayload = await deploymentsResponse.json() as { deployments?: Array<{ uid?: string; id?: string; url?: string }> };
-    const deployments = (deploymentsPayload.deployments ?? []).filter(deployment => deployment.uid || deployment.id).slice(0, 10);
-    const results = await Promise.allSettled(deployments.map(async deployment => {
-      const deploymentId = deployment.uid || deployment.id!;
-      const query = teamQuery ? `?teamId=${encodeURIComponent(teamId!)}` : '';
-      const response = await fetch(`https://api.vercel.com/v1/projects/${encodeURIComponent(projectId)}/deployments/${encodeURIComponent(deploymentId)}/runtime-logs${query}`, { headers, cache: 'no-store', signal: vercelSignal });
-      if (!response.ok) return [];
-      const rawLogs = await readVercelRuntimeLogs(response, limit);
-      return rawLogs.map(log => ({
-        id: `${deploymentId}:${String(log.rowId ?? `${log.timestampInMs}-${log.message}`)}`,
-        timestamp: Number(log.timestampInMs) || 0,
-        level: typeof log.level === 'string' ? log.level : 'info',
-        message: typeof log.message === 'string' ? log.message.slice(0, 4000) : '',
-        domain: typeof log.domain === 'string' ? log.domain.slice(0, 255) : '',
-        requestMethod: typeof log.requestMethod === 'string' ? log.requestMethod.slice(0, 16) : '',
-        requestPath: typeof log.requestPath === 'string' ? log.requestPath.slice(0, 1000) : '',
-        responseStatusCode: log.responseStatusCode != null && Number.isFinite(Number(log.responseStatusCode)) ? Number(log.responseStatusCode) : null,
-        source: typeof log.source === 'string' ? log.source.slice(0, 64) : '',
-        deploymentUrl: typeof deployment.url === 'string' ? deployment.url.slice(0, 255) : ''
-      }));
-    }));
-    rows = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
-    if (!rows.length && vercelSignal.aborted) throw new Error('Vercel request timed out.');
+    let ownerId = teamId;
+    if (!ownerId) {
+      const projectResponse = await fetch(`${vercelApi}/v9/projects/${encodeURIComponent(projectId)}`, { headers, cache: 'no-store', signal });
+      if (!projectResponse.ok) return res.status(502).json({ error: `Vercel could not look up the project (${projectResponse.status}).` });
+      const project = await projectResponse.json();
+      if (typeof project?.accountId !== 'string' || !project.accountId) throw new Error('Missing Vercel project owner.');
+      ownerId = project.accountId as string;
+    }
+
+    const end = Date.now();
+    const response = await fetch(`${vercelApi}/v1/observability/events?teamId=${encodeURIComponent(ownerId)}`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json', 'x-vercel-observability-query-reason': 'crm/runtime-logs' },
+      cache: 'no-store',
+      signal,
+      body: JSON.stringify({
+        event: 'vercel.log',
+        scope: { ownerId, projectIds: [projectId] },
+        timeRange: { start: new Date(end - 60 * 60 * 1000).toISOString(), end: new Date(end).toISOString() },
+        filter: 'environment:"production"',
+        select: ['deploymentId', 'requestId', 'level', 'message', 'domain', 'requestMethod', 'requestPath', 'source'],
+        order: 'desc',
+        limit
+      })
+    });
+    if (!response.ok) return res.status(502).json({ error: `Vercel could not load runtime logs (${response.status}).` });
+    const payload = await response.json();
+    if (!Array.isArray(payload?.events)) throw new Error('Invalid Vercel runtime log response.');
+
+    const logs = (payload.events as Record<string, unknown>[]).slice(0, limit).map((event, index) => {
+      const timestamp = typeof event.timestamp === 'string' || typeof event.timestamp === 'number'
+        ? new Date(event.timestamp).getTime() : NaN;
+      return {
+        id: `${event.requestId ?? ''}:${timestamp}:${index}`,
+        timestamp: Number.isFinite(timestamp) ? timestamp : 0,
+        level: vercelLogText(event.level, 32) || 'info',
+        message: vercelLogText(event.message, 4000),
+        domain: vercelLogText(event.domain, 255),
+        requestMethod: vercelLogText(event.requestMethod, 16),
+        requestPath: vercelLogText(event.requestPath, 1000),
+        responseStatusCode: null,
+        source: vercelLogText(event.source, 64),
+        deploymentUrl: '',
+        deploymentId: vercelLogText(event.deploymentId, 255)
+      };
+    });
+    return res.json({ logs, checkedAt: Date.now() });
   } catch (error) {
-    if (isVercelTimeout(error)) return res.status(504).json({ error: 'Vercel logs took too long to load. Try again shortly.' });
+    if (signal.aborted || isVercelTimeout(error)) return res.status(504).json({ error: 'Vercel logs took too long to load. Try again shortly.' });
     return res.status(502).json({ error: 'Vercel logs are temporarily unavailable. Try again shortly.' });
   }
-
-  rows.sort((a, b) => b.timestamp - a.timestamp);
-  return res.json({ logs: rows.slice(0, limit), checkedAt: Date.now() });
 }));
 
 async function paypalRequest(path: string, init: RequestInit = {}) {
@@ -936,7 +843,7 @@ adminRouter.get('/crm/users/:id', asyncHandler(async (req, res) => {
     serviceSupabase.from('crm_entitlements').select('*, crm_products(name, price_minor, currency, billing_interval)').eq('user_id', userId).order('created_at', { ascending: false }),
     adminCtx.role === 'partner_admin'
       ? serviceSupabase.from('crm_activities').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100)
-      : Promise.resolve({ data: [], error: null }),
+      : serviceSupabase.from('crm_activities').select('*').eq('user_id', userId).eq('metadata->>source', 'shopify').order('created_at', { ascending: false }).limit(100),
     serviceSupabase.from('crm_communications').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100),
     serviceSupabase.from('referral_credits').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
     serviceSupabase.from('peer_knowledge_posts').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100)

@@ -4,9 +4,9 @@ import { getAuthenticatedUser, getRequestId } from './middleware.js';
 
 export type StaffCapability =
   | 'crm.read' | 'crm.sensitive' | 'crm.write' | 'billing.read' | 'billing.write'
-  | 'support.read' | 'support.write' | 'security.admin' | 'analytics.export';
+  | 'support.read' | 'support.write' | 'security.admin' | 'analytics.export' | 'merchandise.write';
 
-const STAFF_DEFAULTS = new Set<StaffCapability>(['crm.read', 'crm.sensitive', 'crm.write', 'support.read', 'support.write', 'billing.read']);
+const STAFF_DEFAULTS = new Set<StaffCapability>(['crm.read', 'crm.sensitive', 'crm.write', 'support.read', 'support.write', 'billing.read', 'merchandise.write']);
 const SENSITIVE_CAPABILITIES = new Set<StaffCapability>(['billing.write', 'security.admin', 'analytics.export']);
 
 function decodeJwtPayload(authorization?: string): Record<string, unknown> | null {
@@ -105,6 +105,7 @@ function permissionFor(request: Request): StaffCapability | null {
   if (/^\/password-reset-requests\/[^/]+\/reset$/.test(path) && request.method === 'POST') return 'crm.write';
   if (path === '/direct-password-reset' && request.method === 'POST') return 'crm.write';
   if (path === '/data-moat-export') return 'analytics.export';
+  if (/^\/crm\/users\/[^/]+\/merchandise(?:\/|$)/.test(path)) return request.method === 'GET' ? 'crm.read' : 'merchandise.write';
   if (path.startsWith('/staff') || path.includes('/role') || path.includes('password-reset')) return 'security.admin';
   if (path.includes('payments') || path.includes('paypal-subscriptions') || path.includes('referral-credits')) return request.method === 'GET' ? 'billing.read' : 'billing.write';
   if (path.startsWith('/crm/products')) return request.method === 'GET' ? 'billing.read' : 'billing.write';

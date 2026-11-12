@@ -29,7 +29,7 @@ assert.equal((await db.query('select * from support_notifications')).rows.length
 await db.exec(`create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text);alter table storage.objects enable row level security;grant usage on schema storage to anon,authenticated;grant all on storage.objects to anon,authenticated;create policy fixture_open on storage.objects for all to anon,authenticated using(true) with check(true);`);
 await db.exec(await readFile('supabase/migrations/20261008125504_help_centre_support_attachments.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261008131436_crm_ticket_workspace.sql','utf8'));
-await db.exec(await readFile('supabase/migrations/20261019153500_allow_slashes_in_microsoft_mail_ids.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261019154343_allow_slashes_in_microsoft_mail_ids.sql','utf8'));
 const userA: string = randomUUID(), userB: string = randomUUID(), staffId: string = randomUUID(), noAccessStaff: string = randomUUID();
 for (const id of [userA,userB,staffId,noAccessStaff]) await db.query('insert into auth.users(id) values($1)',[id]);
 await db.query(`insert into profiles(id,role,staff_permissions) values($1,'staff',array['support.read','support.write']),($2,'staff',array['crm.read'])`,[staffId,noAccessStaff]);
@@ -85,8 +85,15 @@ const argTypes: Record<string,Record<string,string>> = {
   reserve_support_attachment:{p_id:'uuid',p_request:'uuid',p_author:'uuid',p_staff:'boolean',p_internal:'boolean',p_name:'text',p_mime:'text',p_size:'integer',p_hash:'text'},
   exchange_support_access:{p_link_hash:'text',p_session_hash:'text'}
 };
-const objects=new Map<string,Buffer>();let uploadFailure=false,cleanupFailure=false;
-const service = { storage:{from:(bucket:string)=>{assert.equal(bucket,'q-support-private');return{async upload(path:string,bytes:Buffer,options:any){assert.equal(options.upsert,false);if(uploadFailure)return{error:{message:'Fixture storage outage'}};if(objects.has(path))return{error:{statusCode:'409'}};objects.set(path,Buffer.from(bytes));return{error:null};},async download(path:string){return objects.has(path)?{data:new Blob([new Uint8Array(objects.get(path)!)]),error:null}:{data:null,error:{message:'Missing'}};},async remove(paths:string[]){if(cleanupFailure)return{error:{message:'Fixture cleanup failure'}};paths.forEach(path=>objects.delete(path));return{error:null};}}}}, from:(table:string)=>new Query(table), async rpc(name:string,args:Record<string,unknown>) {
+const objects=new Map<string,Buffer<ArrayBuffer>>();let uploadFailure=false,cleanupFailure=false;
+const service = {
+  auth: { admin: {
+    async getUserById(id: string) {
+      const user = id === staffId ? { id, user_metadata: { full_name: 'Support Tester' } } : null;
+      return { data: { user }, error: user ? null : { message: 'Fixture user not found' } };
+    }
+  } },
+  storage:{from:(bucket:string)=>{assert.equal(bucket,'q-support-private');return{async upload(path:string,bytes:Buffer,options:any){assert.equal(options.upsert,false);if(uploadFailure)return{error:{message:'Fixture storage outage'}};if(objects.has(path))return{error:{statusCode:'409'}};objects.set(path,Buffer.from(bytes));return{error:null};},async download(path:string){return objects.has(path)?{data:new Blob([objects.get(path)!]),error:null}:{data:null,error:{message:'Missing'}};},async remove(paths:string[]){if(cleanupFailure)return{error:{message:'Fixture cleanup failure'}};paths.forEach(path=>objects.delete(path));return{error:null};}}}}, from:(table:string)=>new Query(table), async rpc(name:string,args:Record<string,unknown>) {
   try {
     assert.ok(name in argTypes);const entries=Object.entries(args);entries.forEach(([key])=>assert.ok(key in argTypes[name]));
     const query=`select public.${name}(${entries.map(([key],index)=>`${key} => $${index+1}::${argTypes[name][key]}`).join(',')}) as result`;
@@ -150,6 +157,7 @@ try {
   await json(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'archive'}});
   const userMessage=randomUUID();await json(`/requests/${id}/messages`,{actor:userA,method:'POST',body:{id:userMessage,body:'Please reopen this request.'}},201);
   conversation=await json(`/staff/requests/${id}`,{actor:staffId});assert.equal(conversation.request.status,'in_progress');assert.equal(conversation.request.archived_at,null);assert.equal(conversation.messages.length,3);
+  assert.equal(conversation.messages.find((message: any) => message.author_kind === 'staff')?.author_name, 'Support Tester');
   assert.ok(conversation.events.some((event:any)=>event.action==='assignment' && event.actor_id===staffId && event.assigned_to===staffId));
   await json(`/requests/${id}`,{actor:userA,method:'PATCH',body:{status:'closed'}});
   await json(`/requests/${id}`,{actor:userA,method:'PATCH',body:{status:'in_progress'}});
@@ -218,7 +226,7 @@ try {
     await assert.rejects(sendSupportEmail('recipient@example.test',link,async()=>new Response('{}',{status:403})));
   } finally {for(const [key,value] of Object.entries(previousEnv)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
   const attachment=randomUUID(),internalFile=randomUUID();
-  const upload=async(attachmentId:string,actor:string,bytes:Buffer=Buffer.from('Safe text fixture.'),internal=false,originHeader='',requestId=id,cookieValue='')=>fetch(`${origin}/api/support/${actor===staffId?'staff/':''}requests/${requestId}/attachments`,{method:'POST',headers:{...(actor?{Authorization:`Bearer ${actor}`}:{Cookie:cookieValue}),'Content-Type':'application/octet-stream','X-Attachment-Id':attachmentId,'X-File-Name':'fixture.txt','X-Internal-File':String(internal),...(originHeader?{Origin:originHeader}:{})},body:new Uint8Array(bytes)});
+  const upload=async(attachmentId:string,actor:string,bytes:Buffer=Buffer.from('Safe text fixture.'),internal=false,originHeader='',requestId=id,cookieValue='')=>fetch(`${origin}/api/support/${actor===staffId?'staff/':''}requests/${requestId}/attachments`,{method:'POST',headers:{...(actor?{Authorization:`Bearer ${actor}`}:{Cookie:cookieValue}),'Content-Type':'application/octet-stream','X-Attachment-Id':attachmentId,'X-File-Name':'fixture.txt','X-Internal-File':String(internal),...(originHeader?{Origin:originHeader}:{})},body:Buffer.from(bytes)});
   assert.equal((await upload(attachment,userB)).status,404);assert.equal((await upload(attachment,userA,Buffer.from('Safe text fixture.'),true)).status,403);
   assert.equal((await upload(attachment,userA,Buffer.from('<svg onload="bad"/>'))).status,400);assert.equal((await upload(attachment,userA,Buffer.alloc(2097153))).status,413);
   assert.equal((await upload(attachment,userA,Buffer.from('Safe text fixture.'),false,'https://evil.example')).status,403);

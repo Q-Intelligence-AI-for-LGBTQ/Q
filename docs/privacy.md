@@ -1,9 +1,9 @@
 ---
 title: Privacy Policy
 description: Privacy Policy for Q Intelligence
-version: 1.5.6
+version: 1.5.7
 effective_date: 02/08/2026
-last_updated: 06/11/2026
+last_updated: 08/11/2026
 applies_to: https://q-ai.online
 owner: Scott Harvey-Whittle trading as SHW Digital Services
 product: Q Intelligence
@@ -13,16 +13,18 @@ product: Q Intelligence
 
 ## Merchandise storefront
 
-Q Intelligence links to a separate merchandise storefront at
-[merch.q-ai.online](https://merch.q-ai.online), which is hosted by Shopify.
-This Privacy Policy describes Q Intelligence at q-ai.online; it does not replace
-the privacy notice shown on the storefront. If you follow the link, Shopify and
-the storefront operator may collect and process information about your visit,
-checkout and order under the storefront's privacy policy and Shopify's own terms.
-Review those notices before providing information or placing an order. For
-requests about a merchandise order or information collected through that
-storefront, use the contact details in its privacy/contact policies. This does
-not affect rights that apply to processing by Q Intelligence.
+This Privacy Policy covers Q Intelligence at q-ai.online. The separate
+[merchandise store privacy policy](https://merch.q-ai.online/policies/privacy-policy)
+describes how Q Intelligence Merch handles storefront visits, checkout and orders.
+Shopify provides the storefront and checkout. For orders fulfilled through
+Printify, we share the details needed to produce and deliver the order, such
+as the items ordered, recipient name and delivery address. Printify may pass
+the necessary details to its print providers and delivery partners.
+
+Contact [cs@q-ai.online](mailto:cs@q-ai.online) for merchandise privacy requests.
+See the [Shopify Consumer Privacy Policy](https://www.shopify.com/legal/privacy/consumers)
+and [Printify Privacy Policy](https://printify.com/privacy-policy/) for details
+about those services.
 
 ## Staff communications and incoming service events
 
@@ -1018,6 +1020,7 @@ This Privacy Policy should be read together with the Terms of Service,Cookie Pol
 
 Version   Date         Summary
 
+1.5.7     08/11/2026  Identified Printify and described merchandise fulfilment data sharing.
 1.5.6     06/11/2026  Clarified the separate Shopify merchandise storefront and its own privacy notices.
 1.5.5     19/10/2026  Described fictional CRM training data, local-only demo interactions and site-wide visit data boundaries.
 1.5.4     14/10/2026  Updated office mailbox, customer-history, support-notification and processor disclosures for Microsoft 365.

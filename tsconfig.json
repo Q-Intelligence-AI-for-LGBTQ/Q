@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
+    "strict": false,
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
     "module": "ESNext",
@@ -28,6 +29,7 @@
     "build",
     "coverage",
     "supabase/functions",
-    "it-hub"
+    "it-hub",
+    "gather"
   ]
 }

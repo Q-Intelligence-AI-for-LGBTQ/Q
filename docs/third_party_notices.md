@@ -1,18 +1,18 @@
 ---
 title: Third-Party Notices
 description: Licences and attribution notices for AI components used by Q Intelligence
-last_updated: 06/11/2026
+last_updated: 08/11/2026
 ---
 
 # Third-Party Notices
 
 ## Merchandise storefront
 
-The Q Intelligence website links to a separate merchandise storefront at
-[merch.q-ai.online](https://merch.q-ai.online), hosted by Shopify. Shopify's
-platform notices and the storefront's legal policies govern that separate
-shopping service. This notice does not incorporate Shopify into the Q
-Intelligence application or replace the storefront's notices.
+Shopify provides the storefront and checkout for
+[Q Intelligence Merch](https://merch.q-ai.online). Printify provides product
+creation and routes applicable orders to print providers for production and
+fulfilment. See the [store terms](https://merch.q-ai.online/policies/terms-of-service)
+for terms governing merchandise orders.
 
 ## Email formatting
 

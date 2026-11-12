@@ -80,8 +80,15 @@ const argTypes: Record<string,Record<string,string>> = {
   reserve_support_attachment:{p_id:'uuid',p_request:'uuid',p_author:'uuid',p_staff:'boolean',p_internal:'boolean',p_name:'text',p_mime:'text',p_size:'integer',p_hash:'text'},
   exchange_support_access:{p_link_hash:'text',p_session_hash:'text'}
 };
-const objects=new Map<string,Buffer>();let uploadFailure=false,cleanupFailure=false;
-const service = { storage:{from:(bucket:string)=>{assert.equal(bucket,'q-support-private');return{async upload(path:string,bytes:Buffer,options:any){assert.equal(options.upsert,false);if(uploadFailure)return{error:{message:'Fixture storage outage'}};if(objects.has(path))return{error:{statusCode:'409'}};objects.set(path,Buffer.from(bytes));return{error:null};},async download(path:string){return objects.has(path)?{data:new Blob([new Uint8Array(objects.get(path)!)]),error:null}:{data:null,error:{message:'Missing'}};},async remove(paths:string[]){if(cleanupFailure)return{error:{message:'Fixture cleanup failure'}};paths.forEach(path=>objects.delete(path));return{error:null};}}}}, from:(table:string)=>new Query(table), async rpc(name:string,args:Record<string,unknown>) {
+const objects=new Map<string,Buffer<ArrayBuffer>>();let uploadFailure=false,cleanupFailure=false;
+const service = {
+  auth: { admin: {
+    async getUserById(id: string) {
+      const user = id === staffId ? { id, user_metadata: { full_name: 'Support Tester' } } : null;
+      return { data: { user }, error: user ? null : { message: 'Fixture user not found' } };
+    }
+  } },
+  storage:{from:(bucket:string)=>{assert.equal(bucket,'q-support-private');return{async upload(path:string,bytes:Buffer,options:any){assert.equal(options.upsert,false);if(uploadFailure)return{error:{message:'Fixture storage outage'}};if(objects.has(path))return{error:{statusCode:'409'}};objects.set(path,Buffer.from(bytes));return{error:null};},async download(path:string){return objects.has(path)?{data:new Blob([objects.get(path)!]),error:null}:{data:null,error:{message:'Missing'}};},async remove(paths:string[]){if(cleanupFailure)return{error:{message:'Fixture cleanup failure'}};paths.forEach(path=>objects.delete(path));return{error:null};}}}}, from:(table:string)=>new Query(table), async rpc(name:string,args:Record<string,unknown>) {
   try {
     assert.ok(name in argTypes);const entries=Object.entries(args);entries.forEach(([key])=>assert.ok(key in argTypes[name]));
     const query=`select public.${name}(${entries.map(([key],index)=>`${key} => $${index+1}::${argTypes[name][key]}`).join(',')}) as result`;
@@ -193,26 +200,27 @@ try {
   assert.equal((await db.query('select * from support_messages where request_id=$1',[guestId])).rows.length,0);
   assert.equal((await db.query('select * from crm_communications where contact_request_id=$1',[guestId])).rows.length,0);
   assert.equal((await db.query('select * from contact_requests where id=$1',[id])).rows.length,1);
-  // Exercise the real office notification transport against fake Zoho endpoints.
-  const mailEnv={ZOHO_MAIL_CLIENT_ID:'fixture-client',ZOHO_MAIL_CLIENT_SECRET:'fixture-secret',ZOHO_MAIL_REFRESH_TOKEN:'fixture-refresh',ZOHO_MAIL_COOKIE_KEY:'a'.repeat(64),ZOHO_MAIL_REGION:'eu',APP_URL:'https://www.q-ai.online'};
+  // Exercise the real office notification transport against fake Microsoft Graph endpoints.
+  const mailEnv={M365_MAIL_CLIENT_ID:'fixture-client',M365_MAIL_TENANT_ID:'fixture-tenant',M365_MAIL_REFRESH_TOKEN:'fixture-refresh',M365_MAIL_COOKIE_KEY:'a'.repeat(64),M365_MAIL_MAILBOX_ID:'cs@q-ai.online',APP_URL:'https://www.q-ai.online'};
   const previousEnv=Object.fromEntries(Object.keys(mailEnv).map(key=>[key,process.env[key]]));
   Object.assign(process.env,mailEnv);
   let mailPayload:any;
   try {
     const fetcher:typeof fetch=async(input,init)=>{
       const url=String(input);
-      if(url.endsWith('/oauth/v2/token'))return new Response(JSON.stringify({access_token:'fixture-access',expires_in:3600}),{status:200});
-      if(url.endsWith('/api/accounts'))return new Response(JSON.stringify({status:{code:200},data:[{accountId:'123456789',primaryEmailAddress:'cs@q-ai.online'}]}),{status:200});
-      assert.equal(url,'https://mail.zoho.eu/api/accounts/123456789/messages');mailPayload=JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({status:{code:200},data:{messageId:'987654321'}}),{status:200});
+      if(url==='https://login.microsoftonline.com/fixture-tenant/oauth2/v2.0/token')return new Response(JSON.stringify({access_token:'fixture-access',expires_in:3600}),{status:200});
+      if(url==='https://graph.microsoft.com/v1.0/users/cs%40q-ai.online/mailFolders?$top=1&$select=id')return new Response(JSON.stringify({value:[{id:'inbox'}]}),{status:200});
+      assert.equal(url,'https://graph.microsoft.com/v1.0/users/cs%40q-ai.online/sendMail');
+      assert.equal(init?.method,'POST');mailPayload=JSON.parse(String(init?.body));
+      return new Response(null,{status:202});
     };
     const link='https://www.q-ai.online/support#access=fixture-private-token';
     await sendSupportEmail('recipient@example.test',link,fetcher);
-    assert.equal(mailPayload.toAddress,'recipient@example.test');assert.equal(mailPayload.fromAddress,'cs@q-ai.online');assert.equal(mailPayload.subject,'Your Q support request');assert.equal(mailPayload.mailFormat,'plaintext');assert.ok(mailPayload.content.includes(link));assert.ok(!mailPayload.content.includes('Customer-facing staff reply'));assert.equal(mailPayload.ccAddress,undefined);assert.equal(mailPayload.bccAddress,undefined);
+    assert.equal(mailPayload.saveToSentItems,true);assert.equal(mailPayload.message.subject,'Your Q support request');assert.deepEqual(mailPayload.message.toRecipients,[{emailAddress:{address:'recipient@example.test'}}]);assert.deepEqual(mailPayload.message.ccRecipients,[]);assert.deepEqual(mailPayload.message.bccRecipients,[]);assert.equal(mailPayload.message.body.contentType,'Text');assert.ok(mailPayload.message.body.content.includes(link));assert.ok(!mailPayload.message.body.content.includes('Customer-facing staff reply'));
     await assert.rejects(sendSupportEmail('recipient@example.test',link,async()=>new Response('{}',{status:403})));
   } finally {for(const [key,value] of Object.entries(previousEnv)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
   const attachment=randomUUID(),internalFile=randomUUID();
-  const upload=async(attachmentId:string,actor:string,bytes:Buffer=Buffer.from('Safe text fixture.'),internal=false,originHeader='',requestId=id,cookieValue='')=>fetch(`${origin}/api/support/${actor===staffId?'staff/':''}requests/${requestId}/attachments`,{method:'POST',headers:{...(actor?{Authorization:`Bearer ${actor}`}:{Cookie:cookieValue}),'Content-Type':'application/octet-stream','X-Attachment-Id':attachmentId,'X-File-Name':'fixture.txt','X-Internal-File':String(internal),...(originHeader?{Origin:originHeader}:{})},body:new Uint8Array(bytes)});
+  const upload=async(attachmentId:string,actor:string,bytes:Buffer=Buffer.from('Safe text fixture.'),internal=false,originHeader='',requestId=id,cookieValue='')=>fetch(`${origin}/api/support/${actor===staffId?'staff/':''}requests/${requestId}/attachments`,{method:'POST',headers:{...(actor?{Authorization:`Bearer ${actor}`}:{Cookie:cookieValue}),'Content-Type':'application/octet-stream','X-Attachment-Id':attachmentId,'X-File-Name':'fixture.txt','X-Internal-File':String(internal),...(originHeader?{Origin:originHeader}:{})},body:Buffer.from(bytes)});
   assert.equal((await upload(attachment,userB)).status,404);assert.equal((await upload(attachment,userA,Buffer.from('Safe text fixture.'),true)).status,403);
   assert.equal((await upload(attachment,userA,Buffer.from('<svg onload="bad"/>'))).status,400);assert.equal((await upload(attachment,userA,Buffer.alloc(2097153))).status,413);
   assert.equal((await upload(attachment,userA,Buffer.from('Safe text fixture.'),false,'https://evil.example')).status,403);

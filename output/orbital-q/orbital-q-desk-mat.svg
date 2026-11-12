@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4843" height="2480" viewBox="0 0 4843 2480">
+  <defs>
+    <linearGradient id="night" x1="0" y1="1" x2="1" y2="0" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#090f24"/>
+      <stop offset="1" stop-color="#142849"/>
+    </linearGradient>
+    <linearGradient id="ion" x1="0" y1="1" x2="1" y2="0" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#657aff"/>
+      <stop offset=".52" stop-color="#62def3"/>
+      <stop offset="1" stop-color="#b5fbff"/>
+    </linearGradient>
+  </defs>
+  <rect width="4843" height="2480" fill="url(#night)"/>
+  <g fill="none" stroke="#415c85" stroke-width="7" opacity=".43">
+    <path d="M-85 2120C1030 2130 1230 2450 2490 2450S4240 2030 4970 2020"/>
+    <path d="M-85 2210C1030 2220 1230 2540 2490 2540S4240 2120 4970 2110"/>
+    <path d="M-85 2300C1030 2310 1230 2630 2490 2630S4240 2210 4970 2200"/>
+  </g>
+  <g fill="#6a96b9" opacity=".57">
+    <circle cx="340" cy="403" r="6"/><circle cx="538" cy="568" r="5"/><circle cx="887" cy="331" r="8"/>
+    <circle cx="1409" cy="294" r="5"/><circle cx="1860" cy="431" r="6"/><circle cx="2630" cy="324" r="5"/>
+    <circle cx="3220" cy="348" r="6"/><circle cx="3572" cy="580" r="7"/><circle cx="4392" cy="928" r="7"/>
+    <circle cx="4570" cy="792" r="5"/><circle cx="3945" cy="1010" r="5"/><circle cx="4420" cy="1770" r="6"/>
+    <circle cx="1210" cy="1980" r="5"/><circle cx="675" cy="1840" r="6"/><circle cx="410" cy="1970" r="7"/>
+  </g>
+  <g transform="translate(4145 622)">
+    <circle r="220" fill="none" stroke="#52779e" stroke-width="7" stroke-dasharray="3 23"/>
+    <ellipse rx="302" ry="92" transform="rotate(-28)" fill="none" stroke="#7795d5" stroke-width="11" opacity=".82"/>
+    <circle r="143" fill="#142849" stroke="url(#ion)" stroke-width="33"/>
+    <path d="M69 68l100 99" fill="none" stroke="url(#ion)" stroke-width="33" stroke-linecap="round"/>
+    <path d="M-274 115C-208 173 161 28 262-113" fill="none" stroke="#8eeaf5" stroke-width="11" stroke-linecap="round"/>
+    <circle cx="259" cy="-114" r="20" fill="#aef7ff"/>
+    <path d="M-222-151v42m-21-21h42m399 218v28m-14-14h28" stroke="#aef7ff" stroke-width="8" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -1,0 +1,44 @@
+# Repository tools
+
+Run application checks from the repository root using the commands in
+[`package.json`](../package.json). These tools are separate from the standalone
+[`it-hub`](../it-hub/README.md) service and its dependencies.
+
+## Checks
+
+- `npm run lint` and `npm run typecheck`: root TypeScript checks.
+- `npm run build`: frontend and Node server production build.
+- `npm run check:local-ai`: local AI regression checks.
+- `npm run check:shopify-crm`: merchandise webhook, order-management and isolated
+  database tests; no live store credentials are needed.
+- Other `check:*` commands cover their named feature. Read a tool before running
+  it: provider diagnostics such as PayPal or OpenAI can need test credentials and
+  network access. Use dedicated non-production accounts for integration checks.
+
+## University PDF pack
+
+`build-university-pack.py` is the editable generator for the deliverables in
+[`output/pdf/university-pack`](../output/pdf/university-pack). It requires Python 3,
+ReportLab (`reportlab`) and PyMuPDF (`pymupdf`, imported as `fitz`).
+
+```sh
+python3 scripts/build-university-pack.py
+```
+
+The default destination is relative to the repository, independent of the current
+working directory. To preview a rebuild without overwriting the published pack:
+
+```sh
+python3 scripts/build-university-pack.py --output-dir /tmp/q-university-preview
+```
+
+The generator writes five PDFs, per-page review images, editable Markdown,
+`quality-check.json` and a ZIP archive. The content and edition date are authored
+in the script; this command does not refresh the source material or approve it.
+
+## Generated and local files
+
+Keep scratch work under the ignored `tmp/` directory. Python bytecode, test reports,
+Turborepo cache and Supabase CLI state are ignored. Keep useful authoring source
+here, publishable media under `public/`, and intentional export deliverables under
+`output/`.

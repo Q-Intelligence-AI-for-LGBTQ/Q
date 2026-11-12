@@ -1,5 +1,34 @@
 Use this file to record legal reviews and approvals for the policies in docs/.
 
+## 8 November 2026 — Q platform and Shopify storefront policy sign-off
+
+The user signed off on both sets of policy changes in this chat on 8 November 2026.
+
+| Q platform policy | Version signed off |
+|-------------------|--------------------|
+| [Terms of Service](terms.md) | 1.5.7 |
+| [Privacy Policy](privacy.md) | 1.5.7 |
+| [Cookie Policy](cookie.md) | 1.3.7 |
+| [Refund & Cancellation Policy](refund.md) | 1.1.1 |
+
+The Shopify sign-off covers the draft edits to the Q Intelligence Merch Terms of
+Service, Privacy Policy, Shipping Policy and Refund Policy in
+`shopify-policy-edits.md` (SHA-256
+`91465bf1706e48e3b6a1a22e68bc525a795d3cb5f08bcbc25c25373e19173561`).
+Publication of those edits in Shopify Admin is pending.
+
+## 8 November 2026 — Shopify and Printify disclosures
+
+Reviewed the connected Q Intelligence Merch store in Shopify Admin and
+confirmed that Printify is configured as a fulfilment service. Updated Q's
+Terms, Privacy Policy, Cookie Policy, Refund Policy, Processor Register,
+Subscription Terms and Third-Party Notices to describe the separate store,
+the providers' roles and the contact for merchandise orders. The platform
+Privacy Policy and Processor Register describe the order and delivery
+information shared for Printify fulfilment. This entry records the policy
+changes and provider verification. Store-specific privacy settings and
+provider agreements still require verification for legal sign-off.
+
 ## 6 November 2026: Merchandise storefront link
 
 Added a link from the public Q site and public legal pages to the Shopify-hosted

@@ -13,6 +13,7 @@ type VercelLog = {
   responseStatusCode: number | null;
   source: string;
   deploymentUrl: string;
+  deploymentId?: string;
 };
 
 const counts = [10, 30, 50, 100] as const;
@@ -76,7 +77,7 @@ export default function VercelLogsPanel() {
     </div>
     {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
     {updatedAt && <p className="mt-3 text-xs text-slate-500">Last checked {new Date(updatedAt).toLocaleTimeString('en-GB')}</p>}
-    {loading && !logs.length ? <p role="status" className="mt-5 text-sm text-slate-400">Loading Vercel logs…</p> : !logs.length ? <p className="mt-5 text-sm text-slate-400">{error ? 'Logs could not be loaded.' : 'No runtime logs were found for recent production deployments.'}</p> : <ol className="mt-4 divide-y divide-white/10 overflow-hidden rounded-xl border border-white/10">
+    {loading && !logs.length ? <p role="status" className="mt-5 text-sm text-slate-400">Loading Vercel logs…</p> : !logs.length ? <p className="mt-5 text-sm text-slate-400">{error ? 'Logs could not be loaded.' : 'No production runtime logs were found in the past hour.'}</p> : <ol className="mt-4 divide-y divide-white/10 overflow-hidden rounded-xl border border-white/10">
       {logs.map(log => <li key={log.id} className="grid gap-2 bg-slate-950/60 p-4 sm:grid-cols-[150px_minmax(0,1fr)]">
         <time className="text-xs text-slate-500" dateTime={new Date(log.timestamp).toISOString()}>{new Date(log.timestamp).toLocaleString('en-GB')}</time>
         <div className="min-w-0">
@@ -87,7 +88,7 @@ export default function VercelLogsPanel() {
             {log.requestPath && <span className="break-all font-mono text-violet-200">{log.requestPath}</span>}
           </div>
           {log.message && <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-200">{log.message}</pre>}
-          <p className="mt-2 break-all text-xs text-slate-500">{log.domain} · {log.source} · {log.deploymentUrl}</p>
+          <p className="mt-2 break-all text-xs text-slate-500">{[log.domain, log.source, log.deploymentUrl || log.deploymentId].filter(Boolean).join(' · ')}</p>
         </div>
       </li>)}
     </ol>}

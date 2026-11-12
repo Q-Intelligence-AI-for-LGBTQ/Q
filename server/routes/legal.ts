@@ -21,13 +21,8 @@ function renderMarkdown(markdown: string) {
   }));
 }
 
-legalRouter.get('/:page', asyncHandler(async (req, res) => {
-  const page = String(req.params.page || '');
-  if (!(publicLegalPages as readonly string[]).includes(page)) {
-    res.setHeader('X-Robots-Tag', 'noindex');
-    return res.status(404).send('Document not found');
-  }
-
+export async function readPublicPolicy(page: string) {
+  if (!(publicLegalPages as readonly string[]).includes(page)) return null;
   try {
     const filePath = path.join(process.cwd(), 'docs', `${page}.md`);
     let html = renderMarkdown(await fs.readFile(filePath, 'utf8'));
@@ -40,11 +35,25 @@ legalRouter.get('/:page', asyncHandler(async (req, res) => {
       html += `<h2>Llama 3.2 Community License</h2><pre>${escapeLicense(llamaLicense)}</pre>`;
       html += `<h2>WebLLM — Apache License 2.0</h2><pre>${escapeLicense(webLlmLicense)}</pre>`;
     }
-    res.type('html').send(`<!doctype html>
+    return { page, url: `${businessIdentity.website}/legal/${page}`, html };
+  } catch (error) {
+    console.error(`[Legal] Error rendering ${page}:`, error);
+    return null;
+  }
+}
+
+legalRouter.get('/:page', asyncHandler(async (req, res) => {
+  const policy = await readPublicPolicy(req.params.page);
+  if (!policy) {
+    res.setHeader('X-Robots-Tag', 'noindex');
+    return res.status(404).send('Document not found');
+  }
+  const { page, url, html } = policy;
+  res.type('html').send(`<!doctype html>
       <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
       <link rel="icon" href="/logo.png"/>
       <title>${page.replaceAll('_', ' ')} — Q Legal</title>
-      <link rel="canonical" href="${businessIdentity.website}/legal/${page}"/>
+      <link rel="canonical" href="${url}"/>
       <style>
         body{background:#020617;color:#e2e8f0;font:16px/1.7 system-ui;margin:0}
         main{max-width:56rem;margin:3rem auto;padding:0 1.5rem}
@@ -65,8 +74,4 @@ legalRouter.get('/:page', asyncHandler(async (req, res) => {
       </style></head>
       <body><main><nav><a href="/">← Return to Dashboard</a></nav><article>${html}</article>
       <footer>${identityDetails()}<p><a href="/about">About us</a> · <a href="/contact">Contact us</a> · <a href="https://merch.q-ai.online" target="_blank" rel="noopener noreferrer">Merchandise</a> · <a href="/legal/terms">Terms of Service</a> · <a href="/legal/privacy">Privacy Policy</a> · <a href="/legal/refund">Refund Policy</a></p>© ${new Date().getFullYear()} Q Intelligence. All rights reserved.</footer></main></body></html>`);
-  } catch (error) {
-    console.error(`[Legal] Error rendering ${page}:`, error);
-    return res.status(404).send('Document not found');
-  }
 }));

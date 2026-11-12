@@ -1,9 +1,9 @@
 ---
 title: Processor Register
 description: Sub-processor and Processor Register for Q Intelligence
-version: 1.6.4
+version: 1.6.5
 effective_date: 02/08/2026
-last_updated: 06/11/2026
+last_updated: 08/11/2026
 website: https://q-ai.online
 operator: Scott Harvey-Whittle trading as SHW Digital Services
 jurisdiction: Worldwide
@@ -13,12 +13,17 @@ jurisdiction: Worldwide
 
 ## Merchandise storefront scope
 
-Q's link to [merch.q-ai.online](https://merch.q-ai.online) opens a separate
-Shopify-hosted merchandise storefront. This register describes providers used
-for the Q Intelligence platform at q-ai.online; it is not a processor list for
-merchandise orders. Shopify's role and any providers used for storefront visits,
-checkout, payment and fulfilment are described in the storefront's own legal
-notices and are subject to its configuration and agreements.
+The platform processor list below covers q-ai.online. The separate
+[merchandise store](https://merch.q-ai.online) uses these providers for shopping
+and fulfilment.
+
+| Provider | Merchandise role | Examples of data handled |
+|----------|------------------|--------------------------|
+| Shopify | Hosts the storefront and provides checkout and order management | Visit and device information, contact and delivery details, order and transaction information |
+| Printify | Product creation and print-on-demand fulfilment through print providers | Order items and quantities, recipient name, delivery address and other delivery details needed to fulfil applicable orders |
+
+See the [store privacy policy](https://merch.q-ai.online/policies/privacy-policy)
+for information about processing on the merchandise store.
 
 ## 1. Purpose
 
@@ -198,6 +203,7 @@ This Register should be read together with:
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 1.6.5 | 08/11/2026 | Documented Shopify and Printify separately from the platform processor list. |
 | 1.6.4 | 06/11/2026 | Clarified that this register covers Q's platform, not separate Shopify merchandise orders. |
 | 1.6.3 | 14/10/2026 | Replaced the CRM mailbox processor disclosure with Microsoft 365 and documented delegated access and unresolved tenant-specific contract/location details. |
 | 1.5.0 | 28/09/2026 | Added Groq hosted AI processing, data retention and US data-location disclosures. |

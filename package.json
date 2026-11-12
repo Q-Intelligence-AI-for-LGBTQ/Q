@@ -32,7 +32,7 @@
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "check:crm-workspace": "tsx scripts/check-crm-workspace.ts",
-    "check:shopify-crm": "tsx --test scripts/check-shopify-crm.test.ts"
+    "check:shopify-crm": "tsx --test scripts/check-shopify-crm.test.ts scripts/check-shopify-orders.test.ts scripts/check-merchandise-identity.test.ts"
   },
   "dependencies": {
     "@ffmpeg/core": "0.12.10",
@@ -73,6 +73,7 @@
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "turbo": "^2.11.10",
-    "typescript": "~7.0.2"
+    "typescript": "~7.0.2",
+    "vite": "^8.3.5"
   }
 }

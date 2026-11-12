@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Room to Be | Personalisation previews</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; color: #211733; background: #f5f2fa; }
+  body { margin: 0 auto; max-width: 1050px; padding: 2rem 1rem; }
+  h1 { margin-bottom: .4rem; }
+  header p { margin-top: 0; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 1rem; }
+  article { background: white; border: 1px solid #ded5eb; border-radius: 16px; padding: 1.2rem; }
+  h2 { margin-top: 0; }
+  label { display: block; font-weight: 650; }
+  input { box-sizing: border-box; width: 100%; font: inherit; margin-top: .3rem; padding: .6rem; border: 1px solid #807294; border-radius: 6px; }
+  svg { display: block; width: 100%; height: 300px; margin: .8rem 0; background: #eee9f5; border-radius: 10px; }
+  .editable { fill: #f5f3ff; text-anchor: middle; font: 600 12px system-ui, sans-serif; }
+  table { width: 100%; border-collapse: collapse; }
+  caption { text-align: left; font-weight: 650; }
+  th, td { padding: .35rem .15rem; border-bottom: 1px solid #ded5eb; text-align: left; }
+  a { color: #54279b; }
+  footer { max-width: 78ch; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Room to Be personalisation</h1>
+  <p>Working previews for two new Printify listings. Type in either field to see where the buyer’s text goes.</p>
+</header>
+<main>
+  <article>
+    <h2>Personalised Room to Be Hardback</h2>
+    <label for="name">Name on the cover</label>
+    <input id="name" value="Morgan" maxlength="15" autocomplete="off" aria-describedby="name-hint">
+    <p id="name-hint">Up to 15 characters, including spaces.</p>
+    <svg viewBox="0 0 300 230" role="img" aria-label="Midnight journal with the Room to Be statement above the buyer’s name">
+      <rect x="80" y="18" width="144" height="200" rx="8" fill="#c6bbd4"/>
+      <rect x="76" y="12" width="145" height="201" rx="7" fill="#110c23"/>
+      <path d="M86 16V208" stroke="#32234b" stroke-width="2"/>
+      <image href="artwork/Q_room-ice.png" x="92" y="32" width="122" height="122"/>
+      <text class="editable" id="name-preview" x="153" y="159">Morgan</text>
+    </svg>
+    <p>A midnight hardback with a wraparound matte cover, 128 pages and your name beneath the Room to Be artwork. Start with ruled pages.</p>
+    <table><caption>Size guide</caption><tbody><tr><th scope="row">Closed cover</th><td>13.2 × 18.8 cm (5.2 × 7.4 in)</td></tr></tbody></table>
+    <p><strong>Care</strong> Dust gently with a soft, dry cloth, moving from the centre outwards.</p>
+    <p><strong>Printify setup</strong> Use the Prodigi wrap template. Keep the name on the front cover below the statement and within the safe area. Extend the midnight background through the spine, back and bleed.</p>
+    <p><a href="https://printify.com/app/products/1481/generic-brand/hard-backed-journal">Prodigi journal specifications</a></p>
+  </article>
+  <article>
+    <h2>Personalised Room to Be Tote</h2>
+    <label for="initials">Initials below the design</label>
+    <input id="initials" value="MJ" maxlength="3" autocomplete="off" aria-describedby="initials-hint">
+    <p id="initials-hint">Up to three letters.</p>
+    <svg viewBox="0 0 300 230" role="img" aria-label="Black cotton tote with the Room to Be statement above the buyer’s initials">
+      <path d="M117 78V52a33 33 0 0 1 66 0v26" fill="none" stroke="#221a34" stroke-width="10"/>
+      <path d="M78 71H222L215 214H85Z" fill="#110c23"/>
+      <image href="artwork/Q_room-ice.png" x="91" y="69" width="118" height="118"/>
+      <text class="editable" id="initials-preview" x="150" y="190">MJ</text>
+    </svg>
+    <p>A black cotton tote with the ice-toned Room to Be artwork on the front and your initials beneath it.</p>
+    <table><caption>Size guide</caption><tbody><tr><th scope="row">Bag body</th><td>42 × 38 cm (16.54 × 14.96 in)</td></tr><tr><th scope="row">Handle length</th><td>30 cm (11.81 in)</td></tr></tbody></table>
+    <p><strong>Safety and care</strong> For adults. Hand-wash and air-dry.</p>
+    <p><strong>Printify setup</strong> Start with the black T Shirt and Sons blank. Centre the statement on the front and keep the initials clear of the lower edge.</p>
+    <p><a href="https://printify.com/app/products/720/generic-brand/cotton-tote">T Shirt and Sons tote specifications</a></p>
+  </article>
+</main>
+<footer>
+  <p><a href="artwork/Q_room-ice.png">Original 3000 × 3000 px transparent artwork</a></p>
+  <p>In Printify, add the buyer’s text as a separate personalisable layer. Test short and maximum-length entries in the Personalization Hub. Add the size table and Printify’s product safety information before publishing each listing with the <code>q-room-to-be</code> tag.</p>
+  <p><a href="https://help.printify.com/hc/en-us/articles/41063013169297-How-do-I-set-up-automated-personalization-for-Shopify">Shopify Personalization Hub setup</a></p>
+</footer>
+<script>
+  function connectPreview(fieldId, previewId, format) {
+    const field = document.getElementById(fieldId);
+    const preview = document.getElementById(previewId);
+    field.addEventListener('input', () => { preview.textContent = format(field.value); });
+  }
+  connectPreview('name', 'name-preview', value => value.trim());
+  connectPreview('initials', 'initials-preview', value => value.replace(/[^\p{L}]/gu, '').toUpperCase().slice(0, 3));
+</script>
+</body>
+</html>

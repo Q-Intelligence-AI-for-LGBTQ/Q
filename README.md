@@ -4,7 +4,6 @@
 [![Application CI](https://github.com/SHW-Digital-Services/Q/actions/workflows/ci.yml/badge.svg)](https://github.com/SHW-Digital-Services/Q/actions/workflows/ci.yml)
 [![Public website trust checks](https://github.com/SHW-Digital-Services/Q/actions/workflows/public-trust-monitor.yml/badge.svg)](https://github.com/SHW-Digital-Services/Q/actions/workflows/public-trust-monitor.yml)
 
-
 # Q Intelligence
 
 Q is a privacy-conscious LGBTQ+ wellbeing, life-guidance, and personal-reflection application built with React, TypeScript, Express, and Supabase.
@@ -32,11 +31,13 @@ See [Local AI, memory, and safety](docs/local-ai-memory-safety.md) and the [user
 
 ## Local development
 
-```powershell
-npm install
-Copy-Item .env.example .env
+```sh
+npm ci
+cp .env.example .env
 npm run dev
 ```
+
+In PowerShell, use `Copy-Item .env.example .env` for the copy step.
 
 Open the displayed local URL and use `/app` for the authenticated application.
 
@@ -66,14 +67,21 @@ Chat and Life Guides both use real model inference in private local mode; neithe
 
 ## Validation
 
-```powershell
+```sh
 npm run lint
+npm run typecheck
 npm run check:local-ai
+npm run check:shopify-crm
 npm run build
 git diff --check
 ```
 
-The production build currently emits a large-chunk warning because the WebLLM runtime and worker are substantial. This warning does not indicate a failed build.
+The root TypeScript checks exclude the standalone IT Hub package. Validate it
+separately with `npm ci --prefix it-hub` and `npm run build --prefix it-hub`.
+
+The WebLLM runtime and worker are substantial and are loaded separately from the
+main application. Build output size should be assessed with this local AI feature
+in mind.
 
 ## Technical stack
 
@@ -87,3 +95,26 @@ The production build currently emits a large-chunk warning because the WebLLM ru
 ## IT Hub
 
 The CRM Administration menu includes an IT Hub panel for service health, BetterStack status, incident creation, event history, and Supabase and PayPal diagnostics. Supabase logs and metrics require `SUPABASE_ACCESS_TOKEN` (a fine-grained Management API token with analytics log read permission) and `SUPABASE_PROJECT_REF` in the server environment. PayPal webhook and payment activity is read from Q's existing Supabase event and payment records. Apply the IT Hub events, PayPal product sync, payment integrity, CRM customer operations, and Peer Knowledge moderation migrations in `supabase/migrations` before using the corresponding panels. The standalone IT Hub service package and setup instructions are in [`it-hub/README.md`](it-hub/README.md).
+
+## Repository layout
+
+| Location | Purpose |
+| --- | --- |
+| `src/` | React application, CRM screens, client services and workers |
+| `server/`, `server.ts`, `api/` | Express API and hosting entry points |
+| `supabase/migrations/` | Versioned database schema and policy migrations |
+| `it-hub/` | Standalone service with its own dependencies and build |
+| `scripts/` | Checks, diagnostics and authoring tools; see [tool guide](scripts/README.md) |
+| `docs/` | Product, integration, legal and operations documentation |
+| `public/` | Assets and downloads served by the application |
+| `brand/`, `training-materials/`, `agent-skills/` | Brand and staff authoring resources |
+| `output/` | Intentional PDF, presentation and merchandise design exports |
+| `tmp/` | Ignored scratch work; not application source |
+
+`dist/`, `node_modules/`, `.turbo/` and `supabase/.temp/` are generated locally
+and are not source-controlled. Supabase project linking is local to each checkout;
+the production migration workflow links using its configured project secret.
+
+For merchandise order management and required setup, see
+[Shopify CRM orders](docs/shopify-crm-orders.md). For the scope of the latest
+housekeeping pass, see [cleanup review](CLEANUP_REVIEW.md).
