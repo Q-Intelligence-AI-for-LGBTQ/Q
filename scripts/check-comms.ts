@@ -92,6 +92,20 @@ const payload = { to: 'visitor@example.test', cc: '', bcc: '', subject: 'Welcome
 const post = (value: unknown) => ({ method: 'POST', body: JSON.stringify(value) });
 
 try {
+  // Reply drafts must stay unsent; sending must target the created reply thread.
+  for (const draft of [true, false]) {
+    const graphCalls: { path: string; method: string; body: any }[] = [];
+    const replyClient = new Microsoft365MailClient(config, session, () => {}, (async (url: string | URL | Request, init: RequestInit = {}) => {
+      graphCalls.push({ path: new URL(String(url)).pathname, method: init.method || 'GET', body: init.body ? JSON.parse(String(init.body)) : null });
+      return new Response(JSON.stringify({ id: 'reply-draft' }), { status: 200 });
+    }) as typeof fetch);
+    await replyClient.json('/accounts/1/messages/original', post({ action: 'reply', ...(draft ? { mode: 'draft' } : {}), toAddress: payload.to, subject: 'Re: Help', content: 'My reply' }));
+    assert.deepEqual(graphCalls.map(call => [call.method, call.path.split('/messages/')[1]]), [
+      ['POST', 'original/createReply'], ['PATCH', 'reply-draft'], ...(!draft ? [['POST', 'reply-draft/send']] : []),
+    ]);
+    assert.equal(graphCalls[1].body.toRecipients[0].emailAddress.address, payload.to);
+    assert.equal(graphCalls[1].body.body.content, 'My reply');
+  }
   assert.equal((await request('/tickets/sync',post({start:1}),'fixture-user')).status,403);
   assert.equal((await request('/tickets/sync',post({start:1}),'fixture-other')).status,403);
   assert.equal((await request('/tickets/sync',post({start:-1}))).status,400);
