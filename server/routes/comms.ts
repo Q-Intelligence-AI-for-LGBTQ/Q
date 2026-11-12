@@ -175,7 +175,7 @@ export function createCommsRouter(dependencies: Dependencies) {
         if (mime) images[image.cid] = `data:${mime};base64,${bytes.toString('base64')}`;
       } catch { /* A missing image must not prevent reading the email. */ }
     }));
-    return res.json({ content: content?.content || '', images, attachments: (info?.attachments || []).map(a => ({ id: String(a.attachmentId), name: a.attachmentName, size: a.attachmentSize })) });
+    return res.json({ content: content?.content || '', images, attachments: (info?.attachments || []).map((a: { attachmentId: string; attachmentName: string; attachmentSize: number }) => ({ id: String(a.attachmentId), name: a.attachmentName, size: a.attachmentSize })) });
   }));
   router.get('/accounts/:account/folders/:folder/messages/:message/attachments/:attachment', asyncHandler(async (req, res) => {
     const response = await (res.locals.mailClient as Microsoft365MailClient).response(`${messagePath(req)}/attachments/${encodeURIComponent(mailId(req.params.attachment))}`);
@@ -204,7 +204,8 @@ export function createCommsRouter(dependencies: Dependencies) {
     const signature = normalizeCrmEmailSignature(res.locals.mailStaff.identity.user.user_metadata?.crm_email_signature);
     if (!signature) throw new MailError(409, 'Set up your CRM email signature before sending email.');
     const payload: any = { fromAddress: mailbox, toAddress: mailRecipients(req.body.to, true), ccAddress: mailRecipients(req.body.cc || ''), bccAddress: mailRecipients(req.body.bcc || ''), subject, content: `${content}\n\n${signature}`, mailFormat: 'html' };
-    payload.attachments = attachments.map(proof => {
+    if (!Array.isArray(attachments)) throw new MailError(400, 'Invalid attachments.');
+    payload.attachments = attachments.map((proof: unknown) => {
       if (typeof proof !== 'string') throw new MailError(400, 'Invalid attachment.');
       const data = openMail<AttachmentProof>(proof, res.locals.mailConfig.key, 'attachment');
       if (!data || data.owner !== res.locals.mailOwner || data.account !== account || data.expires < Date.now()) throw new MailError(400, 'This attachment has expired or belongs to another mailbox.');

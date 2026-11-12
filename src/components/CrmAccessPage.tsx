@@ -67,7 +67,9 @@ export function CrmAccessPage({ onUserSignedIn }: { onUserSignedIn: (user: AuthU
         throw new Error(payload.error || 'This account is not authorised for CRM access.');
       }
 
-      onUserSignedIn(mapSupabaseUser(data.user));
+      const user = mapSupabaseUser(data.user);
+      if (!user) throw new Error('Staff session was not created.');
+      onUserSignedIn(user);
     } catch (error: any) {
       setErrorMessage(error?.message || 'Unable to access the CRM.');
     } finally {

@@ -198,7 +198,7 @@ billingRouter.post('/paypal/webhook', asyncHandler(async (req, res) => {
     const interval = regular?.frequency?.interval_unit === 'YEAR' ? 'year' : 'month';
     const updates = { name: plan.name, description: plan.description ?? null, paypal_product_id: plan.product_id, paypal_plan_id: plan.id, price_minor: Math.round(Number(price?.value ?? 0) * 100), currency: price?.currency_code ?? 'GBP', billing_interval: interval, active: plan.status === 'ACTIVE', paypal_sync_status: 'synced', paypal_last_synced_at: new Date().toISOString() };
     const { data: found } = await serviceSupabase.from('crm_products').select('id,paypal_plan_id,paypal_founder_plan_id').or(`paypal_plan_id.eq.${plan.id},paypal_founder_plan_id.eq.${plan.id}`).maybeSingle();
-    if (found?.paypal_founder_plan_id === plan.id) await serviceSupabase.from('crm_products').update({ paypal_founder_plan_active: plan.status === 'ACTIVE', paypal_last_synced_at: new Date().toISOString() }).eq('id', found.id);
+    if (found && found.paypal_founder_plan_id === plan.id) await serviceSupabase.from('crm_products').update({ paypal_founder_plan_active: plan.status === 'ACTIVE', paypal_last_synced_at: new Date().toISOString() }).eq('id', found.id);
     else if (found) await serviceSupabase.from('crm_products').update(updates).eq('id', found.id);
     else {
       const { data: parentProduct } = await serviceSupabase.from('crm_products').select('id').eq('paypal_product_id', plan.product_id).maybeSingle();
@@ -235,13 +235,14 @@ billingRouter.post('/paypal/create-subscription', asyncHandler(async (req, res) 
 
   const planName = req.body?.plan === 'yearly' ? 'yearly' : 'monthly';
   const paypalConfig = getPayPalConfig();
-  let planId = planName === 'yearly' ? paypalConfig.yearlyPlanId : paypalConfig.monthlyPlanId;
+  const configuredPlanId = planName === 'yearly' ? paypalConfig.yearlyPlanId : paypalConfig.monthlyPlanId;
 
-  if (!planId) {
+  if (!configuredPlanId) {
     const missingVar = getPayPalVariableName(planName === 'yearly' ? 'PLAN_ID_YEARLY' : 'PLAN_ID_MONTHLY');
     return res.status(503).json({ error: `PayPal subscription plan is not configured. Missing environment variable: ${missingVar}` });
   }
 
+  let planId = configuredPlanId;
   try {
     const remotePlan = await paypalApi(`/v1/billing/plans/${encodeURIComponent(planId)}`);
     if (remotePlan.status !== 'ACTIVE') return res.status(409).json({ error: 'This subscription plan is currently unavailable.' });

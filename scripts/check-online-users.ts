@@ -31,20 +31,21 @@ const profiles = [
 ];
 let databaseFailure = false;
 const db = { from() {
-  const filters: { key: string; values: unknown[] }[] = [];
+  const filters: { key: keyof (typeof profiles)[number]; values: unknown[] }[] = [];
   const result = () => ({ data: databaseFailure ? null : profiles.filter(profile => filters.every(filter => filter.values.includes(profile[filter.key]))), error: databaseFailure ? { message: 'private fixture details' } : null });
   const query: any = {
     select: () => query,
-    eq: (name: string, value: unknown) => { filters.push({ key: name, values: [value] }); return query; },
-    in: (name: string, values: unknown[]) => { filters.push({ key: name, values }); return query; },
+    eq: (name: keyof (typeof profiles)[number], value: unknown) => { filters.push({ key: name, values: [value] }); return query; },
+    in: (name: keyof (typeof profiles)[number], values: unknown[]) => { filters.push({ key: name, values }); return query; },
     maybeSingle: async () => { const data = result(); return { ...data, data: data.data?.[0] ?? null }; },
     then: (resolve: any) => Promise.resolve(result()).then(resolve),
   }; return query;
 } };
 const app = express(); app.use(express.json());
 app.use('/api/presence', createOnlinePresenceRouter({
-  authenticate: (async req => {
-    const id = ids[String(req.headers.authorization).replace('Bearer ', '')];
+  authenticate: (async (req: express.Request) => {
+    const role = String(req.headers.authorization).replace('Bearer ', '');
+    const id = Object.hasOwn(ids, role) ? ids[role as keyof typeof ids] : undefined;
     return id ? { user: { id, user_metadata: { role: 'partner_admin', full_name: 'Forged name' } } } : null;
   }) as any,
   serviceDb: (() => db) as any, signingKey: () => key, now: () => now,
