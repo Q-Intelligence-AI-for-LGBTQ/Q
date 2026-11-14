@@ -1,7 +1,6 @@
--- Restrict customer identity resolution to an indexed email lookup.
+-- Restrict customer identity resolution to a targeted email lookup.
 -- Only the backend service role may invoke this SECURITY DEFINER function.
-create index if not exists crm_auth_users_normalized_email_idx
-  on auth.users ((lower(btrim(email)))) where email is not null;
+-- auth.users is owned by Supabase: hosted migration roles cannot add indexes.
 
 create or replace function public.crm_merchandise_identity_matches(p_email text)
 returns table(id uuid)

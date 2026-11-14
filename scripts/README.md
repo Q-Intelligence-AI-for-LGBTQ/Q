@@ -6,6 +6,12 @@ Run application checks from the repository root using the commands in
 
 ## Checks
 
+- `npm run check:release`: fail-fast root release gate: types, all isolated
+  feature regressions and production build. It does not send live mail, charge
+  payments, call a live AI provider or mutate hosted databases. Install and
+  build the standalone IT Hub separately. Production acceptance and recovery
+  evidence remain required in `docs/production-readiness.md`.
+
 - `npm run lint` and `npm run typecheck`: root TypeScript checks.
 - `npm run build`: frontend and Node server production build.
 - `npm run check:local-ai`: local AI regression checks.

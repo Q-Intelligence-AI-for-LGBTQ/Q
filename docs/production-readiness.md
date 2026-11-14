@@ -1,0 +1,95 @@
+# Production readiness evidence
+
+This is the release gate for Q. An unchecked item is unverified or incomplete,
+not an assertion that production is broken. Record the commit, environment,
+date and evidence when closing each gate. Do not record secrets or user content.
+
+## Reproducible release
+
+- [x] Install root dependencies using the committed lockfile (`npm ci`).
+- [x] Root TypeScript check and production build pass on that installation.
+- [x] IT Hub installs from its lockfile and builds separately.
+- [x] All isolated feature regression suites pass, including AI safety,
+  Premium, Shopify, support, communications, notifications and permissions.
+- [ ] CI runs the release gates and passes on the release commit.
+- [ ] Identity lookup migration correction is included in the release commit.
+
+## Deployed application
+
+- [ ] Reconcile repository migrations with hosted history and actual schema;
+  verify service-only grants, RLS and retention jobs.
+- [ ] Confirm production deployment matches the release commit and required
+  integrations are configured without exposing server credentials.
+- [ ] Verify public routes, health, redirects, response headers and error paths.
+- [ ] Exercise registration, email verification, sign-in, password recovery,
+  account switching and logout using dedicated test accounts.
+- [ ] Exercise journal, mood, guides, chat, backup import/export, offline
+  recovery and mobile navigation in a real browser.
+- [ ] Verify paid/free/expired access, PayPal renewal/cancellation/webhooks,
+  two-device continuity conflicts and export/deletion after expiry.
+- [ ] Exercise staff/admin access, MFA, support replies and mailbox integration;
+  verify ordinary users cannot access privileged endpoints.
+- [ ] Verify Shopify scopes, invoices, checkout, refunds, cancellation,
+  webhook delivery and supplier handling in a dedicated test store.
+- [ ] Check whether approved Shopify policy edits have been published.
+
+## Privacy, safety and operations
+
+- [ ] Complete the documented browser-storage encryption migration, including
+  account separation, migration, key loss, multiple tabs, quota and recovery.
+- [ ] Run live-model adversarial and high-risk-response evaluation in a test
+  environment; retain results alongside deterministic safety fixtures.
+- [ ] Review production security advisories and document exceptions.
+- [ ] Verify retention, privacy export/deletion and subscription deletion holds.
+- [ ] Perform and record an isolated backup restore, including schema, RLS,
+  privacy controls and measured recovery time.
+- [ ] Verify monitoring, alert delivery, operator access and incident procedure.
+- [ ] Reconcile deployed tracking/consent behaviour with approved policies.
+
+## Current evidence
+
+14 November 2026: root TypeScript, local AI, deterministic AI safety,
+Premium and public-trust checks passed; all 22 Shopify checks passed.
+HTTP checks required localhost access outside the sandbox. These results
+preceded a fresh lockfile installation and must be rerun for the release.
+The production build exposed an incomplete local dependency installation
+(`@jridgewell/trace-mapping/dist/trace-mapping.mjs` missing). A fresh `npm ci`
+restored it; TypeScript and the frontend/server production build now pass.
+Memory profiles, saved lived experiences and sync metadata are now scoped to
+the signed-in account. Explicit-account backups read and restore that account's
+records even if a different account is currently active. Legacy unscoped device
+records are preserved and are not automatically attributed to a signed-in user.
+This fixes account isolation, not encryption at rest.
+Premium, all 22 Shopify checks, local AI, deterministic AI safety, public
+trust, support conversations, CRM workspace, communications and CRM drafts
+passed after the clean installation. Communications fixtures now exercise
+Microsoft Graph rather than the obsolete provider protocol; they exposed and
+verified fixes for HTML signature rendering and unread-folder counts. CI now
+runs the Premium, AI safety, Shopify, support/workspace and communications/draft
+checks as well as its existing checks. The updated workflow has not yet run
+on GitHub for this worktree.
+No broad production acceptance or
+restore claim is established by these local checks.
+
+14 November 2026, final local gate: `npm run check:release` passed all 22
+fail-fast gates (including every isolated feature script, types and build).
+CI invokes this same gate after the separate IT Hub build. Production-only
+`npm audit --omit=dev --audit-level=high` reported zero vulnerabilities.
+The staff-permission API now accepts custom `merchandise.write` grants and
+rejects invalid account IDs; its isolated API test verifies admin-only access,
+duplicate removal and protection of non-staff roles. CRM notification tests
+now verify restrictive custom capabilities, staff defaults and partial outages.
+
+The read-only public-site audit passed for pages, initial assets, crawl files,
+404 handling, redirects and verified TLS. The live Supabase health endpoint
+returned 200 with database/auth up. Anonymous CRM notifications and Admin `/me`
+returned 401. Those API responses included no-store, CSP, HSTS and nosniff.
+These checks do not prove signed-in journeys or that production has this
+worktree's fixes. The audit report is in ignored
+`artifacts/public-trust-audit.json`.
+
+Hosted history was missing `20261110213240_shopify_crm_order_management`
+despite its schema already being present. Inspected table columns, constraints,
+all four indexes, RLS, grants, completion-function body and function ACL against
+the migration, then recorded only the missing history entry. No schema SQL
+was replayed and no customer operations were performed.

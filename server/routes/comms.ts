@@ -108,7 +108,7 @@ export function createCommsRouter(dependencies: Dependencies) {
   router.get('/accounts/:account/folders', asyncHandler(async (req, res) => {
     const folders = await (res.locals.mailClient as Microsoft365MailClient).json(`/accounts/${mailId(req.params.account)}/folders`);
     if (!Array.isArray(folders)) throw new MailError(502, 'Microsoft 365 did not return a valid folder list. Try refreshing or open Microsoft 365 Mail.');
-    return res.json({ folders: folders.map(f => ({ folderId: String(f.folderId), name: f.folderName, type: String(f.folderType || ''), path: f.path, unreadCount: Math.max(0, Math.floor(Number(f.unreadItemCount || 0))) })) });
+    return res.json({ folders: folders.map(f => ({ folderId: String(f.folderId), name: f.folderName, type: String(f.folderType || ''), path: f.path, unreadCount: Math.max(0, Math.floor(Number(f.unreadCount || 0))) })) });
   }));
   router.get('/accounts/:account/messages', asyncHandler(async (req, res) => {
     const start = Number(req.query.start || 1);
@@ -203,7 +203,7 @@ export function createCommsRouter(dependencies: Dependencies) {
     const client = res.locals.mailClient as Microsoft365MailClient;
     const signature = normalizeCrmEmailSignature(res.locals.mailStaff.identity.user.user_metadata?.crm_email_signature);
     if (!signature) throw new MailError(409, 'Set up your CRM email signature before sending email.');
-    const payload: any = { fromAddress: mailbox, toAddress: mailRecipients(req.body.to, true), ccAddress: mailRecipients(req.body.cc || ''), bccAddress: mailRecipients(req.body.bcc || ''), subject, content: `${content}\n\n${signature}`, mailFormat: 'html' };
+    const payload: any = { fromAddress: mailbox, toAddress: mailRecipients(req.body.to, true), ccAddress: mailRecipients(req.body.cc || ''), bccAddress: mailRecipients(req.body.bcc || ''), subject, content: renderCrmEmailHtml(content, signature), mailFormat: 'html' };
     if (!Array.isArray(attachments)) throw new MailError(400, 'Invalid attachments.');
     payload.attachments = attachments.map((proof: unknown) => {
       if (typeof proof !== 'string') throw new MailError(400, 'Invalid attachment.');

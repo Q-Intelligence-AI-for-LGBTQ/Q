@@ -5,6 +5,8 @@
   "type": "module",
   "packageManager": "npm@11.20.0",
   "scripts": {
+    "check:release": "node scripts/check-release.mjs",
+    "check:staff-permissions": "tsx scripts/check-staff-permissions.ts",
     "check:staff-chat": "tsx scripts/check-staff-chat.ts",
     "check:staff-chat-notifications": "tsx scripts/check-staff-chat-notifications.ts",
     "check:crm-notifications": "tsx scripts/check-crm-notifications.ts",

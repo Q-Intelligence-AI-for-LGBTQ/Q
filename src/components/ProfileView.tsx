@@ -81,7 +81,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onSignOut
 }) => {
   const { locale } = useLanguage();
-  const [profile, setProfile] = useState<UserMemoryProfile>(getMemoryProfile());
+  const [profile, setProfile] = useState<UserMemoryProfile>(() => getMemoryProfile(currentUser.id));
   const [identityTagsText, setIdentityTagsText] = useState(arrayToLines(profile.identityTags));
   const [savedGoalsText, setSavedGoalsText] = useState(arrayToLines(profile.savedGoals));
   const [status, setStatus] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
@@ -272,7 +272,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       if (mappedUser) onUserChanged(mappedUser);
     }
 
-    saveMemoryProfile(updatedProfile);
+    saveMemoryProfile(updatedProfile, currentUser.id);
     setProfile(updatedProfile);
 
     if (!remoteSaveFailed) {
@@ -282,7 +282,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   const handleResetDraft = () => {
-    const stored = getMemoryProfile();
+    const stored = getMemoryProfile(currentUser.id);
     setProfile(stored);
     setIdentityTagsText(arrayToLines(stored.identityTags));
     setSavedGoalsText(arrayToLines(stored.savedGoals));

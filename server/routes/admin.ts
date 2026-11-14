@@ -715,8 +715,9 @@ adminRouter.patch('/users/:id/role', asyncHandler(async (req, res) => {
 
 adminRouter.patch('/users/:id/permissions', asyncHandler(async (req, res) => {
   const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
+  if (!isUuid(req.params.id)) return res.status(400).json({ error: 'Invalid staff account.' });
   if (!requireExactObject(req.body, ['permissions']) || !Array.isArray(req.body.permissions)) return res.status(400).json({ error: 'permissions must be an array.' });
-  const supported = ['crm.read', 'crm.sensitive', 'crm.write', 'billing.read', 'billing.write', 'support.read', 'support.write', 'security.admin', 'analytics.export'];
+  const supported = ['crm.read', 'crm.sensitive', 'crm.write', 'billing.read', 'billing.write', 'support.read', 'support.write', 'security.admin', 'analytics.export', 'merchandise.write'];
   const permissions = [...new Set(req.body.permissions)];
   if (permissions.length > supported.length || permissions.some((permission) => typeof permission !== 'string' || !supported.includes(permission))) {
     return res.status(400).json({ error: 'One or more staff permissions are invalid.' });

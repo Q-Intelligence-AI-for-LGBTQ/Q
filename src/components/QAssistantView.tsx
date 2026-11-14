@@ -37,7 +37,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputPrompt, setInputPrompt] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [profile, setProfile] = useState<UserMemoryProfile>(getMemoryProfile());
+  const [profile, setProfile] = useState<UserMemoryProfile>(() => getMemoryProfile(userId));
   const [showMemoryModal, setShowMemoryModal] = useState(false);
   const [savedGuideNotice, setSavedGuideNotice] = useState<string | null>(null);
   const [reflectionPrompt, setReflectionPrompt] = useState(false);
@@ -584,7 +584,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
             <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
               <button
                 onClick={() => {
-                  saveMemoryProfile(profile);
+                  saveMemoryProfile(profile, userId);
                   setShowMemoryModal(false);
                 }}
                 className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs shadow-sm"

@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Type check and build
+    name: Isolated release gate
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -37,23 +37,5 @@ jobs:
       - name: Build IT Hub
         run: npm run build --prefix it-hub
 
-      - name: Type check
-        run: npm run lint
-
-      - name: Local AI regression checks
-        run: npm run check:local-ai
-
-      - name: Online Users access and database policy checks
-        run: npm run check:online-users
-
-      - name: Brevo events and tracking checks
-        run: npm run check:webhooks && npm run check:brevo-tracking
-
-      - name: Support archive and permissions checks
-        run: npm run check:support-archive
-
-      - name: Production build
-        run: npm run build
-
-      - name: Public identity, crawl files and legal page checks
-        run: npm run check:public-trust
+      - name: Run every isolated release check and build
+        run: npm run check:release
