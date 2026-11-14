@@ -11,6 +11,9 @@ Run application checks from the repository root using the commands in
   payments, call a live AI provider or mutate hosted databases. Install and
   build the standalone IT Hub separately. Production acceptance and recovery
   evidence remain required in `docs/production-readiness.md`.
+- `npm run check:secure-storage`: encrypted-record authentication, commit/abort,
+  quota, revision conflicts and legacy ciphertext migration checks. This tests
+  the persistence primitive; it does not prove application data is encrypted.
 
 - `npm run lint` and `npm run typecheck`: root TypeScript checks.
 - `npm run build`: frontend and Node server production build.

@@ -93,3 +93,13 @@ despite its schema already being present. Inspected table columns, constraints,
 all four indexes, RLS, grants, completion-function body and function ACL against
 the migration, then recorded only the missing history entry. No schema SQL
 was replayed and no customer operations were performed.
+
+Encrypted persistence foundation: `check:secure-storage` passes ten tests using
+real WebCrypto and a pinned test IndexedDB implementation. Version 2 records
+bind the ciphertext to its key/revision, edits use atomic compare-and-swap,
+and writes/deletes acknowledge transaction completion rather than request
+success. Abort/quota, wrong-key, tampering, concurrency and legacy migration
+tests pass. TypeScript passes. This gate is now part of `check:release`.
+Application consumer migration is still incomplete; see
+[`encrypted-browser-storage.md`](encrypted-browser-storage.md). This evidence
+does not close the encryption or browser acceptance gates.

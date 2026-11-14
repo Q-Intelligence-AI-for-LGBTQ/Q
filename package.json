@@ -5,6 +5,7 @@
   "type": "module",
   "packageManager": "npm@11.20.0",
   "scripts": {
+    "check:secure-storage": "tsx --test scripts/check-secure-storage.test.ts",
     "check:release": "node scripts/check-release.mjs",
     "check:staff-permissions": "tsx scripts/check-staff-permissions.ts",
     "check:staff-chat": "tsx scripts/check-staff-chat.ts",
@@ -69,6 +70,7 @@
     "@types/react-dom": "^19",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.2",
+    "fake-indexeddb": "6.2.8",
     "pg": "^8.22.0",
     "sharp": "^0.35.3",
     "supabase": "^2.121.0",
