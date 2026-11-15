@@ -210,5 +210,13 @@ diagnosing configuration and mobile overlap. Production remains unchanged.
 
 `vercel curl` created a managed automation bypass secret during the first
 protected health request. Follow-up browser diagnostics use the short-lived
-project OIDC header. Remove the CLI-created automation secret after diagnostics
-without changing the project's Deployment Protection policy.
+project OIDC header. The single CLI-created automation secret was subsequently
+removed using its exact identifier, without changing SSO protection.
+
+Application CI also passed on deployed commit `0a1527a` (run 43772956421).
+Its secret scan flagged the intentionally public Supabase publishable key in
+the hosted configuration diagnostic. `.gitleaksignore` records only that exact
+historical fingerprint; it does not exclude the file or disable any rules.
+CodeQL analysis cannot upload because code scanning is not enabled for this
+private repository. Artifact storage quota and dependency-review availability
+also remain platform blockers; no security failures have been suppressed.
