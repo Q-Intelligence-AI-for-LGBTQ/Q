@@ -522,7 +522,7 @@ export default function App() {
           onOpenCrisis={() => setIsCrisisOpen(true)}
         />
         <CrisisModal isOpen={isCrisisOpen} onClose={() => { setIsCrisisOpen(false); setCrisisCountry(undefined); }} initialCountry={crisisCountry} />
-        <button onClick={enableCamouflage} className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-[110] min-h-11 rounded-lg bg-slate-800 px-3 py-2 text-xs text-white shadow-md">{t('disguise')} <span className="q-fixed-label">(Alt+M)</span></button>
+        <button onClick={enableCamouflage} className="fixed left-4 top-20 z-[110] min-h-11 rounded-lg bg-slate-800 px-3 py-2 text-xs text-white shadow-md">{t('disguise')} <span className="q-fixed-label">(Alt+M)</span></button>
       </>
     );
   }
