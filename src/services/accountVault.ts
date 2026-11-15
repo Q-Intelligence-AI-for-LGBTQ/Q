@@ -13,6 +13,25 @@ type SourceStorage = Pick<Storage, 'length' | 'key' | 'getItem'>;
 type Changes = Readonly<Record<string, string | null>>;
 type ChangeFactory = (current: Readonly<Record<string, string>>) => Changes;
 
+export class PlaintextMigrationConflictError extends Error {
+  readonly sources: Readonly<Record<string, string | null>>;
+  constructor(readonly owner: string, sources: Record<string, string | null>) {
+    super('Older browser records differ from the encrypted copies. Save both copies before choosing which to use.');
+    this.name = 'PlaintextMigrationConflictError';
+    this.sources = Object.freeze({ ...sources });
+  }
+}
+const fingerprint = async (text: string | null): Promise<string | null> => text === null ? null
+  : Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), byte => byte.toString(16).padStart(2, '0')).join('');
+
+function migrationHistory(raw: string | undefined, owner: string): Record<string, string | null> {
+  const migrated: unknown = JSON.parse(raw ?? '{}');
+  if (!migrated || typeof migrated !== 'object' || Array.isArray(migrated) || !Object.entries(migrated).every(([key, stamp]) => key !== `q_vault_migrations_v1:${owner}` && isAccountPrivateKey(key, owner) && (stamp === null || typeof stamp === 'string' && /^[0-9a-f]{64}$/.test(stamp)))) {
+    throw new Error('The migration history is damaged. Keep a recovery copy.');
+  }
+  return { ...migrated };
+}
+
 export function privateAccountKeys(owner: string): string[] {
   validateOwner(owner);
   return [...accountKeys].filter(key => key !== 'q_vault_migrations_v1').map(key => `${key}:${owner}`);
@@ -145,29 +164,25 @@ export class AccountVault {
     for (const key of requested) { this.assertKey(key); if (key === marker) throw new Error('Invalid migration category.'); }
     const captured: Record<string, string | null> = {};
     for (const key of requested) captured[key] = source.getItem(key);
-    const fingerprint = async (text: string | null): Promise<string | null> => text === null ? null
-      : Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), byte => byte.toString(16).padStart(2, '0')).join('');
     const stamps = Object.fromEntries(await Promise.all(requested.map(async key => [key, await fingerprint(captured[key])] as const)));
     await this.modify(current => {
-      const migrated: unknown = JSON.parse(current[marker] ?? '{}');
-      if (!migrated || typeof migrated !== 'object' || Array.isArray(migrated) || !Object.entries(migrated).every(([key, stamp]) => key !== marker && isAccountPrivateKey(key, this.owner) && (stamp === null || typeof stamp === 'string' && /^[0-9a-f]{64}$/.test(stamp)))) {
-        throw new Error('The migration history is damaged. Keep a recovery copy.');
-      }
-      const completed = { ...migrated } as Record<string, string | null>;
+      const completed = migrationHistory(current[marker], this.owner);
       const changes: Record<string, string> = {};
+      const conflicts: Record<string, string | null> = {};
       for (const key of requested) {
         if (Object.hasOwn(completed, key)) {
-          if (captured[key] !== null && completed[key] !== stamps[key]) throw new Error('A retained plaintext source changed after migration. Export both copies before resolving this conflict.');
+          if (captured[key] !== null && completed[key] !== stamps[key]) conflicts[key] = captured[key];
           continue;
         }
         const text = captured[key];
         if (text !== null) {
-          validateJSON(text);
-          if (current[key] !== undefined && current[key] !== text) throw new Error('Plaintext and encrypted copies differ. Export both copies before resolving this conflict.');
+          try { validateJSON(text); } catch { conflicts[key] = text; continue; }
+          if (current[key] !== undefined && current[key] !== text) { conflicts[key] = text; continue; }
           changes[key] = text;
         }
         completed[key] = stamps[key];
       }
+      if (Object.keys(conflicts).length) throw new PlaintextMigrationConflictError(this.owner, conflicts);
       changes[marker] = JSON.stringify(completed);
       return changes;
     });
@@ -184,8 +199,30 @@ export class AccountVault {
     }
     for (const key of requested) {
       const text = source.getItem(key);
-      if (text !== null && await fingerprint(text) !== stamps[key]) throw new Error('A plaintext source changed during migration. Export both copies before resolving this conflict.');
+      if (text !== null && await fingerprint(text) !== stamps[key]) throw new PlaintextMigrationConflictError(this.owner, { [key]: text });
     }
+    this.assertUnlocked();
+  }
+
+  // Explicit recovery choice: acknowledge exactly the exported source versions,
+  // without overwriting encrypted records or deleting any original source.
+  async keepEncryptedCopies(source: SourceStorage, conflict: PlaintextMigrationConflictError): Promise<void> {
+    this.assertUnlocked();
+    if (!(conflict instanceof PlaintextMigrationConflictError) || conflict.owner !== this.owner || !Object.keys(conflict.sources).length) throw new Error('This recovery choice belongs to another account.');
+    const marker = `q_vault_migrations_v1:${this.owner}`;
+    const keys = Object.keys(conflict.sources);
+    for (const key of keys) { this.assertKey(key); if (key === marker) throw new Error('Invalid recovery category.'); }
+    const checkSources = () => {
+      const latest = Object.fromEntries(keys.map(key => [key, source.getItem(key)]));
+      if (keys.some(key => latest[key] !== conflict.sources[key])) throw new PlaintextMigrationConflictError(this.owner, latest);
+    };
+    checkSources();
+    const stamps = Object.fromEntries(await Promise.all(keys.map(async key => [key, await fingerprint(conflict.sources[key])] as const)));
+    await this.modify(current => {
+      checkSources();
+      return { [marker]: JSON.stringify({ ...migrationHistory(current[marker], this.owner), ...stamps }) };
+    });
+    checkSources();
     this.assertUnlocked();
   }
 

@@ -99,6 +99,81 @@ test('failed preparation preserves an unlockable vault and support remains reach
   await expect(page.getByRole('heading', { name: 'Signed out' })).toBeVisible();
 });
 
+test('migration conflict recovery exports both versions, retries failed commits and survives reload without replacing either copy', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto(`${url}?recovery=1`); await create(page);
+  await page.getByLabel('Journal fixture').fill('Encrypted journal version');
+  await page.getByRole('button', { name: 'Save journal', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await page.getByRole('button', { name: 'Lock private data' }).click();
+  await page.evaluate(() => {
+    localStorage.setItem('q_journal_entries_v1:account-a', '["Older conflicting version"]');
+    localStorage.setItem('q_journal_entries_v1:account-b', '["Other account private record"]');
+  });
+  await unlock(page);
+  await expect(page.getByRole('heading', { name: 'Choose which private records to use' })).toBeVisible();
+  await expect(page.getByLabel('Journal fixture')).toHaveCount(0);
+  const keep = page.getByRole('button', { name: 'Keep encrypted versions and continue', exact: true });
+  await expect(keep).toBeDisabled();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download both copies (plaintext)' }).click();
+  const download = await downloaded;
+  expect(download.suggestedFilename()).toContain('plaintext');
+  const exported = JSON.parse(await readFile((await download.path())!, 'utf8'));
+  expect(exported.owner).toBe('account-a');
+  expect(exported.vaultRecords['q_journal_entries_v1:account-a']).toContain('Encrypted journal version');
+  expect(exported.legacyRecords['q_journal_entries_v1:account-a']).toContain('Older conflicting version');
+  expect(JSON.stringify(exported)).not.toContain('Other account private record');
+  expect(JSON.stringify(exported)).not.toContain(phrase);
+  await page.getByRole('checkbox', { name: /I saved the recovery file/ }).check();
+  await page.evaluate(() => {
+    const original = IDBObjectStore.prototype.put;
+    Object.assign(window, { recoveryOriginalPut: original });
+    IDBObjectStore.prototype.put = () => { throw new DOMException('Fixture recovery quota', 'QuotaExceededError'); };
+  });
+  await keep.click();
+  await expect(page.getByRole('alert')).toContainText('Fixture recovery quota');
+  await expect(page.getByLabel('Journal fixture')).toHaveCount(0);
+  await page.evaluate(() => { IDBObjectStore.prototype.put = (window as unknown as { recoveryOriginalPut: typeof IDBObjectStore.prototype.put }).recoveryOriginalPut; });
+  await keep.click();
+  await expect(page.getByLabel('Journal fixture')).toHaveValue('Encrypted journal version');
+  await page.reload(); await unlock(page);
+  await expect(page.getByLabel('Journal fixture')).toHaveValue('Encrypted journal version');
+  expect(await page.evaluate(() => localStorage.getItem('q_journal_entries_v1:account-a'))).toBe('["Older conflicting version"]');
+  expect(await page.evaluate(() => localStorage.getItem('q_journal_entries_v1:account-b'))).toBe('["Other account private record"]');
+});
+
+test('recovery requires a fresh export after a source edit and account switching revokes the unlocked recovery handle', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto(`${url}?recovery=1`); await create(page);
+  await page.getByRole('button', { name: 'Lock private data' }).click();
+  await page.evaluate(() => localStorage.setItem('q_journal_entries_v1:account-a', '["Initial legacy conflict"]'));
+  await unlock(page);
+  await expect(page.getByRole('heading', { name: 'Choose which private records to use' })).toBeVisible();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download both copies (plaintext)' }).click();
+  await downloaded;
+  const confirmation = page.getByRole('checkbox', { name: /I saved the recovery file/ });
+  await confirmation.check();
+  await page.evaluate(() => localStorage.setItem('q_journal_entries_v1:account-a', '["Changed after export"]'));
+  const keep = page.getByRole('button', { name: 'Keep encrypted versions and continue', exact: true });
+  await keep.click();
+  await expect(keep).toBeDisabled();
+  await expect(confirmation).not.toBeChecked();
+  await expect(confirmation).toBeDisabled();
+  const freshDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download both copies (plaintext)' }).click();
+  const fresh = JSON.parse(await readFile((await (await freshDownload).path())!, 'utf8'));
+  expect(fresh.legacyRecords['q_journal_entries_v1:account-a']).toBe('["Changed after export"]');
+  await page.screenshot({ path: 'test-results/vault-conflict-recovery-mobile.png', fullPage: true });
+  await page.getByRole('button', { name: 'Switch account', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Protect your private data' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download both copies (plaintext)' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.vaultFixtureHandles.filter(handle => handle.owner === 'account-a').every(handle => {
+    try { handle.exportPlaintext(); return false; } catch { return true; }
+  }))).toBe(true);
+});
+
 async function openJournal(page: Page) {
   // Real journal components, with every external service isolated from live data.
   await page.route(url => url.origin !== 'http://127.0.0.1:4178',

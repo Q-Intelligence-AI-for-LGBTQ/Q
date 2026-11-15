@@ -220,3 +220,18 @@ historical fingerprint; it does not exclude the file or disable any rules.
 CodeQL analysis cannot upload because code scanning is not enabled for this
 private repository. Artifact storage quota and dependency-review availability
 also remain platform blockers; no security failures have been suppressed.
+
+Private migration conflict recovery: preparation now retains an unlocked,
+account-bound recovery handle while keeping private consumers unmounted. Users
+can download the vault values and conflicting legacy versions in a labelled
+plaintext file, then explicitly keep encrypted versions without deleting sources.
+Changed sources require a new export/confirmation, stale vault revisions reject
+the operation, and quota failures remain retryable. Other uncontested categories
+still migrate normally. Switching accounts revokes the recovery handle.
+
+All 17 vault tests and 14 app-storage tests passed. Four targeted real-Chrome
+stories passed (wrong passphrase, failed preparation, recovery download/quota/
+reload, and changed-source/account-switch recovery). The mobile recovery render
+was inspected. TypeScript and the production build passed. These are isolated
+browser/storage checks, not hosted signed-in acceptance; CRM drafts, general
+source cleanup, key-loss/eviction recovery and the live provider gates remain open.

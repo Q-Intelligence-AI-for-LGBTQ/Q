@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { AccountVault, isAccountPrivateKey } from '../src/services/accountVault';
+import { AccountVault, isAccountPrivateKey, PlaintextMigrationConflictError } from '../src/services/accountVault';
 import { readSecureRecord, setSecureRecord, SecureStorageConflictError } from '../src/services/secureStorage';
 
 const passphrase = 'Fixture passphrase for account A';
@@ -144,7 +144,7 @@ test('one-time migration commits data and markers together and never resurrects 
   assert.equal(reopened.getItem(moodA), null);
   assert.equal(records[journalA], '["Original"]');
   records[moodA] = '["Late legacy write"]';
-  await assert.rejects(reopened.migratePlaintextOnce(sourceStorage(records), [moodA]), /source changed after migration/);
+  await assert.rejects(reopened.migratePlaintextOnce(sourceStorage(records), [moodA]), PlaintextMigrationConflictError);
   assert.equal(reopened.getItem(moodA), null);
   await assert.rejects(reopened.migratePlaintextOnce(sourceStorage(records), [journalB]), /does not belong/);
 });
@@ -161,7 +161,7 @@ test('migration quota failure leaves no marker and a successful retry retains th
   await vault.migratePlaintextOnce(sourceStorage(records), [journalA]);
   assert.equal(vault.getItem(journalA), records[journalA]);
   records[journalA] = '["Changed source"]';
-  await assert.rejects(vault.migratePlaintextOnce(sourceStorage(records), [journalA]), /source changed after migration/);
+  await assert.rejects(vault.migratePlaintextOnce(sourceStorage(records), [journalA]), PlaintextMigrationConflictError);
   assert.equal(vault.getItem(journalA), '["Original"]');
 });
 
@@ -169,8 +169,68 @@ test('a source edit during migration remains a conflict on subsequent unlocks', 
   const vault = await AccountVault.open('account-a', passphrase, 'create');
   let reads = 0;
   const source = { length: 1, key: () => journalA, getItem: () => ++reads === 1 ? '["Captured"]' : '["Concurrent edit"]' };
-  await assert.rejects(vault.migratePlaintextOnce(source, [journalA]), /source changed during migration/);
+  await assert.rejects(vault.migratePlaintextOnce(source, [journalA]), PlaintextMigrationConflictError);
   const reopened = await AccountVault.open('account-a', passphrase, 'unlock');
-  await assert.rejects(reopened.migratePlaintextOnce(source, [journalA]), /source changed after migration/);
+  await assert.rejects(reopened.migratePlaintextOnce(source, [journalA]), PlaintextMigrationConflictError);
   assert.equal(reopened.getItem(journalA), '["Captured"]');
+});
+
+async function captureConflict(vault: AccountVault, records: Record<string, string>, keys = [journalA, moodA]) {
+  try { await vault.migratePlaintextOnce(sourceStorage(records), keys); }
+  catch (error) { if (error instanceof PlaintextMigrationConflictError) return error; throw error; }
+  throw new Error('Expected a migration conflict.');
+}
+
+test('explicit recovery keeps encrypted conflicts, migrates other categories and preserves both originals across reload', async () => {
+  const vault = await AccountVault.open('account-a', passphrase, 'create');
+  await vault.setItem(journalA, '["Encrypted journal"]');
+  const records = { [journalA]: '["Older conflicting journal"]', [moodA]: '["Uncontested mood"]', [journalB]: '["Other owner"]' };
+  const conflict = await captureConflict(vault, records);
+  assert.deepEqual(conflict.sources, { [journalA]: records[journalA] });
+  assert.throws(() => { (conflict.sources as Record<string, string>)[journalA] = '[]'; });
+  await vault.keepEncryptedCopies(sourceStorage(records), conflict);
+  await vault.migratePlaintextOnce(sourceStorage(records), [journalA, moodA]);
+  vault.lock();
+  const reopened = await AccountVault.open('account-a', passphrase, 'unlock');
+  await reopened.migratePlaintextOnce(sourceStorage(records), [journalA, moodA]);
+  assert.equal(reopened.getItem(journalA), '["Encrypted journal"]');
+  assert.equal(reopened.getItem(moodA), records[moodA]);
+  assert.equal(records[journalA], '["Older conflicting journal"]');
+  assert.equal(records[journalB], '["Other owner"]');
+});
+
+test('recovery rejects changed sources and wrong owners; quota failure remains retryable', async () => {
+  const vault = await AccountVault.open('account-a', passphrase, 'create');
+  await vault.setItem(journalA, '["Encrypted"]');
+  const records = { [journalA]: '["Older"]' };
+  const conflict = await captureConflict(vault, records);
+  const other = await AccountVault.open('account-b', passphrase, 'create');
+  await assert.rejects(other.keepEncryptedCopies(sourceStorage(records), conflict), /another account/);
+  records[journalA] = '["Changed after export"]';
+  await assert.rejects(vault.keepEncryptedCopies(sourceStorage(records), conflict), PlaintextMigrationConflictError);
+  assert.equal(vault.getItem('q_vault_migrations_v1:account-a'), null);
+  const current = await captureConflict(vault, records);
+  const put = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = () => { throw new DOMException('Fixture quota', 'QuotaExceededError'); };
+  try { await assert.rejects(vault.keepEncryptedCopies(sourceStorage(records), current), { name: 'QuotaExceededError' }); }
+  finally { IDBObjectStore.prototype.put = put; }
+  assert.equal(vault.getItem('q_vault_migrations_v1:account-a'), null);
+  await vault.keepEncryptedCopies(sourceStorage(records), current);
+  assert.equal(vault.getItem(journalA), '["Encrypted"]');
+});
+
+test('malformed legacy text is available for recovery and never imported; stale-tab recovery cannot overwrite a newer vault', async () => {
+  const vault = await AccountVault.open('account-a', passphrase, 'create');
+  const records = { [journalA]: 'PRIVATE_MALFORMED_SOURCE' };
+  const conflict = await captureConflict(vault, records);
+  assert.equal(conflict.sources[journalA], records[journalA]);
+  assert.ok(!conflict.message.includes(records[journalA]));
+  const newer = await AccountVault.open('account-a', passphrase, 'unlock');
+  await newer.setItem(journalA, '["Newer tab edit"]');
+  await assert.rejects(vault.keepEncryptedCopies(sourceStorage(records), conflict), SecureStorageConflictError);
+  const current = await captureConflict(newer, records);
+  await newer.keepEncryptedCopies(sourceStorage(records), current);
+  await newer.migratePlaintextOnce(sourceStorage(records), [journalA, moodA]);
+  assert.equal(newer.getItem(journalA), '["Newer tab edit"]');
+  assert.equal(records[journalA], 'PRIVATE_MALFORMED_SOURCE');
 });

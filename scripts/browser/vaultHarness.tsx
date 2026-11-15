@@ -45,6 +45,7 @@ function Harness() {
     if (params.has('slow')) await new Promise(resolve => setTimeout(resolve, 1000));
     if (params.has('fail')) throw new Error('Fixture migration unavailable; source retained.');
     if (params.has('migrate')) await vault.copyPlaintext(localStorage);
+    if (params.has('recovery')) await vault.migratePlaintextOnce(localStorage, [`q_journal_entries_v1:${vault.owner}`, `q_daily_mood_logs_v1:${vault.owner}`]);
     if (params.has('journal')) await vault.migratePlaintextOnce(localStorage, [`q_journal_entries_v1:${vault.owner}`, `q_daily_mood_logs_v1:${vault.owner}`]);
   }
   return <><header className="p-4"><button type="button" onClick={() => setOwner(value => value === 'account-a' ? 'account-b' : 'account-a')}>Switch account</button></header>

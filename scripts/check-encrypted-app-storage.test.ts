@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { AccountVault } from '../src/services/accountVault';
+import { AccountVault, PlaintextMigrationConflictError } from '../src/services/accountVault';
 import { activatePrivateVault, deactivatePrivateVault } from '../src/services/privatePersistence';
 import * as storage from '../src/services/encryptedAppStorage';
 import type { JournalEntry, LifeGuide } from '../src/types';
@@ -164,7 +164,7 @@ test('erasure reports changed or inaccessible plaintext sources without deleting
   const blocked={length:1,key:()=>{throw new Error('Unavailable browser store');},getItem:()=>null,removeItem:()=>assert.fail('Unavailable store')};
   assert.deepEqual(await clearAccountPrivateData('account-a',[source,blocked]),{retainedPlaintext:1,cleanupUnavailable:true});
   assert.equal(vault.getItem(journal),null);
-  await assert.rejects(vault.migratePlaintextOnce(source,[journal]),/source changed after migration/);
+  await assert.rejects(vault.migratePlaintextOnce(source,[journal]),PlaintextMigrationConflictError);
 });
 
 test('a delayed erasure for another owner fails before any browser cleanup', async () => {
@@ -180,5 +180,5 @@ test('erasure reports a newly created plaintext key that was absent before the e
   const appearing={get length(){return scans++===0?0:1;},key:()=>journal,getItem:()=>'["Concurrent new source"]',removeItem:()=>assert.fail('A new source must not be removed without matching capture')};
   assert.deepEqual(await clearAccountPrivateData('account-a',[appearing]),{retainedPlaintext:1,cleanupUnavailable:false});
   assert.equal(vault.getItem(journal),null);
-  await assert.rejects(vault.migratePlaintextOnce(appearing,[journal]),/source changed after migration/);
+  await assert.rejects(vault.migratePlaintextOnce(appearing,[journal]),PlaintextMigrationConflictError);
 });
