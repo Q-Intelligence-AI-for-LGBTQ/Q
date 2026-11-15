@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AccountVaultGate, useAccountVault } from '../../src/contexts/AccountVaultContext';
 import type { AccountVault } from '../../src/services/accountVault';
+import { getJournalEntries, saveJournalEntry } from '../../src/services/encryptedAppStorage';
 import '../../src/index.css';
 
 declare global { interface Window { vaultFixtureHandles: AccountVault[] } }
@@ -10,11 +11,11 @@ window.vaultFixtureHandles = [];
 function Workspace() {
   const { vault, lock } = useAccountVault();
   const key = `q_journal_entries_v1:${vault.owner}`;
-  const [text, setText] = useState(() => JSON.parse(vault.getItem(key) || '""'));
+  const [text, setText] = useState(() => getJournalEntries(vault.owner).find(entry => entry.id === 'browser-fixture')?.content || '');
   const [status, setStatus] = useState('');
   async function save() {
     setStatus('Saving');
-    try { await vault.setItem(key, JSON.stringify(text)); setStatus('Saved'); }
+    try { await saveJournalEntry({ id:'browser-fixture', date:'2026-11-15', time:'12:00', moodRating:3, moodTags:[], title:'Browser fixture', content:text, isPrivate:true, synced:false, updatedAt:new Date().toISOString() },vault.owner); setStatus('Saved'); }
     catch (error) { setStatus((error as Error).message); }
   }
   return <main className="p-6"><h1>Private workspace for {vault.owner}</h1>

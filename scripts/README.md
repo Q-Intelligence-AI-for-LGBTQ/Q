@@ -16,6 +16,9 @@ Run application checks from the repository root using the commands in
   the persistence primitive; it does not prove application data is encrypted.
 - `npm run check:account-vault`: account ownership, immutable session handles,
   locking, serialized writes, stale-tab conflicts and verified plaintext copies.
+- `npm run check:encrypted-app-storage`: typed private app records, immutable
+  save inputs, atomic backup restore, concurrency, quota and validation. It
+  verifies the encrypted API; normal-screen migration is tracked separately.
 - `npm run check:vault-browser`: isolated setup/unlock/lock/reload and account
   switching tests. Uses installed Chrome on Windows and Playwright Chromium on
   CI (`npx playwright install --with-deps chromium`); `PLAYWRIGHT_CHANNEL` can

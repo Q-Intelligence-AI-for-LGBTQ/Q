@@ -1,12 +1,18 @@
 import React, { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import { AccountVault } from '../services/accountVault';
 import { hasSecureRecord } from '../services/secureStorage';
+import { activatePrivateVault, deactivatePrivateVault } from '../services/privatePersistence';
+import { encryptedStorageFor } from '../services/encryptedAppStorage';
 
 const VaultContext = createContext<{ vault: AccountVault; lock: () => void } | null>(null);
 export function useAccountVault() {
   const value = useContext(VaultContext);
   if (!value) throw new Error('Private records require an unlocked account vault.');
   return value;
+}
+export function useEncryptedStorage() {
+  const { vault } = useAccountVault();
+  return React.useMemo(() => encryptedStorageFor(vault.owner), [vault]);
 }
 
 type Props = {
@@ -47,13 +53,13 @@ function AccountVaultSession({ owner, children, onSignOut, onOpenCrisis, prepare
     }).catch((failure: unknown) => {
       if (attempt === generation.current) setError(failure instanceof Error ? failure.message : 'Private storage is unavailable in this browser.');
     });
-    return () => { generation.current++; handle.current?.lock(); handle.current = null; };
+    return () => { generation.current++; if (handle.current) deactivatePrivateVault(handle.current); handle.current = null; };
   }, [owner]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
 
   const lock = () => {
     generation.current++;
-    handle.current?.lock(); handle.current = null;
+    if (handle.current) deactivatePrivateVault(handle.current); handle.current = null;
     setVault(null); setPassphrase(''); setConfirmation(''); setShowPassphrase(false);
     setError(''); setExists(true);
   };
@@ -76,6 +82,7 @@ function AccountVaultSession({ owner, children, onSignOut, onOpenCrisis, prepare
       if (prepare) await prepare(opened);
       if (attempt !== generation.current) { opened.lock(); return; }
       setPassphrase(''); setConfirmation(''); setShowPassphrase(false);
+      activatePrivateVault(opened);
       setExists(true); setVault(opened);
     } catch (failure) {
       opened?.lock();
@@ -113,7 +120,7 @@ function AccountVaultSession({ owner, children, onSignOut, onOpenCrisis, prepare
       </form>}
       <p className="mt-5 text-sm leading-6">Keep a safe copy of your passphrase and backups. Downloaded JSON backups are plaintext unless explicitly labelled encrypted.</p>
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" onClick={() => { generation.current++; handle.current?.lock(); handle.current = null; setVault(null); setPassphrase(''); setConfirmation(''); onSignOut(); }} className="min-h-12 rounded-lg border border-slate-500 px-4 py-2 font-semibold">Sign out</button>
+        <button type="button" onClick={() => { generation.current++; if (handle.current) deactivatePrivateVault(handle.current); handle.current = null; setVault(null); setPassphrase(''); setConfirmation(''); onSignOut(); }} className="min-h-12 rounded-lg border border-slate-500 px-4 py-2 font-semibold">Sign out</button>
         {onOpenCrisis && <button type="button" onClick={onOpenCrisis} className="min-h-12 rounded-lg border border-slate-500 px-4 py-2 font-semibold">Open crisis support</button>}
       </div>
     </div>

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 // audits require separately configured test accounts and are not run here.
 const checks = [
   'typecheck',
-  'check:local-ai', 'check:ai-safety', 'check:secure-storage', 'check:account-vault', 'check:vault-browser', 'check:premium', 'check:shopify-crm',
+  'check:local-ai', 'check:ai-safety', 'check:secure-storage', 'check:account-vault', 'check:encrypted-app-storage', 'check:vault-browser', 'check:premium', 'check:shopify-crm',
   'check:staff-permissions', 'check:staff-chat', 'check:staff-chat-notifications',
   'check:crm-notifications', 'check:help-support-release3', 'check:feedback',
   'check:support', 'check:crm-workspace', 'check:comms', 'check:crm-drafts',

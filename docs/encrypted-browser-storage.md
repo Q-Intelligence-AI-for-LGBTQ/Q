@@ -66,6 +66,33 @@ sign-out/support access. No uncaught page errors or network transmission of the
 fixture passphrase were observed. Mobile layout screenshots were inspected.
 These results validate the isolated boundary, not signed-in application flows.
 
+## Typed application storage API
+
+`encryptedAppStorage.ts` now provides account-bound APIs for memory profiles,
+guides, lived experiences, journals, mood, chat, programme progress, local sync
+metadata and plaintext JSON backup/restore. `encryptedStorageFor(owner)` captures
+ownership for delayed callbacks; the standalone functions require an explicit
+owner. `privatePersistence.ts` connects these APIs to the unlocked handle and
+has no plaintext fallback for locked or wrong-account access.
+
+Mutations recompute against the latest committed snapshot inside the serialized
+vault queue, so overlapping updates to the same list do not lose a record. Input
+objects are captured before asynchronous work; callers cannot mutate a pending
+save through a shared reference. Default profiles and seed guides are copied.
+Payload validation rejects malformed private records and executable or
+credential-bearing source links. Bad stored data remains available through the
+explicit raw recovery export rather than being silently replaced by defaults.
+Backup categories validate before one atomic restore transaction.
+
+The browser fixture's journal now uses this application API, including encrypted
+reload recovery. Nine focused API tests cover concurrency, captured inputs,
+locked/wrong-account denial, quota, atomic restore, malformed data recovery and
+unsafe imported links. Eleven vault tests, the five browser flows, TypeScript
+and the production build pass. The normal application screens still import the
+legacy `storage.ts`; their imports, awaited-save/error handling, continuity,
+Premium workspace and CRM draft integration must be cut over before enabling
+the vault in the normal app. Existing plaintext sources have not been removed.
+
 ## Application migration still required
 
 1. Add an account-bound unlock/setup lifecycle before sensitive records load.

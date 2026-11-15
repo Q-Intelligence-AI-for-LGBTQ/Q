@@ -9,6 +9,8 @@ const accountKeys = new Set([
 type Snapshot = { format: 1; owner: string; values: Record<string, string> };
 export type MigrationResult = { copied: string[]; retained: string[] };
 type SourceStorage = Pick<Storage, 'length' | 'key' | 'getItem'>;
+type Changes = Readonly<Record<string, string | null>>;
+type ChangeFactory = (current: Readonly<Record<string, string>>) => Changes;
 
 function validateOwner(owner: string) {
   if (typeof owner !== 'string' || !/^[a-zA-Z0-9-]{1,128}$/.test(owner)) throw new Error('Invalid vault account.');
@@ -86,21 +88,22 @@ export class AccountVault {
     return { ...this.values };
   }
 
-  private async update(changes: Readonly<Record<string, string | null>>, expected?: Readonly<Record<string, string | null>>): Promise<void> {
+  private async update(changes: Changes | ChangeFactory, expected?: Changes): Promise<void> {
     this.assertUnlocked();
-    const copy = { ...changes };
-    for (const [key, text] of Object.entries(copy)) {
-      this.assertKey(key);
-      if (text !== null) {
-        if (typeof text !== 'string') throw new Error('Private records must contain JSON text.');
-        validateJSON(text);
-      }
-    }
+    const captured = typeof changes === 'function' ? changes : { ...changes };
     const operation = this.queue.then(async () => {
       this.assertUnlocked();
       if (this.stale) throw new SecureStorageConflictError();
       if (expected && Object.entries(expected).some(([key, text]) => (this.values[key] ?? null) !== text)) {
         throw new Error('Private records changed while migration was queued. Export both copies before resolving this conflict.');
+      }
+      const copy = { ...(typeof captured === 'function' ? captured(Object.freeze({ ...this.values })) : captured) };
+      for (const [key, text] of Object.entries(copy)) {
+        this.assertKey(key);
+        if (text !== null) {
+          if (typeof text !== 'string') throw new Error('Private records must contain JSON text.');
+          validateJSON(text);
+        }
       }
       const next = { ...this.values };
       for (const [key, text] of Object.entries(copy)) {
@@ -121,6 +124,7 @@ export class AccountVault {
     await operation;
   }
   setItems(changes: Readonly<Record<string, string | null>>): Promise<void> { return this.update(changes); }
+  modify(change: ChangeFactory): Promise<void> { return this.update(change); }
   setItem(key: string, text: string): Promise<void> { return this.setItems({ [key]: text }); }
   removeItem(key: string): Promise<void> { return this.setItems({ [key]: null }); }
 

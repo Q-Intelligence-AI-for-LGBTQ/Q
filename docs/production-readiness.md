@@ -116,3 +116,13 @@ app's plaintext consumers, and copied plaintext is not yet removed; those
 remain required migration work rather than completed encryption evidence.
 The full dependency audit, including the pinned browser-test dependencies,
 reported zero vulnerabilities at this checkpoint.
+
+Typed encrypted application API checkpoint: nine focused tests cover private
+app records, overlapping journal/chat/guide edits, immutable save inputs,
+wrong-account and locked denial, quota, all-or-nothing backup restore, invalid
+record recovery and safe source links. The journal browser fixture now calls
+this app API and all five browser flows pass. The normal application still
+uses legacy persistence; this is not evidence of completed screen migration.
+Awaited UI saves, continuity/workspace/drafts, plaintext cleanup and normal
+application acceptance remain open. The additional API check is in the shared
+release gate.
