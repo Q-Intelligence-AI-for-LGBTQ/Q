@@ -180,3 +180,35 @@ Premium transport routes are absent from production JavaScript. These are
 isolated fixtures, not live billing, hosted authentication or two-device
 acceptance. CRM drafts, general source cleanup, recovery/conflict UI, remaining
 screen/provider acceptance, restore drills and release deployment remain open.
+
+15 November 2026 stabilization checkpoint: branch `codex/production-readiness`
+is published in draft PR 57. GitHub Application CI run 43770821310 passed all
+28 isolated release gates, including all 14 browser stories, the IT Hub build
+and the frontend/server build, on `f4a37318f36df02d35bdfd4073f15228746de84b`.
+The security workflow's production dependency audit passed and its secret scan
+reported no leaks, but artifact uploads failed because account storage quota
+was exhausted. Dependency review is unsupported by the current private-repo
+configuration. Those workflow failures have not been suppressed.
+
+The existing `shw-digital/q` preview lacked Supabase URL/public-key environment
+variables. Added only the Q project's public URL/publishable key for this branch
+and rebuilt the preview; server credentials remained managed by Vercel. A live
+390px Chrome check reproduced the Disguise button blocking Reject analytics.
+Commit `0a1527a4783210d6164634c064e5673a8253a770` moves that unauthenticated
+control to the existing upper-left placement. TypeScript and Vercel build pass.
+
+Hosted diagnostics now pass at
+`https://q-git-codex-production-readiness-shw-digital.vercel.app`: `/app` and
+`/crm` return 200 with usable email/password forms, a synthetic invalid-login
+probe reaches real Supabase authentication and returns `invalid_credentials`,
+database/auth health reports up, and anonymous `/api/v1/admin/me` returns 401.
+The deployed browser bundle contains the correct public project configuration.
+No real account credentials, mail, orders or payments were used. This proves
+entry-point operation, not successful real-user/staff sessions or business
+provider acceptance. The 30-minute stabilization target was exceeded while
+diagnosing configuration and mobile overlap. Production remains unchanged.
+
+`vercel curl` created a managed automation bypass secret during the first
+protected health request. Follow-up browser diagnostics use the short-lived
+project OIDC header. Remove the CLI-created automation secret after diagnostics
+without changing the project's Deployment Protection policy.
