@@ -16,7 +16,7 @@ export default defineConfig({
     trace: 'retain-on-failure'
   },
   webServer: {
-    command: 'npm exec -- vite --host 127.0.0.1 --port 4178 --strictPort',
+    command: 'npm exec -- vite --config scripts/browser/vite.config.ts --host 127.0.0.1 --port 4178 --strictPort',
     url: 'http://127.0.0.1:4178/scripts/browser/vault.html',
     reuseExistingServer: false,
     timeout: 60_000

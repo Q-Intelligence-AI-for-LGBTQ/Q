@@ -164,3 +164,19 @@ TypeScript and the production build pass. These are isolated fixtures, not
 production signed-in/provider acceptance. Programme/Premium workspace writers,
 continuity/recovery, CRM drafts, source cleanup/recovery UX, remaining screen
 acceptance and root sync metadata still require work. Do not deploy this branch.
+
+Programme/workspace/continuity checkpoint: the remaining personal editors now
+commit encrypted drafts explicitly. Continuity settings, baselines and recovery
+snapshots use the vault; selected pull data, recovery and baseline commit
+atomically. Intervening local edits, config changes, invalid cloud records and
+wrong-owner callbacks are rejected. Main sync metadata reads encrypted storage.
+Nine new private-workspace tests and the 14 existing app-storage tests pass.
+Four new browser stories pass for workspace/programme quota retry/reload,
+continuity conflict/recovery download, and programme read/export after expiry.
+Category selection was changed to a local draft applied on Enable after the
+first browser check exposed asynchronous checkbox lag. The mobile workspace
+render was inspected. TypeScript and the production build pass; test-only
+Premium transport routes are absent from production JavaScript. These are
+isolated fixtures, not live billing, hosted authentication or two-device
+acceptance. CRM drafts, general source cleanup, recovery/conflict UI, remaining
+screen/provider acceptance, restore drills and release deployment remain open.

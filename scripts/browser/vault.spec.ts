@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { premiumTools } from '../../server/premium-tools';
+import { programmes } from '../../server/premium-domain';
 
 const phrase = 'Browser fixture passphrase 123';
 const url = '/scripts/browser/vault.html';
@@ -240,4 +242,93 @@ test('chat UI opens crisis support despite a failed save and retries messages wi
   expect(messages.some((item:{id:string}) => item.id.startsWith('q-safe-'))).toBe(true);
   expect(aiRequests).toBe(0);
   expect(await page.evaluate(() => localStorage.getItem('q_chat_history_v1:account-a'))).toBeNull();
+});
+
+async function openPremium(page:Page,mode:string,cloud={payload:null as unknown,revision:0},premium=true){
+  await page.route(url=>url.origin!=='http://127.0.0.1:4178',route=>route.fulfill({status:200,contentType:'application/json',body:'[]'}));
+  await page.route('**/__fixture/premium/**',route=>{
+    expect(route.request().headers()['x-fixture-owner']).toBe('account-a');
+    const path=new URL(route.request().url()).pathname.split('/').pop();
+    const payload=path==='access'?{premium}:path==='tools'?premiumTools:path==='programmes'?[programmes[0]]:path==='continuity'?cloud:{error:'Unexpected fixture request'};
+    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(payload)});
+  });
+  await page.goto(`${url}?premium=${mode}`);
+  await page.getByLabel('Vault passphrase (required)').fill(phrase);
+  await page.getByLabel('Confirm passphrase (required)').fill(phrase);
+  await page.getByRole('button',{name:'Create encrypted vault',exact:true}).click();
+}
+
+test('encrypted premium workspace keeps a failed draft and recovers an explicitly saved goal after reload',async({page})=>{
+  test.setTimeout(180_000);await openPremium(page,'workspace');
+  await page.getByLabel('A small goal',{exact:true}).fill('Private fixture goal');
+  await page.getByLabel('Why it matters to you',{exact:true}).fill('A private reason');
+  expect(await page.evaluate(()=>window.vaultFixtureHandles[0].getItem('q_premium_workspace_v1:account-a'))).toBeNull();
+  await failNextCommit(page);await page.getByRole('button',{name:'Save workspace',exact:true}).click();
+  await expect(page.getByRole('alert').filter({hasText:'could not be saved'})).toBeVisible();
+  await expect(page.getByLabel('A small goal',{exact:true})).toHaveValue('Private fixture goal');
+  await page.getByRole('button',{name:'Save workspace',exact:true}).click();
+  await expect(page.getByRole('status').filter({hasText:'Saved in this browser'})).toBeVisible();
+  await page.getByRole('button',{name:'Add goal',exact:true}).click();
+  await page.getByRole('button',{name:'Save workspace',exact:true}).click();
+  await expect(page.getByRole('status').filter({hasText:'Saved in this browser'})).toBeVisible();
+  await page.reload();await unlock(page);
+  await expect(page.getByRole('heading',{name:'Private fixture goal',exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>localStorage.getItem('q_premium_workspace_v1:account-a'))).toBeNull();
+  await page.screenshot({path:'test-results/premium-workspace-encrypted-mobile.png',fullPage:true});
+});
+
+test('encrypted programme answers retain failed edits and save completion across reload',async({page})=>{
+  test.setTimeout(180_000);await openPremium(page,'programmes');
+  const course=programmes[0];
+  const choose=async()=>{await page.getByRole('button').filter({hasText:course.title}).first().click();await page.getByRole('button').filter({hasText:course.sessions[0].title}).first().click();};
+  await choose();await page.getByRole('textbox').first().fill('Private programme fixture answer');
+  await page.getByRole('button',{name:'Complete step',exact:true}).click();
+  expect(await page.evaluate(()=>window.vaultFixtureHandles[0].getItem('q_programmes_v1:account-a'))).toBeNull();
+  await failNextCommit(page);await page.getByRole('button',{name:'Save programme progress',exact:true}).click();
+  await expect(page.getByRole('alert').filter({hasText:'Progress could not be saved'})).toBeVisible();
+  await expect(page.getByRole('textbox').first()).toHaveValue('Private programme fixture answer');
+  await page.getByRole('button',{name:'Save programme progress',exact:true}).click();
+  await expect(page.getByRole('status').filter({hasText:'Saved in this browser'})).toBeVisible();
+  await page.reload();await unlock(page);await choose();
+  await expect(page.getByRole('textbox').first()).toHaveValue('Private programme fixture answer');
+  await expect(page.getByRole('button',{name:'Mark incomplete',exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>localStorage.getItem('q_programmes_v1:account-a'))).toBeNull();
+});
+
+test('encrypted continuity conflict pull preserves all records on quota failure and exports its committed recovery copy',async({page})=>{
+  test.setTimeout(180_000);const cloudEntry={...restoredJournal,id:'cloud-fixture',title:'Cloud fixture reflection'};
+  await openPremium(page,'continuity',{payload:{journal:[cloudEntry]},revision:1});
+  await page.getByRole('checkbox',{name:'Saved guides',exact:true}).uncheck();
+  await page.getByRole('checkbox',{name:'Programme progress and reflections',exact:true}).uncheck();
+  await page.getByRole('checkbox',{name:'Journal entries',exact:true}).check();
+  await page.evaluate(async entry=>{await window.vaultFixtureHandles[0].setItem('q_journal_entries_v1:account-a',JSON.stringify([entry]));window.dispatchEvent(new CustomEvent('q-cloud-applied',{detail:{owner:'account-a'}}));},restoredJournal);
+  await page.getByRole('button',{name:'Enable selected continuity',exact:true}).click();
+  await expect(page.getByText('Both copies have changes. Choose which copy to keep.',{exact:true})).toBeVisible();
+  await failNextCommit(page);await page.getByRole('button',{name:'Use cloud copy',exact:true}).click();
+  await expect(page.getByRole('status').filter({hasText:'Fixture storage full'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:restoredJournal.title,exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>window.vaultFixtureHandles[0].getItem('q_continuity_recovery:account-a'))).toBeNull();
+  await page.getByRole('button',{name:'Use cloud copy',exact:true}).click();
+  await expect(page.getByRole('heading',{name:cloudEntry.title,exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:restoredJournal.title,exact:true})).toHaveCount(0);
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export local recovery copy',exact:true}).click();
+  const recovery=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+  expect(JSON.parse(recovery.recovery).journal).toEqual([restoredJournal]);
+  expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain(restoredJournal.content);
+  await page.reload();await unlock(page);
+  await expect(page.getByRole('heading',{name:cloudEntry.title,exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Pause continuity',exact:true})).toBeVisible();
+});
+
+test('expired Premium keeps encrypted programme answers readable and exportable without exposing course editing',async({page})=>{
+  test.setTimeout(120_000);let programmeRequests=0;
+  page.on('request',request=>{if(request.url().endsWith('/__fixture/premium/programmes'))programmeRequests++;});
+  await openPremium(page,'programmes',{payload:null,revision:0},false);
+  await expect(page.getByRole('button',{name:'Explore Premium',exact:true})).toBeVisible();
+  await page.evaluate(async id=>{await window.vaultFixtureHandles[0].setItem('q_programmes_v1:account-a',JSON.stringify([{id,completed:[0],notes:{'0':'Saved private answer after expiry'}}]));window.dispatchEvent(new CustomEvent('q-backup-imported',{detail:{owner:'account-a'}}));},programmes[0].id);
+  await expect(page.getByText('Saved private answer after expiry',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Save programme progress',exact:true})).toHaveCount(0);
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export saved programme answers',exact:true}).click();
+  const exported=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+  expect(exported.programmes[0].notes['0']).toBe('Saved private answer after expiry');expect(programmeRequests).toBe(0);
 });

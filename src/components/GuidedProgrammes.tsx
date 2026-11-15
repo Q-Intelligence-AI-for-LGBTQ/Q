@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { ArrowLeft, BookOpen, CheckCircle2, Circle, ClipboardList, Compass, Download, FileText, Flag, ListChecks, Map, Menu, PenLine, ShieldCheck } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { PremiumGate, usePremium } from '../contexts/PremiumContext';
 import { premiumRequest } from '../services/premium';
 import { ProgrammeActivity, ProgrammeActivityConfig } from './ProgrammeActivity';
+import { useEncryptedStorage } from '../contexts/AccountVaultContext';
+import { downloadSnapshot } from '../services/continuity';
 
 type ProgrammeSession = {
   title: string;
@@ -24,33 +26,31 @@ const courseMenu = [
   { id: 'notes' as const, label: 'Support notes', icon: ShieldCheck }
 ];
 
-function readProgress(key: string): ProgrammeProgress[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(key) || '[]');
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
 export function GuidedProgrammes({ onCourseOpenChange }: { onCourseOpenChange?: (open: boolean) => void }) {
   const { premium, userId } = usePremium();
+  const { getProgrammeProgress, saveProgrammeProgressList } = useEncryptedStorage();
   const [items, setItems] = useState<Programme[]>([]);
   const [error, setError] = useState('');
-  const key = `q_programmes_v1:${userId}`;
-  const [progress, setProgress] = useState<ProgrammeProgress[]>(() => readProgress(key));
+  const [progress, setProgress] = useState<ProgrammeProgress[]>(getProgrammeProgress);
+  const baseline = useRef(JSON.stringify(progress));
+  const dirty = useRef(false), editVersion = useRef(0), committing = useRef(false);
+  const [saveStatus, setSaveStatus] = useState('');
+  const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState('');
   const [step, setStep] = useState(0);
   const [viewAll, setViewAll] = useState(false);
   const [pageSection, setPageSection] = useState<PageSection>('overview');
 
   useEffect(() => {
-    const refresh = () => {
-      setProgress(readProgress(key));
+    const refresh = (event:Event) => {
+      if (event instanceof CustomEvent && event.detail?.owner && event.detail.owner !== userId) return;
+      if (dirty.current) { setError('Saved progress changed while you were editing. Export your answers before reloading the saved copy.'); return; }
+      const next=getProgrammeProgress(); baseline.current=JSON.stringify(next); setProgress(next);
     };
     window.addEventListener('q-cloud-applied', refresh);
-    return () => window.removeEventListener('q-cloud-applied', refresh);
-  }, [key]);
+    window.addEventListener('q-backup-imported', refresh);
+    return () => { window.removeEventListener('q-cloud-applied', refresh); window.removeEventListener('q-backup-imported', refresh); };
+  }, [getProgrammeProgress,userId]);
 
   useEffect(() => {
     let active = true;
@@ -74,15 +74,21 @@ export function GuidedProgrammes({ onCourseOpenChange }: { onCourseOpenChange?: 
   }, [onCourseOpenChange, selected]);
 
   const update = (value: ProgrammeProgress) => {
-    const next = [...progress.filter((item) => item.id !== value.id), value];
+    setProgress(current => [...current.filter((item) => item.id !== value.id), value]);
+    dirty.current=true; editVersion.current++; setSaveStatus('Unsaved changes');
+  };
+  const commitProgress = async () => {
+    if (committing.current || !premium) return;
+    committing.current=true; setSaving(true); setError('');
+    const version=editVersion.current, captured=structuredClone(progress);
     try {
-      localStorage.setItem(key, JSON.stringify(next));
-      setProgress(next);
-      setError('');
-      window.dispatchEvent(new CustomEvent('q-local-change', { detail: { key } }));
+      await saveProgrammeProgressList(captured,baseline.current);
+      baseline.current=JSON.stringify(captured);
+      if(version===editVersion.current){dirty.current=false;setSaveStatus('Saved in this browser');}
+      else setSaveStatus('Newer edits still need saving');
     } catch {
-      setError('Unable to save progress on this device. Free some storage and try again.');
-    }
+      setError('Progress could not be saved. Your answers are still here. Export them before leaving, or unlock this account again and retry.');
+    } finally { committing.current=false;setSaving(false); }
   };
 
   const programme = items.find((item) => item.id === selected);
@@ -141,7 +147,10 @@ export function GuidedProgrammes({ onCourseOpenChange }: { onCourseOpenChange?: 
   };
 
   return (
+    <>
+    {!premium&&progress.length>0&&<section className="my-5 rounded-xl border bg-white p-4 text-slate-900"><h2 className="font-bold">Your saved programme answers</h2><p className="my-2 text-sm">Your answers remain available to read and export after Premium ends. Exports are plaintext; keep them somewhere safe.</p><button type="button" className="rounded border px-3 py-2 text-sm" onClick={()=>downloadSnapshot({programmes:progress})}>Export saved programme answers</button><div className="mt-3 space-y-4">{progress.map(item=><article key={item.id}><h3 className="font-semibold">{item.id}</h3><p className="text-xs">{item.completed.length} completed steps</p>{Object.entries(item.notes).map(([index,answer])=><div key={index} className="mt-2"><p className="text-xs font-semibold">Step {Number(index)+1}</p><pre className="whitespace-pre-wrap break-words text-sm">{answer}</pre></div>)}</article>)}</div></section>}
     <PremiumGate title="Guided programmes" description="Course-style guided programmes with structured steps, varied activities and practical completion actions. Pause or revisit whenever you need.">
+      <div className="mb-3 flex flex-wrap items-center gap-3"><button type="button" disabled={saving} onClick={() => void commitProgress()} className="rounded-xl bg-violet-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{saving?'Saving…':'Save programme progress'}</button><p role="status" className="text-sm">{saveStatus}</p>{dirty.current && <button type="button" disabled={saving} className="text-sm underline" onClick={() => { if(!window.confirm('Discard unsaved programme edits and reload the saved copy? Export your answers first if you need them.'))return; const next=getProgrammeProgress();setProgress(next);baseline.current=JSON.stringify(next);dirty.current=false;setError('');setSaveStatus('Saved copy loaded'); }}>Reload saved progress</button>}</div>
       {error ? <p role="alert" className="text-rose-700 dark:text-rose-200">{error}</p> : null}
       {!items.length && !error ? <p role="status" className="text-slate-700 dark:text-slate-200">Loading programmes...</p> : null}
       {!programme ? (
@@ -292,5 +301,6 @@ export function GuidedProgrammes({ onCourseOpenChange }: { onCourseOpenChange?: 
         </div>
       )}
     </PremiumGate>
+    </>
   );
 }

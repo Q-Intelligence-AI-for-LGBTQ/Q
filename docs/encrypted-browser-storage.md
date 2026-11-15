@@ -155,12 +155,48 @@ focused erasure tests cover those cases, wrong-owner calls and failed commits.
 The browser erasure story proves quota failure preserves sources, then successful
 retry removes matching sources and ciphertext records across reload.
 
-Preparation now copies the supported backup categories once. Programme/Premium
-workspace writers still need cutover: editing those legacy sources after their
-copy produces a migration conflict on the next unlock rather than silently
-overwriting either copy. General source cleanup has not been enabled. Only the
-explicit erasure action removes verified matching sources. Continuity still
-reads/writes legacy snapshots and must be converted before deployment.
+Preparation copies the supported backup categories once. The workspace and
+continuity cutover below supersedes their previous legacy-writer status. General
+source cleanup has not been enabled. Only the explicit erasure action removes
+verified matching sources. CRM drafts and recovery/conflict UI remain open.
+
+### Programme, Premium workspace and continuity cutover
+
+Programme answers/completion and Premium workspace drafts now stay in memory
+until an explicit save. Commits await the encrypted transaction and compare the
+saved baseline inside the vault queue. Failed or stale saves retain the draft
+for retry/export; successful older saves do not mark newer edits as saved.
+Programme answers remain readable and exportable after Premium ends without
+fetching the gated course catalogue. The existing workspace read/export path
+also remains available after expiry.
+
+Continuity reads selected categories from the unlocked vault. Its config,
+private baseline and local recovery snapshot are encrypted too. Cloud pulls
+commit selected records, the preceding local recovery copy and the new baseline
+in one transaction. The queue checks captured records/config and cancellation;
+local edits, paused settings and account changes cannot silently replace data.
+Cloud payloads use the same typed validators as app records, including safe chat
+links. Non-sensitive language/theme preferences stay in device settings; changes
+detected during sync are preserved. Push acknowledgement can advance its cloud
+baseline while retaining local edits made during the upload.
+
+Category selection is a local draft applied by the explicit Enable action.
+Ownership-confirmed legacy guide/chat import validates both categories before
+one encrypted merge, keeps existing IDs and original sources, and pauses sync.
+Recovery downloads are explicitly plaintext. Main-app sync metadata now reads
+the unlocked vault and refreshes on commits, restore, clear and lock/unlock.
+
+Nine new storage tests cover captured workspace values, quota/stale writes,
+programme concurrency, atomic pull/recovery, intervening edits/settings/display
+changes, push acknowledgement, legacy merge and late account callbacks. The
+14 app-storage regression tests also pass. Browser stories pass for workspace
+and programme quota retry/reload, continuity conflict/pull/recovery download,
+and read/export of programme answers after expiry. The mobile workspace render
+was inspected. A test-only Vite config isolates Premium transport behind local
+fixture routes; production compilation uses the original config, and a bundle
+scan found no fixture route. TypeScript and production build checks pass.
+These fixtures do not prove live authentication, billing or two-device provider
+acceptance. No deployment has been made.
 
 1. Add an account-bound unlock/setup lifecycle before sensitive records load.
    Explain the separate passphrase and key-loss consequences. Never persist the

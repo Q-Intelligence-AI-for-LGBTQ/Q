@@ -156,9 +156,17 @@ export async function saveProgrammeProgress(value:ProgrammeProgress, owner:strin
   const captured = capture(value,validProgrammeProgress);
   return mutate<ProgrammeProgress[]>('q_programmes_v1', [], current => upsert(list<ProgrammeProgress>(current, validProgrammeProgress), captured), owner);
 }
+export async function saveProgrammeProgressList(values:ProgrammeProgress[], expected:string, owner:string) {
+  const captured=structuredClone(list<ProgrammeProgress>(values,validProgrammeProgress));
+  return mutate<ProgrammeProgress[]>('q_programmes_v1',[], current => {
+    if (JSON.stringify(current) !== expected) throw new Error('Saved programme progress changed. Export your answers before reloading the saved copy.');
+    return captured;
+  },owner);
+}
 export async function markSynced(owner:string):Promise<SyncStatusState> {
   const result = { ...defaultSync(), lastSyncedAt: new Date().toLocaleTimeString() };
   await writePrivateItems({ [scoped(keys.sync, owner)]: JSON.stringify(result) });
+  if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('q-local-change',{detail:{owner}}));
   return result;
 }
 export function exportAppDataJSON(owner:string):string {
@@ -204,7 +212,7 @@ export function encryptedStorageFor(owner:string) {
     getJournalEntries:()=>getJournalEntries(owner), saveJournalEntry:(value:JournalEntry)=>saveJournalEntry(value,owner), deleteJournalEntry:(id:string)=>deleteJournalEntry(id,owner),
     getDailyMoodLogs:()=>getDailyMoodLogs(owner), saveDailyMoodLog:(value:DailyMoodLog)=>saveDailyMoodLog(value,owner), getPastWeekMoodLogs:()=>getPastWeekMoodLogs(owner),
     getChatHistory:()=>getChatHistory(owner), saveChatMessage:(value:ChatMessage)=>saveChatMessage(value,owner), clearChatHistory:()=>clearChatHistory(owner),
-    getProgrammeProgress:()=>getProgrammeProgress(owner), saveProgrammeProgress:(value:ProgrammeProgress)=>saveProgrammeProgress(value,owner),
+    getProgrammeProgress:()=>getProgrammeProgress(owner), saveProgrammeProgress:(value:ProgrammeProgress)=>saveProgrammeProgress(value,owner), saveProgrammeProgressList:(values:ProgrammeProgress[],expected:string)=>saveProgrammeProgressList(values,expected,owner),
     getSyncStatus:()=>getSyncStatus(owner), markSynced:()=>markSynced(owner), exportAppDataJSON:()=>exportAppDataJSON(owner), importAppDataJSON:(json:string)=>importAppDataJSON(json,owner)
   };
 }

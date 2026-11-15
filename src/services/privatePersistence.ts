@@ -4,13 +4,16 @@ import { AccountVault, isAccountPrivateKey } from './accountVault';
 // Once encryption is enabled for an account, a missing/locked handle fails
 // closed. There is no plaintext fallback for encrypted account keys.
 let active: AccountVault | null = null;
+function notifyLifecycle(){if(typeof window!=='undefined')window.dispatchEvent(new Event('q-private-storage-changed'));}
 export function activatePrivateVault(vault: AccountVault) {
   if (active && active !== vault) active.lock();
   active = vault;
+  notifyLifecycle();
 }
 export function deactivatePrivateVault(vault?: AccountVault) {
   if (vault && active !== vault) { vault.lock(); return; }
   active?.lock(); active = null;
+  notifyLifecycle();
 }
 export function privateVaultOwner(): string | null { return active?.owner ?? null; }
 function requireVault(key: string) {

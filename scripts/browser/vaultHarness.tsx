@@ -10,6 +10,11 @@ import { LanguageProvider } from '../../src/contexts/LanguageContext';
 import { BackupModal } from '../../src/components/BackupModel';
 import { SecuritySettingsModal } from '../../src/components/SecuritySettingsModal';
 const QAssistantView = React.lazy(() => import('../../src/components/QAssistantView').then(module => ({ default:module.QAssistantView })));
+const GuidedProgrammes=React.lazy(()=>import('../../src/components/GuidedProgrammes').then(module=>({default:module.GuidedProgrammes})));
+const PremiumWorkspace=React.lazy(()=>import('../../src/components/PremiumWorkspace'));
+import { PremiumProvider } from '../../src/contexts/PremiumContext';
+import { ThemeProvider } from '../../src/contexts/ThemeContext';
+import { ContinuityProvider, ContinuitySettings } from '../../src/contexts/ContinuityContext';
 
 declare global { interface Window { vaultFixtureHandles: AccountVault[] } }
 window.vaultFixtureHandles = [];
@@ -44,8 +49,12 @@ function Harness() {
   }
   return <><header className="p-4"><button type="button" onClick={() => setOwner(value => value === 'account-a' ? 'account-b' : 'account-a')}>Switch account</button></header>
     {crisis && <aside>Crisis support remains available</aside>}
-    {owner ? <AccountVaultGate owner={owner} prepare={prepare} onSignOut={() => setOwner(null)} onOpenCrisis={() => setCrisis(true)}>{params.has('journal') || params.has('chat') ? <LanguageProvider><JournalWorkspace owner={owner} /></LanguageProvider> : <Workspace />}</AccountVaultGate> : <main><h1>Signed out</h1></main>}
+    {owner ? <AccountVaultGate owner={owner} prepare={prepare} onSignOut={() => setOwner(null)} onOpenCrisis={() => setCrisis(true)}>{params.has('premium') ? <ThemeProvider><LanguageProvider><PremiumProvider userId={owner} upgrade={()=>{}}><ContinuityProvider><PremiumFixture /></ContinuityProvider></PremiumProvider></LanguageProvider></ThemeProvider> : params.has('journal') || params.has('chat') ? <LanguageProvider><JournalWorkspace owner={owner} /></LanguageProvider> : <Workspace />}</AccountVaultGate> : <main><h1>Signed out</h1></main>}
   </>;
+}
+function PremiumFixture(){
+  const {lock,vault}=useAccountVault();const mode=new URLSearchParams(location.search).get('premium');
+  return <main className="p-4"><button type="button" onClick={lock}>Lock private data</button><React.Suspense fallback={<p>Loading private tools…</p>}>{mode==='programmes'?<GuidedProgrammes/>:mode==='continuity'?<><ContinuitySettings/><JournalView userId={vault.owner}/></>:<PremiumWorkspace/>}</React.Suspense></main>;
 }
 function JournalWorkspace({ owner }: { owner: string }) {
   const { lock } = useAccountVault();

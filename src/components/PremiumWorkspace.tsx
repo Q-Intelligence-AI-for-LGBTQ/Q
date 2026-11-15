@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Target, MessageCircle, CalendarDays, Download } from 'lucide-react';
 import { PremiumGate, usePremium } from '../contexts/PremiumContext';
 import { premiumRequest } from '../services/premium';
-import { getDailyMoodLogs, getJournalEntries } from '../services/storage';
+import { useEncryptedStorage } from '../contexts/AccountVaultContext';
 import { downloadSnapshot } from '../services/continuity';
-import { emptyWorkspace, localDate, readWorkspace, weekDates, workspaceKey, writeWorkspace, type PremiumWorkspace as Workspace } from '../services/premiumWorkspace';
+import { emptyWorkspace, localDate, weekDates, type PremiumWorkspace as Workspace } from '../services/premiumWorkspace';
+import { rawWorkspace, readEncryptedWorkspace, writeEncryptedWorkspace } from '../services/encryptedPremiumWorkspace';
 import type { premiumTools } from '../../server/premium-tools';
 
 const field = 'w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white';
@@ -18,6 +19,9 @@ const features = [
 
 export default function PremiumWorkspace() {
   const { userId, premium } = usePremium();
+  const { getDailyMoodLogs, getJournalEntries } = useEncryptedStorage();
+  const baseline = useRef<string | null>(null), dirty = useRef(false), committing = useRef(false), editVersion=useRef(0);
+  const [saving,setSaving]=useState(false);
   const [data, setData] = useState<Workspace>(emptyWorkspace);
   const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState('');
@@ -31,15 +35,15 @@ export default function PremiumWorkspace() {
   const [showArchive, setShowArchive] = useState(false);
 
   useEffect(() => {
-    const load = () => {
-      try { setData(readWorkspace(userId)); setBlocked(false); setError(''); setSaved(''); }
+    const load = (event?:Event) => {
+      if(event instanceof CustomEvent && event.detail?.owner && event.detail.owner!==userId)return;
+      if(dirty.current){setError('The saved workspace changed while you were editing. Export your draft before reloading the saved copy.');return;}
+      try { const next=readEncryptedWorkspace(userId);baseline.current=rawWorkspace(userId);setData(next); setBlocked(false); setError(''); setSaved(''); }
       catch { setBlocked(true); setError('Unable to read your saved workspace. Export your data before restoring a backup.'); }
     };
     load();
-    const storageChanged = (event: StorageEvent) => { if (event.key === workspaceKey(userId) || event.key === null) load(); };
     window.addEventListener('q-backup-imported', load);
-    window.addEventListener('storage', storageChanged);
-    return () => { window.removeEventListener('q-backup-imported', load); window.removeEventListener('storage', storageChanged); };
+    return () => { window.removeEventListener('q-backup-imported', load); };
   }, [userId]);
 
   useEffect(() => {
@@ -52,10 +56,19 @@ export default function PremiumWorkspace() {
   const save = (next: Workspace) => {
     if (!premium || blocked) return;
     setData(next);
-    try { writeWorkspace(userId, next); setSaved('Saved on this device'); setError(''); }
-    catch { setSaved(''); setError('Changes are visible here but could not be saved on this device. Export them now before leaving this page.'); }
+    dirty.current=true;editVersion.current++;setSaved('Unsaved changes');
   };
-  const exportData = () => downloadSnapshot(blocked ? { rawWorkspace: localStorage.getItem(workspaceKey(userId)) } : data);
+  const commitWorkspace = async () => {
+    if(!premium || blocked || committing.current)return;
+    committing.current=true;setSaving(true);setError('');
+    const version=editVersion.current,captured=structuredClone(data);
+    try {
+      baseline.current=await writeEncryptedWorkspace(userId,captured,baseline.current);
+      if(version===editVersion.current){dirty.current=false;setSaved('Saved in this browser');}else setSaved('Newer edits still need saving');
+    }catch{setSaved('Unsaved changes');setError('Changes are still visible here but could not be saved. Export them before leaving, or unlock this account again and retry.');}
+    finally{committing.current=false;setSaving(false);}
+  };
+  const exportData = () => { try {downloadSnapshot(blocked ? { rawWorkspace: rawWorkspace(userId) } : data);}catch{setError('The workspace could not be exported. Unlock this account again and retry.');} };
   const dates = weekDates();
   const today = localDate();
   const reviewDates = weekDates(new Date(`${reviewDate}T12:00:00`));
@@ -64,14 +77,15 @@ export default function PremiumWorkspace() {
   const scenario = catalog?.scenarios.find(s => s.id === scenarioId);
   const rehearsal = data.rehearsals.find(r => r.id === scenarioId) || { id: scenarioId, first: '', second: '', takeaway: '' };
   const updateRehearsal = (key: 'first' | 'second' | 'takeaway', value: string) => save({ ...data, rehearsals: [...data.rehearsals.filter(r => r.id !== scenarioId), { ...rehearsal, [key]: value }] });
-  const moods = getDailyMoodLogs(userId).filter(m => reviewDates.includes(m.date));
-  const journals = getJournalEntries(userId).filter(j => reviewDates.includes(j.date));
+  const moods = getDailyMoodLogs().filter(m => reviewDates.includes(m.date));
+  const journals = getJournalEntries().filter(j => reviewDates.includes(j.date));
   const completed = data.goals.reduce((total, goal) => total + goal.checks.filter(d => reviewDates.includes(d)).length, 0);
 
   return <div className="mx-auto max-w-5xl space-y-5 p-4 pb-8 sm:p-6 text-slate-900 dark:text-slate-100">
     <header><p className="text-xs font-bold uppercase tracking-widest text-violet-700 dark:text-violet-300">Q Premium</p><h1 className="mt-2 text-3xl font-bold">Make room for progress</h1><p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Practical tools for your everyday life, at your own pace.</p></header>
     <div className="grid gap-3 md:grid-cols-3">{features.map(f => <button key={f.id} onClick={() => setTab(f.id)} aria-pressed={tab === f.id} className={`rounded-2xl border p-4 text-left ${tab === f.id ? 'border-violet-500 bg-violet-50 dark:bg-violet-950' : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950'}`}><f.icon className="mb-3 h-6 w-6 text-violet-600 dark:text-violet-300"/><span className="block font-bold">{f.title}</span><span className="mt-2 block text-sm text-slate-600 dark:text-slate-300">{f.text}</span></button>)}</div>
     <div className="flex flex-wrap items-center justify-between gap-3 text-xs"><p>Your private drafts stay in this browser, under your account. These tools do not use AI or sync to other devices.</p><button onClick={exportData} className="flex items-center gap-2 rounded-lg border border-slate-300 p-2"><Download size={15}/>Export workspace</button></div>
+    {premium && <div className="flex flex-wrap gap-3"><button type="button" disabled={saving||blocked} onClick={() => void commitWorkspace()} className={action}>{saving?'Saving…':'Save workspace'}</button>{dirty.current&&<button type="button" disabled={saving} className="text-sm underline" onClick={() => {if(!window.confirm('Discard unsaved workspace edits and reload the saved copy? Export your draft first if you need it.'))return;try{const next=readEncryptedWorkspace(userId);baseline.current=rawWorkspace(userId);dirty.current=false;setData(next);setSaved('Saved copy loaded');setError('');}catch{setError('The saved workspace needs recovery. Export it before changing it.');}}}>Reload saved workspace</button>}</div>}
     {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">{error}</p>}
     <p role="status" aria-live="polite" className="text-xs text-slate-500 dark:text-slate-300">{saved}</p>
     <PremiumGate title={features.find(f => f.id === tab)!.title} description="Included with your Q Premium membership.">
