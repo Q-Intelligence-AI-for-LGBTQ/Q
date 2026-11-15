@@ -34,8 +34,10 @@ function selectStorageAccount(owner?: string) {
 }
 async function preparePersonalVault(vault: AccountVault) {
   await vault.migratePlaintextOnce(localStorage, [
-    `q_journal_entries_v1:${vault.owner}`, `q_daily_mood_logs_v1:${vault.owner}`
-  ]);
+    'q_journal_entries_v1', 'q_daily_mood_logs_v1', 'q_user_profile_v1',
+    'q_life_guides_v1', 'q_lived_experiences_v1', 'q_chat_history_v1',
+    'q_programmes_v1', 'q_premium_workspace_v1', 'q_sync_state_v1'
+  ].map(key => `${key}:${vault.owner}`));
 }
 
 const QAssistantView = lazy(() => import('./components/QAssistantView').then(({ QAssistantView }) => ({ default: QAssistantView })));

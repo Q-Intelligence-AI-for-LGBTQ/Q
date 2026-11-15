@@ -181,9 +181,13 @@ export async function importAppDataJSON(json:string, owner:string):Promise<boole
     for (const [field,key,valid] of arrays) if (value[field] !== undefined) changes[scoped(key,owner)] = JSON.stringify(list(value[field],valid));
     if (value.premiumWorkspace != null) { if (!validWorkspace(value.premiumWorkspace)) return false; changes[scoped('q_premium_workspace_v1',owner)] = JSON.stringify(value.premiumWorkspace); }
     if (!Object.keys(changes).length) return false;
+    changes[scoped(keys.sync,owner)] = JSON.stringify(defaultSync());
+    // A deliberate restore must not be uploaded or replaced by an automatic
+    // cloud run using the old baseline. The user can re-enable continuity.
+    changes[scoped('q_continuity_v1',owner)] = JSON.stringify({ enabled:false, kinds:['guides','programmes'], baseline:null, last:null });
     // One transaction restores the entire backup, or no category changes.
     await writePrivateItems(changes);
-    if (typeof window !== 'undefined') { window.dispatchEvent(new Event('q-backup-imported')); window.dispatchEvent(new Event('q-local-change')); }
+    if (typeof window !== 'undefined') { window.dispatchEvent(new CustomEvent('q-backup-imported', { detail: { owner } })); window.dispatchEvent(new Event('q-local-change')); }
     return true;
   } catch { return false; }
 }

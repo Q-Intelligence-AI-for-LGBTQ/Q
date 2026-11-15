@@ -6,6 +6,7 @@ import { AccountVault } from '../src/services/accountVault';
 import { activatePrivateVault, deactivatePrivateVault } from '../src/services/privatePersistence';
 import * as storage from '../src/services/encryptedAppStorage';
 import type { JournalEntry, LifeGuide } from '../src/types';
+import { clearAccountPrivateData } from '../src/services/privateDataLifecycle';
 
 const phrase = 'Fixture application passphrase';
 const { getMemoryProfile, saveMemoryProfile, getJournalEntries, saveJournalEntry, saveChatMessage, getChatHistory, saveLifeGuide, toggleGuideStep, getLifeGuides, exportAppDataJSON, importAppDataJSON, getSyncStatus } = storage.encryptedStorageFor('account-a');
@@ -71,7 +72,9 @@ test('quota failure does not report a successful application save or mutate cach
   assert.deepEqual(getJournalEntries().map(item=>item.id),['original']);
 });
 test('backup restore validates every category before one atomic commit', async () => {
-  await open();await saveJournalEntry(entry('original'));
+  const vault=await open();await saveJournalEntry(entry('original'));
+  const continuity='q_continuity_v1:account-a';
+  await vault.setItem(continuity,JSON.stringify({enabled:true,kinds:['journal'],baseline:'Original baseline',last:null}));
   const backup=JSON.parse(exportAppDataJSON());
   const malformed={...backup,profile:{...backup.profile,name:'Must not partially save'},journal:[{id:'invalid',content:'PRIVATE_BAD_SOURCE'}]};
   assert.equal(await importAppDataJSON(JSON.stringify(malformed)),false);
@@ -83,8 +86,12 @@ test('backup restore validates every category before one atomic commit', async (
   try {assert.equal(await importAppDataJSON(JSON.stringify(replacement)),false);}
   finally {IDBObjectStore.prototype.put=put;}
   assert.notEqual(getMemoryProfile().name,'Restored');
+  assert.equal(JSON.parse(vault.getItem(continuity)!).enabled,true);
   assert.equal(await importAppDataJSON(JSON.stringify(replacement)),true);
   assert.equal(getMemoryProfile().name,'Restored');assert.deepEqual(getJournalEntries().map(item=>item.id),['restored']);
+  assert.equal(JSON.parse(vault.getItem(continuity)!).enabled,false);
+  assert.equal(JSON.parse(vault.getItem(continuity)!).baseline,null);
+  assert.equal(getSyncStatus().pendingSyncCount,0);
 });
 test('corrupt typed records are retained for recovery rather than replaced with empty defaults', async () => {
   const vault=await open();
@@ -112,4 +119,66 @@ test('imported chat resources cannot persist executable or credential-bearing li
   assert.equal(getChatHistory().length,0);
   await saveChatMessage({...chat,trustedSources:[{title:'Source',source:'Fixture',sourceUrl:'https://example.test/source'}]});
   assert.equal(getChatHistory().length,1);
+});
+
+function browserStore(records: Record<string,string>) {
+  return { get length() { return Object.keys(records).length; }, key: (index:number) => Object.keys(records)[index] ?? null,
+    getItem: (key:string) => records[key] ?? null, removeItem: (key:string) => { delete records[key]; } };
+}
+test('erasure commits current account data, preserves migration history and other accounts, and never resurrects old sources', async () => {
+  const vault = await open();
+  const journal = 'q_journal_entries_v1:account-a';
+  const records = { [journal]: JSON.stringify([entry('old')]), 'q_journal_entries_v1:account-b': '["Other account"]', q_journal_entries_v1: '["Unknown owner"]', theme:'dark' };
+  const session = { 'q-crm-draft-v1:account-a:mail:compose': '{}', 'q-crm-draft-v1:account-b:mail:compose': '{}' };
+  await vault.migratePlaintextOnce(browserStore(records), [journal]);
+  await saveJournalEntry(entry('new'));
+  const originalMarker = vault.getItem('q_vault_migrations_v1:account-a');
+  let notifications = 0;
+  window.addEventListener('q-local-cleared', event => { assert.equal((event as CustomEvent).detail.owner,'account-a'); notifications++; });
+  assert.deepEqual(await clearAccountPrivateData('account-a',[browserStore(records),browserStore(session)]), { retainedPlaintext:0, cleanupUnavailable:false });
+  assert.equal(vault.getItem(journal),null);
+  assert.equal(JSON.parse(vault.getItem('q_vault_migrations_v1:account-a')!)[journal],JSON.parse(originalMarker!)[journal]);
+  assert.equal(records[journal],undefined); assert.equal(records['q_journal_entries_v1:account-b'],'["Other account"]');
+  assert.equal(records.q_journal_entries_v1,'["Unknown owner"]'); assert.equal(records.theme,'dark');
+  assert.equal(session['q-crm-draft-v1:account-a:mail:compose'],undefined);
+  assert.equal(session['q-crm-draft-v1:account-b:mail:compose'],'{}'); assert.equal(notifications,1);
+  vault.lock(); const reopened = await AccountVault.open('account-a',phrase,'unlock');
+  await reopened.migratePlaintextOnce(browserStore(records),[journal]); assert.equal(reopened.getItem(journal),null);
+});
+
+test('failed erasure commits remove no plaintext and retain the encrypted records for retry', async () => {
+  const vault=await open(); await saveJournalEntry(entry('original'));
+  const records={'q_journal_entries_v1:account-a':'["Old source"]'};
+  const put=IDBObjectStore.prototype.put; IDBObjectStore.prototype.put=()=>{throw new DOMException('Fixture quota','QuotaExceededError');};
+  try { await assert.rejects(clearAccountPrivateData('account-a',[browserStore(records)]),{name:'QuotaExceededError'}); }
+  finally { IDBObjectStore.prototype.put=put; }
+  assert.equal(getJournalEntries()[0].id,'original'); assert.equal(records['q_journal_entries_v1:account-a'],'["Old source"]');
+  assert.equal(vault.getItem('q_vault_migrations_v1:account-a'),null);
+  assert.equal((await clearAccountPrivateData('account-a',[browserStore(records)])).retainedPlaintext,0);
+});
+
+test('erasure reports changed or inaccessible plaintext sources without deleting them or resurrecting encrypted data', async () => {
+  const vault=await open(); await saveJournalEntry(entry('original'));
+  const journal='q_journal_entries_v1:account-a'; let reads=0;
+  const source={length:1,key:()=>journal,getItem:()=>++reads===1?'["Captured"]':'["Changed"]',removeItem:()=>assert.fail('Changed source must be retained')};
+  const blocked={length:1,key:()=>{throw new Error('Unavailable browser store');},getItem:()=>null,removeItem:()=>assert.fail('Unavailable store')};
+  assert.deepEqual(await clearAccountPrivateData('account-a',[source,blocked]),{retainedPlaintext:1,cleanupUnavailable:true});
+  assert.equal(vault.getItem(journal),null);
+  await assert.rejects(vault.migratePlaintextOnce(source,[journal]),/source changed after migration/);
+});
+
+test('a delayed erasure for another owner fails before any browser cleanup', async () => {
+  await open('account-b');
+  const records={'q_journal_entries_v1:account-a':'["Private A"]'};
+  await assert.rejects(clearAccountPrivateData('account-a',[browserStore(records)]),/matching account/);
+  assert.equal(records['q_journal_entries_v1:account-a'],'["Private A"]');
+});
+
+test('erasure reports a newly created plaintext key that was absent before the encrypted commit', async () => {
+  const vault=await open();
+  const journal='q_journal_entries_v1:account-a'; let scans=0;
+  const appearing={get length(){return scans++===0?0:1;},key:()=>journal,getItem:()=>'["Concurrent new source"]',removeItem:()=>assert.fail('A new source must not be removed without matching capture')};
+  assert.deepEqual(await clearAccountPrivateData('account-a',[appearing]),{retainedPlaintext:1,cleanupUnavailable:false});
+  assert.equal(vault.getItem(journal),null);
+  await assert.rejects(vault.migratePlaintextOnce(appearing,[journal]),/source changed after migration/);
 });

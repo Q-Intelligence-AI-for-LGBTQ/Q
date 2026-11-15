@@ -13,6 +13,11 @@ type SourceStorage = Pick<Storage, 'length' | 'key' | 'getItem'>;
 type Changes = Readonly<Record<string, string | null>>;
 type ChangeFactory = (current: Readonly<Record<string, string>>) => Changes;
 
+export function privateAccountKeys(owner: string): string[] {
+  validateOwner(owner);
+  return [...accountKeys].filter(key => key !== 'q_vault_migrations_v1').map(key => `${key}:${owner}`);
+}
+
 function validateOwner(owner: string) {
   if (typeof owner !== 'string' || !/^[a-zA-Z0-9-]{1,128}$/.test(owner)) throw new Error('Invalid vault account.');
 }

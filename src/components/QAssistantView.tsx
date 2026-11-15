@@ -13,7 +13,7 @@ import {
   Lock
 } from 'lucide-react';
 import { ChatMessage, UserMemoryProfile, LifeGuide } from '../types';
-import { getChatHistory, saveChatMessage, clearChatHistory, getMemoryProfile, saveMemoryProfile, saveLifeGuide } from '../services/storage';
+import { useEncryptedStorage } from '../contexts/AccountVaultContext';
 import { maskPII, sanitizeChatHistory, sanitizeProfileForExternalService } from '../services/pii';
 import { queryVettedKnowledge } from '../services/trustedKnowledge';
 import { getRelevantMemoryBlobs, saveMemoryBlob, type MemoryBlob } from '../services/memory';
@@ -34,10 +34,36 @@ interface QAssistantViewProps {
 }
 
 export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection, onOpenCrisis, onOpenSubscription, userId }) => {
+  const { getChatHistory, saveChatMessage, clearChatHistory, getMemoryProfile, saveMemoryProfile, saveLifeGuide } = useEncryptedStorage();
+  const [storageError, setStorageError] = useState('');
+  const [retryingStorage, setRetryingStorage] = useState(false);
+  const [clearingHistory, setClearingHistory] = useState(false);
+  const [savingPreferences, setSavingPreferences] = useState(false);
+  const [preferenceError, setPreferenceError] = useState('');
+  const historyAction = useRef(false);
+  const unsavedMessages = useRef(new Map<string, ChatMessage>());
+  async function persistMessage(message: ChatMessage): Promise<boolean> {
+    unsavedMessages.current.set(message.id, message);
+    try {
+      await saveChatMessage(message);
+      if (unsavedMessages.current.get(message.id) === message) unsavedMessages.current.delete(message.id);
+      if (!unsavedMessages.current.size) setStorageError('');
+      return true;
+    } catch {
+      setStorageError('Some chat messages are only in this open page. Keep this page open and retry saving before leaving.');
+      return false;
+    }
+  }
+  async function retryMessages() {
+    if (retryingStorage) return;
+    setRetryingStorage(true);
+    try { for (const message of [...unsavedMessages.current.values()]) await persistMessage(message); }
+    finally { setRetryingStorage(false); }
+  }
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputPrompt, setInputPrompt] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [profile, setProfile] = useState<UserMemoryProfile>(() => getMemoryProfile(userId));
+  const [profile, setProfile] = useState<UserMemoryProfile>(() => getMemoryProfile());
   const [showMemoryModal, setShowMemoryModal] = useState(false);
   const [savedGuideNotice, setSavedGuideNotice] = useState<string | null>(null);
   const [reflectionPrompt, setReflectionPrompt] = useState(false);
@@ -48,10 +74,18 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
   const [modelProgress, setModelProgress] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { const refresh = () => setMessages(getChatHistory(userId)); window.addEventListener('q-cloud-applied', refresh); return () => window.removeEventListener('q-cloud-applied', refresh); }, [userId]);
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail?.owner && event.detail.owner !== userId) return;
+      const saved = getChatHistory(), ids = new Set(saved.map(item => item.id));
+      setMessages([...saved, ...[...unsavedMessages.current.values()].filter(item => !ids.has(item.id))]);
+    };
+    window.addEventListener('q-cloud-applied', refresh); window.addEventListener('q-backup-imported', refresh);
+    return () => { window.removeEventListener('q-cloud-applied', refresh); window.removeEventListener('q-backup-imported', refresh); };
+  }, [getChatHistory, userId]);
 
   useEffect(() => {
-    const history = getChatHistory(userId);
+    const history = getChatHistory();
     if (history.length === 0) {
       // Initial Q welcome message
       const welcomeMsg: ChatMessage = {
@@ -62,7 +96,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
         category: 'Welcome'
       };
       setMessages([welcomeMsg]);
-      saveChatMessage(welcomeMsg, userId);
+      void persistMessage(welcomeMsg);
     } else {
       setMessages(history);
     }
@@ -103,7 +137,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
 
   const handleSendMessage = async (textToSend?: string) => {
     const query = textToSend || inputPrompt;
-    if (!query.trim() || isLoading) return;
+    if (!query.trim() || isLoading || historyAction.current) return;
 
     const userMsg: ChatMessage = {
       id: `usr-${Date.now()}`,
@@ -114,7 +148,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
 
     const updatedMessages = [...messages, userMsg];
     setMessages(updatedMessages);
-    saveChatMessage(userMsg, userId);
+    const userPersisted = persistMessage(userMsg);
     setInputPrompt('');
     setIsLoading(true);
 
@@ -122,13 +156,14 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
     if (hasCrisisIntent(query)) {
       const supportMsg: ChatMessage = { id: `q-safe-${Date.now()}`, sender: 'q_ai', text: "It sounds like you're going through a really difficult time. Support is available right now.", timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
       setMessages(current => [...current, supportMsg]);
-      saveChatMessage(supportMsg, userId);
       onOpenCrisis?.(countryCode);
+      await Promise.all([userPersisted, persistMessage(supportMsg)]);
       setIsLoading(false);
       return;
     }
 
     try {
+      await userPersisted;
       // Only safeInput may leave the device when the hosted provider is explicitly selected.
       const safeInput = maskPII(query);
       const hostedCoolingDown = aiProvider === 'hosted' && isHostedAiCoolingDown();
@@ -184,7 +219,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
       } else {
         const supabase = getSupabaseClient();
         const { data: sessionData } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
-        if (!sessionData.session?.access_token) throw new Error('Sign in to use hosted AI, or select private local AI.');
+        if (sessionData.session?.user.id !== userId || !sessionData.session?.access_token) throw new Error('Sign in to the same account to use hosted AI, or select private local AI.');
         const response = await fetch('/api/q-ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionData.session.access_token}` }, body: JSON.stringify({ message: finalPrompt.slice(0, 6000), history: sanitizeChatHistory(updatedMessages.slice(-4)), userProfile: sanitizeProfileForExternalService(profile), trustedKnowledge, countryCode }) });
         data = await response.json();
         if (!response.ok) {
@@ -218,7 +253,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
       if (data.isCrisis && data.action === 'TRIGGER_CRISIS_MODAL') onOpenCrisis?.(data.country);
 
       setMessages((prev) => [...prev, aiMsg]);
-      saveChatMessage(aiMsg, userId);
+      await persistMessage(aiMsg);
       if (profile.optInMemory) {
         void saveMemoryBlob(userId, query, 'user_context').catch((memoryError) => {
           console.warn('[Q Memory] Response persistence unavailable:', memoryError);
@@ -242,7 +277,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
         actionItems: []
       };
       setMessages((prev) => [...prev, fallbackMsg]);
-      saveChatMessage(fallbackMsg, userId);
+      await persistMessage(fallbackMsg);
       if (/\b(stress|stressed|anxious|anxiety|overwhelmed|panic|dysphoria|depressed|depression|burnout|unsafe|coming out|health concern|workplace conflict|grief|trauma)\b/i.test(query)) {
         setReflectionPrompt(true);
       }
@@ -252,7 +287,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
     }
   };
 
-  const handleSaveToGuides = (msg: ChatMessage) => {
+  const handleSaveToGuides = async (msg: ChatMessage) => {
     const newGuide: LifeGuide = {
       id: `guide-${Date.now()}`,
       title: `Q Insight: ${msg.text.slice(0, 45)}...`,
@@ -265,13 +300,17 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
       savedOffline: true,
       updatedAt: new Date().toISOString()
     };
-    saveLifeGuide(newGuide, userId);
-    setSavedGuideNotice('Saved to your offline Q Life Guides!');
-    setTimeout(() => setSavedGuideNotice(null), 2500);
+    try { await saveLifeGuide(newGuide); setSavedGuideNotice('Saved to your offline Q Life Guides!'); }
+    catch { setSavedGuideNotice('This insight could not be saved. The response is still here; check browser storage or unlock this account again, then retry.'); }
   };
 
-  const handleClearHistory = () => {
-    clearChatHistory(userId);
+  const handleClearHistory = async () => {
+    if (isLoading || historyAction.current) return;
+    historyAction.current = true; setClearingHistory(true);
+    try {
+    try { await clearChatHistory(); }
+    catch { setStorageError('Chat history could not be cleared. Unlock this account again and retry.'); return; }
+    unsavedMessages.current.clear(); setStorageError('');
     const resetMsg: ChatMessage = {
       id: `msg-reset-${Date.now()}`,
       sender: 'q_ai',
@@ -279,7 +318,8 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
     setMessages([resetMsg]);
-    saveChatMessage(resetMsg, userId);
+    await persistMessage(resetMsg);
+    } finally { historyAction.current = false; setClearingHistory(false); }
   };
 
   const quickPrompts = [
@@ -291,6 +331,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-18rem)] max-w-4xl flex-col gap-3 sm:min-h-[calc(100dvh-11rem)]">
+      {storageError && <div role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900"><p>{storageError}</p>{unsavedMessages.current.size > 0 && <button type="button" disabled={retryingStorage} onClick={() => void retryMessages()} className="mt-2 rounded border border-rose-400 px-3 py-2">{retryingStorage ? 'Saving messages…' : 'Retry saving messages'}</button>}</div>}
       {/* Top Controls Bar */}
       <div className="pride-card pride-edge relative flex items-center justify-between overflow-hidden rounded-3xl p-3.5">
         <div className="pride-spectrum absolute inset-x-0 top-0 h-1" />
@@ -321,6 +362,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
           </button>
           <button
             onClick={handleClearHistory}
+            disabled={isLoading || clearingHistory}
             className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 text-xs border border-slate-200 transition-colors shadow-sm"
             title="Clear active chat history"
           >
@@ -506,6 +548,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
           <span className="hidden sm:inline">PII Shield</span>
         </span>
         <input
+          aria-label="Message to Q"
           type="text"
           value={inputPrompt}
           onChange={(e) => setInputPrompt(e.target.value)}
@@ -515,6 +558,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
         />
         <button
           type="submit"
+          aria-label="Send message"
           disabled={!inputPrompt.trim() || isLoading}
           className="pride-spectrum shrink-0 rounded-2xl p-3 text-white shadow-lg shadow-fuchsia-500/20 transition-all hover:brightness-105 active:scale-95 disabled:opacity-40"
         >
@@ -583,15 +627,19 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
 
             <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
               <button
-                onClick={() => {
-                  saveMemoryProfile(profile, userId);
-                  setShowMemoryModal(false);
+                disabled={savingPreferences}
+                onClick={async () => {
+                  setSavingPreferences(true); setPreferenceError('');
+                  try { await saveMemoryProfile(profile); setShowMemoryModal(false); }
+                  catch { setPreferenceError('Preferences could not be saved. Your choices are still here; unlock this account again or check browser storage, then retry.'); }
+                  finally { setSavingPreferences(false); }
                 }}
                 className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs shadow-sm"
               >
-                Save Preferences
+                {savingPreferences ? 'Saving…' : 'Save Preferences'}
               </button>
             </div>
+            {preferenceError && <p role="alert" className="text-sm text-rose-800">{preferenceError}</p>}
           </div>
         </div>
       )}

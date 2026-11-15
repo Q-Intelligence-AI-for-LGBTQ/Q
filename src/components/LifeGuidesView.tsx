@@ -26,14 +26,7 @@ import {
   Check
 } from 'lucide-react';
 import { LifeGuide } from '../types';
-import {
-  getLifeGuides,
-  saveLifeGuide,
-  deleteGeneratedLifeGuide,
-  toggleGuideStep,
-  bookmarkGuideProgress,
-  toggleGuideBookmark
-} from '../services/storage';
+import { useEncryptedStorage } from '../contexts/AccountVaultContext';
 import { generateLocalGuide } from '../services/webLlm';
 import { CategoryScroller } from './CategoryScroller';
 import { usePremium } from '../contexts/PremiumContext';
@@ -52,6 +45,9 @@ function cleanGuideTopic(topic: string): string {
 
 export const LifeGuidesView: React.FC = () => {
   const { userId } = usePremium();
+  const { getLifeGuides, saveLifeGuide, deleteGeneratedLifeGuide, toggleGuideStep, bookmarkGuideProgress, toggleGuideBookmark } = useEncryptedStorage();
+  const [saveError, setSaveError] = useState('');
+  const [pendingGuide, setPendingGuide] = useState<LifeGuide | null>(null);
   const [guides, setGuides] = useState<LifeGuide[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -69,7 +65,7 @@ export const LifeGuidesView: React.FC = () => {
 
   useEffect(() => {
     const mergePublishedGuides = async () => {
-      const localGuides = getLifeGuides(userId);
+      const localGuides = getLifeGuides();
       setGuides(localGuides);
       try {
         const response = await fetch('/api/life-guides', { cache: 'no-store' });
@@ -87,9 +83,10 @@ export const LifeGuidesView: React.FC = () => {
       }
     };
     void mergePublishedGuides();
-    const refresh = () => { void mergePublishedGuides(); };
+    const refresh = (event:Event) => { if (event instanceof CustomEvent && event.detail?.owner && event.detail.owner !== userId) return; void mergePublishedGuides(); };
     window.addEventListener('q-cloud-applied', refresh);
-    return () => window.removeEventListener('q-cloud-applied', refresh);
+    window.addEventListener('q-backup-imported', refresh);
+    return () => { window.removeEventListener('q-cloud-applied', refresh); window.removeEventListener('q-backup-imported', refresh); };
   }, [userId]);
 
   useEffect(() => {
@@ -117,21 +114,23 @@ export const LifeGuidesView: React.FC = () => {
     return () => { active = false; };
   }, [userId]);
 
+  const persistChange = async (change: () => Promise<LifeGuide[]>) => {
+    setSaveError('');
+    try { setGuides(await change()); }
+    catch { setSaveError('Your guide change could not be saved. Unlock this account again or check browser storage, then retry.'); }
+  };
   const handleStepToggle = (guideId: string, stepId: string) => {
-    const updated = toggleGuideStep(guideId, stepId, userId);
-    setGuides(updated);
+    void persistChange(() => toggleGuideStep(guideId, stepId));
   };
 
   const handleToggleBookmark = (guideId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const updated = toggleGuideBookmark(guideId, userId);
-    setGuides(updated);
+    void persistChange(() => toggleGuideBookmark(guideId));
   };
 
   const handleBookmarkStep = (guideId: string, stepId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const updated = bookmarkGuideProgress(guideId, stepId, userId);
-    setGuides(updated);
+    void persistChange(() => bookmarkGuideProgress(guideId, stepId));
   };
 
   const handleMarkAllCompleted = (guideId: string, e: React.MouseEvent) => {
@@ -147,8 +146,7 @@ export const LifeGuidesView: React.FC = () => {
       lastReadAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
-    const updated = saveLifeGuide(updatedGuide, userId);
-    setGuides(updated);
+    void persistChange(() => saveLifeGuide(updatedGuide));
   };
 
   const handleDeleteGeneratedGuide = (guideId: string, e: React.MouseEvent) => {
@@ -156,30 +154,31 @@ export const LifeGuidesView: React.FC = () => {
     const currentGuide = guides.find((g) => g.id === guideId);
     if (!currentGuide?.aiGenerated) return;
     if (!window.confirm(`Delete "${currentGuide.title}" from your Life Guides?`)) return;
-    const updated = deleteGeneratedLifeGuide(guideId, userId);
-    setGuides(updated);
+    void persistChange(() => deleteGeneratedLifeGuide(guideId));
+  };
+
+  const finishGeneratedGuide = async (guide: LifeGuide) => {
+    setPendingGuide(guide);
+    const updated = await saveLifeGuide(guide);
+    setGuides(updated); setPendingGuide(null); setSelectedCategory('all'); setSearchQuery('');
+    setGenTopic(''); setShowGeneratorModal(false);
   };
 
   const handleGenerateCustomGuide = async () => {
     const topic = cleanGuideTopic(genTopic);
-    if (!topic || isGenerating) return;
+    if ((!topic && !pendingGuide) || isGenerating) return;
 
     setIsGenerating(true);
     setGenerationError('');
     try {
+      if (pendingGuide) { await finishGeneratedGuide(pendingGuide); return; }
       if (guideProvider !== 'hosted' || !hasHostedGuideAccess) {
         const localGuide: LifeGuide = {
           id: `guide-local-${Date.now()}`,
           ...await generateLocalGuide(topic, genCategory, report => setModelProgress(report.text)),
           updatedAt: new Date().toISOString(),
         };
-        const updated = saveLifeGuide(localGuide, userId);
-        setGuides(updated);
-        setSelectedCategory('all');
-        setSearchQuery('');
-        setGenerationError('Your personalised on-device AI guide is saved.');
-        setGenTopic('');
-        setShowGeneratorModal(false);
+        await finishGeneratedGuide(localGuide);
         return;
       }
 
@@ -219,16 +218,10 @@ export const LifeGuidesView: React.FC = () => {
         isBookmarked: false
       };
 
-      const updated = saveLifeGuide(newGuide, userId);
-      setGuides(updated);
-      setSelectedCategory('all');
-      setSearchQuery('');
-      setGenTopic('');
-      setShowGeneratorModal(false);
+      await finishGeneratedGuide(newGuide);
     } catch (err: any) {
       const reason = err?.message || 'Q guide generation is unavailable.';
-      console.warn('[Q Guides] Guide generation failed:', reason);
-      setGenerationError(`${reason} Your prompt has been kept. No guide was saved.`);
+      setGenerationError(`${reason} Your prompt and any generated draft have been kept. Retry saves an existing draft without generating it again.`);
     } finally {
       setIsGenerating(false);
       setModelProgress('');
@@ -273,6 +266,7 @@ export const LifeGuidesView: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-4">
+      {saveError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{saveError}</p>}
       {/* Header & Generate Button */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
         <div>
@@ -654,10 +648,10 @@ export const LifeGuidesView: React.FC = () => {
               </button>
               <button
                 onClick={handleGenerateCustomGuide}
-                disabled={!genTopic.trim() || isGenerating || (guideProvider === 'hosted' && hostedGuideAccessLoading)}
+                disabled={(!genTopic.trim() && !pendingGuide) || isGenerating || (guideProvider === 'hosted' && hostedGuideAccessLoading && !pendingGuide)}
                 className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs disabled:opacity-50 flex items-center gap-2 shadow-sm"
               >
-                {isGenerating ? 'Generating Toolkit...' : 'Generate & Save Offline'}
+                {isGenerating ? 'Working…' : pendingGuide ? 'Retry Saving Generated Guide' : 'Generate & Save Offline'}
               </button>
             </div>
           </div>

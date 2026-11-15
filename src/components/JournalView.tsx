@@ -53,7 +53,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
   const [savingEntry, setSavingEntry] = useState(false);
   const [saveError, setSaveError] = useState('');
   const saving = useRef(false);
-  useEffect(() => { const refresh = () => setEntries(getJournalEntries()); window.addEventListener('q-cloud-applied', refresh); return () => window.removeEventListener('q-cloud-applied', refresh); }, [getJournalEntries]);
+  useEffect(() => { const refresh = (event:Event) => { if (event instanceof CustomEvent && event.detail?.owner && event.detail.owner !== userId) return; setEntries(getJournalEntries()); }; window.addEventListener('q-cloud-applied', refresh); window.addEventListener('q-backup-imported', refresh); return () => { window.removeEventListener('q-cloud-applied', refresh); window.removeEventListener('q-backup-imported', refresh); }; }, [getJournalEntries, userId]);
 
   // New Entry Form State
   const [title, setTitle] = useState('');

@@ -149,3 +149,18 @@ mobile screenshot was inspected. TypeScript passes and the production build
 compiled the cutover. This is isolated browser evidence, not signed-in hosted
 acceptance. Backup, continuity, data-clear controls and other consumers still
 require migration; this intermediate branch must not be deployed.
+
+Personal consumer/data-control checkpoint: profile, saved reflections, guides
+and chat now call encrypted app storage, alongside the journal/mood consumers.
+Backup export/restore and current-account erasure operate on the vault. Failed
+saves preserve input or in-memory generated messages/guides; retrying chat saves
+does not call the AI provider. Restore atomically pauses continuity. Thirteen
+app-storage tests passed; the strengthened atomic restore case passed, and five
+erasure cases passed after adding detection of newly appearing plaintext keys.
+Three new actual-component browser stories passed for restore/download,
+erasure/reload and crisis-chat persistence retry. The chat assertion was corrected
+to wait for committed-save completion rather than a busy button's label change.
+TypeScript and the production build pass. These are isolated fixtures, not
+production signed-in/provider acceptance. Programme/Premium workspace writers,
+continuity/recovery, CRM drafts, source cleanup/recovery UX, remaining screen
+acceptance and root sync metadata still require work. Do not deploy this branch.

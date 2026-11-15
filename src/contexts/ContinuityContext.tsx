@@ -15,7 +15,7 @@ export function ContinuityProvider({children}:{children:React.ReactNode}) {
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const save=(value:Config)=>{localStorage.setItem(key,JSON.stringify(value));configRef.current=value;setConfig(value);};
   useEffect(()=>{window.dispatchEvent(new Event('q-local-change'));},[theme,language]);
-  useEffect(()=>{const pause=()=>save({...configRef.current,enabled:false,baseline:null});window.addEventListener('q-local-cleared',pause);return()=>window.removeEventListener('q-local-cleared',pause);},[]);
+  useEffect(()=>{const pause=(event:Event)=>{if(event instanceof CustomEvent&&event.detail?.owner!==userId)return;const next={...configRef.current,enabled:false,baseline:null};configRef.current=next;setConfig(next);};window.addEventListener('q-local-cleared',pause);window.addEventListener('q-backup-imported',pause);return()=>{window.removeEventListener('q-local-cleared',pause);window.removeEventListener('q-backup-imported',pause);};},[userId]);
   const run=async(resolution?:'push'|'pull')=>{
     const settings=configRef.current;
     if(busy.current||!premium||!settings.enabled)return;

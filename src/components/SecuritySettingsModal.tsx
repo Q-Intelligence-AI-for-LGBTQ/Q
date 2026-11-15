@@ -15,7 +15,9 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { SecuritySettings } from '../types';
-import { clearSensitiveLocalData, getSecuritySettings, saveSecuritySettings } from '../services/storage';
+import { getSecuritySettings, saveSecuritySettings } from '../services/storage';
+import { clearAccountPrivateData } from '../services/privateDataLifecycle';
+import { useAccountVault } from '../contexts/AccountVaultContext';
 import { getSupabaseClient } from '../services/supabase';
 
 interface SecuritySettingsModalProps {
@@ -31,6 +33,8 @@ export const SecuritySettingsModal: React.FC<SecuritySettingsModalProps> = ({
   onSettingsUpdated,
   onTestLock
 }) => {
+  const { vault } = useAccountVault();
+  const [clearingData, setClearingData] = useState(false);
   const [settings, setSettings] = useState<SecuritySettings>(getSecuritySettings());
 
   // Setup wizard states
@@ -595,13 +599,22 @@ export const SecuritySettingsModal: React.FC<SecuritySettingsModalProps> = ({
               )}
 
               <div className="pt-3 border-t border-rose-200">
-                <button type="button" onClick={() => {
-                  if (!window.confirm('Delete local chat history, journals, mood logs, and profile memory from this device? This cannot be undone.')) return;
-                  clearSensitiveLocalData();
-                  flashSuccess('Local personal data deleted');
-                  window.setTimeout(() => window.location.reload(), 700);
+                <p className="mb-2 text-xs text-rose-800">Clears this account’s private records in this browser. Cloud records, downloaded backups and other accounts remain.</p>
+                <button type="button" disabled={clearingData} onClick={async () => {
+                  if (clearingData || !window.confirm('Delete this account’s local private records? This cannot be undone. Cloud records and downloaded backups remain.')) return;
+                  setClearingData(true); setErrorMessage(null);
+                  try {
+                    const result = await clearAccountPrivateData(vault.owner);
+                    if (result.retainedPlaintext || result.cleanupUnavailable) {
+                      setErrorMessage('Encrypted private records were cleared, but some old browser copies could not be removed. Close other Q tabs and clear this account’s local records again.');
+                    } else {
+                      flashSuccess('This account’s local private records were deleted.');
+                      window.location.reload();
+                    }
+                  } catch { setErrorMessage('Private records could not be cleared. No old browser copies were removed. Unlock this account again and retry.'); }
+                  finally { setClearingData(false); }
                 }} className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center justify-center gap-2">
-                  <Delete className="w-4 h-4" /> Wipe Local Cache & Logs
+                  <Delete className="w-4 h-4" /> {clearingData ? 'Clearing…' : 'Clear This Account’s Local Data'}
                 </button>
               </div>
             </>

@@ -92,13 +92,14 @@ export const MoodTracker: React.FC<MoodTrackerProps> = ({ onAskQSupport, userId 
   const [savingMood, setSavingMood] = useState(false);
   const [saveError, setSaveError] = useState('');
   const saving = useRef(false);
-  useEffect(() => { window.addEventListener('q-cloud-applied', loadMoodData); return () => window.removeEventListener('q-cloud-applied', loadMoodData); }, [userId]);
+  useEffect(() => { window.addEventListener('q-cloud-applied', loadMoodData); window.addEventListener('q-backup-imported', loadMoodData); return () => { window.removeEventListener('q-cloud-applied', loadMoodData); window.removeEventListener('q-backup-imported', loadMoodData); }; }, [userId]);
 
   useEffect(() => {
     loadMoodData();
   }, [userId]);
 
-  const loadMoodData = () => {
+  const loadMoodData = (event?:Event) => {
+    if (event instanceof CustomEvent && event.detail?.owner && event.detail.owner !== userId) return;
     const logs = getPastWeekMoodLogs();
     setPastWeekLogs(logs);
 
@@ -112,6 +113,7 @@ export const MoodTracker: React.FC<MoodTrackerProps> = ({ onAskQSupport, userId 
       setSelectedTags(existingToday.tags || []);
     } else {
       // Default selection to 4 if none recorded today
+      setTodayLog(null); setNoteText(''); setSelectedTags([]);
       setSelectedRating(4);
     }
   };

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   Bell,
   CreditCard,
@@ -18,7 +18,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { AuthUser, UserMemoryProfile } from '../types';
-import { getMemoryProfile, saveMemoryProfile } from '../services/storage';
+import { useEncryptedStorage } from '../contexts/AccountVaultContext';
 import { getSupabaseClient, mapSupabaseUser } from '../services/supabase';
 import { useLanguage } from '../contexts/LanguageContext';
 
@@ -81,7 +81,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onSignOut
 }) => {
   const { locale } = useLanguage();
-  const [profile, setProfile] = useState<UserMemoryProfile>(() => getMemoryProfile(currentUser.id));
+  const { getMemoryProfile, saveMemoryProfile } = useEncryptedStorage();
+  const active = useRef(true);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const [profile, setProfile] = useState<UserMemoryProfile>(() => getMemoryProfile());
   const [identityTagsText, setIdentityTagsText] = useState(arrayToLines(profile.identityTags));
   const [savedGoalsText, setSavedGoalsText] = useState(arrayToLines(profile.savedGoals));
   const [status, setStatus] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
@@ -235,10 +238,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       savedGoals: linesToArray(savedGoalsText)
     };
 
+    try {
+      await saveMemoryProfile(updatedProfile);
+      if (!active.current) return;
+      setProfile(updatedProfile);
+    } catch {
+      if (active.current) { setStatus({ tone:'error', message:'Your profile could not be saved. Your entered fields are still here. Unlock this account again or free browser storage, then retry.' }); setIsSaving(false); }
+      return;
+    }
     const supabase = getSupabaseClient();
     let remoteSaveFailed = false;
 
+    try {
     if (supabase) {
+      const session = await supabase.auth.getSession();
+      if (!active.current || session.data.session?.user.id !== currentUser.id) throw new Error('Account changed.');
       const profileRow = {
         id: currentUser.id,
         preferred_name: updatedProfile.name || null,
@@ -256,6 +270,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         .from('profiles')
         .upsert(profileRow, { onConflict: 'id' });
 
+      const currentSession = await supabase.auth.getSession();
+      if (!active.current || currentSession.data.session?.user.id !== currentUser.id) throw new Error('Account changed.');
       const { data, error: authError } = await supabase.auth.updateUser({
         data: buildAuthMetadata(updatedProfile)
       });
@@ -269,20 +285,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       }
 
       const mappedUser = mapSupabaseUser(data.user);
-      if (mappedUser) onUserChanged(mappedUser);
+      if (active.current && mappedUser?.id === currentUser.id) onUserChanged(mappedUser);
     }
-
-    saveMemoryProfile(updatedProfile, currentUser.id);
-    setProfile(updatedProfile);
 
     if (!remoteSaveFailed) {
       setStatus({ tone: 'success', message: supabase ? 'Profile saved securely.' : 'Profile saved locally.' });
     }
-    setIsSaving(false);
+    } catch { if (active.current) setStatus({ tone:'error', message:'Profile saved in your encrypted browser vault. Your account profile could not be updated.' }); }
+    finally { if (active.current) setIsSaving(false); }
   };
 
   const handleResetDraft = () => {
-    const stored = getMemoryProfile(currentUser.id);
+    const stored = getMemoryProfile();
     setProfile(stored);
     setIdentityTagsText(arrayToLines(stored.identityTags));
     setSavedGoalsText(arrayToLines(stored.savedGoals));

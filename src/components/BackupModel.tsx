@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Download, Upload, RefreshCw, X, ShieldCheck, Database, HardDrive, Check } from 'lucide-react';
-import { exportAppDataJSON, importAppDataJSON, getSyncStatus, markSynced } from '../services/storage';
+import { useEncryptedStorage } from '../contexts/AccountVaultContext';
 import { SyncStatusState } from '../types';
 
 interface BackupModalProps {
@@ -11,57 +11,70 @@ interface BackupModalProps {
 }
 
 export const BackupModal: React.FC<BackupModalProps> = ({ isOpen, userId, onClose, onDataImported }) => {
-  const [syncState, setSyncState] = useState<SyncStatusState>(() => getSyncStatus(userId));
+  const { exportAppDataJSON, importAppDataJSON, getSyncStatus, markSynced } = useEncryptedStorage();
+  const [syncState, setSyncState] = useState<SyncStatusState>(() => getSyncStatus());
   const [importText, setImportText] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const pending = useRef(false);
+  const reader = useRef<FileReader | null>(null);
+  useEffect(() => () => { reader.current?.abort(); }, []);
+  useEffect(() => { if (isOpen) setSyncState(getSyncStatus()); else reader.current?.abort(); }, [isOpen, getSyncStatus]);
 
   if (!isOpen) return null;
 
-  const handleManualSync = () => {
+  const handleManualSync = async () => {
+    if (pending.current) return;
+    pending.current = true;
     setIsSyncing(true);
-    setTimeout(() => {
-      const updated = markSynced(userId);
-      setSyncState(updated);
-      setIsSyncing(false);
-    }, 800);
+    try { setSyncState(await markSynced()); }
+    catch { setImportStatus('Local status could not be saved. Unlock this account again and retry.'); }
+    finally { pending.current = false; setIsSyncing(false); }
   };
 
   const handleExport = () => {
-    const jsonStr = exportAppDataJSON(userId);
+    try {
+    const jsonStr = exportAppDataJSON();
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `Q_LGBTQ_Life_Backup_${new Date().toISOString().split('T')[0]}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch { setImportStatus('Backup could not be created. Unlock this account again. If records are damaged, keep a recovery copy before changing them.'); }
   };
 
-  const handleImport = () => {
-    if (!importText.trim()) return;
-    const success = importAppDataJSON(importText, userId);
+  const handleImport = async () => {
+    if (!importText.trim() || pending.current) return;
+    pending.current = true; setRestoring(true); setImportStatus(null);
+    reader.current?.abort();
+    try {
+    const success = await importAppDataJSON(importText);
     if (success) {
       setImportStatus('Data imported successfully!');
+      setSyncState(getSyncStatus());
       onDataImported();
-      setTimeout(() => {
-        setImportStatus(null);
-        onClose();
-      }, 1200);
     } else {
-      setImportStatus('Failed to import JSON file. Please check file format.');
+      setImportStatus('Restore failed. Check the backup format, account and available browser storage. Your existing data and pasted backup have been kept.');
     }
+    } catch { setImportStatus('The restore finished, but this screen could not refresh. Close this dialog and reopen your data to check the result.'); }
+    finally { pending.current = false; setRestoring(false); }
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
+      reader.current?.abort();
+      if (file.size > 2 * 1024 * 1024) { setImportStatus('Choose a backup no larger than 2 MB.'); return; }
+      const fileReader = new FileReader(); reader.current = fileReader;
+      fileReader.onload = (event) => {
         const text = event.target?.result as string;
         setImportText(text);
       };
-      reader.readAsText(file);
+      fileReader.onerror = () => setImportStatus('The backup file could not be read. Your existing data has not changed.');
+      fileReader.readAsText(file);
     }
   };
 
@@ -82,6 +95,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ isOpen, userId, onClos
             </div>
           </div>
           <button
+            aria-label="Close backup" disabled={restoring || isSyncing}
             onClick={onClose}
             className="p-2 text-slate-400 rounded-lg hover:text-white hover:bg-slate-800 transition-colors"
           >
@@ -124,7 +138,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ isOpen, userId, onClos
 
             <button
               onClick={handleManualSync}
-              disabled={isSyncing}
+              disabled={isSyncing || restoring}
               className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-purple-600/80 hover:bg-purple-600 text-white font-medium text-xs transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
@@ -142,6 +156,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ isOpen, userId, onClos
             </p>
             <button
               onClick={handleExport}
+              disabled={restoring || isSyncing}
               className="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs border border-slate-700/80 flex items-center gap-2 transition-colors"
             >
               <Download className="w-3.5 h-3.5 text-purple-400" />
@@ -154,16 +169,18 @@ export const BackupModal: React.FC<BackupModalProps> = ({ isOpen, userId, onClos
             <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
               <Upload className="w-4 h-4 text-purple-400" /> Import & Restore Data
             </h3>
+            <p className="text-xs text-slate-400">Restoring replaces the categories included in the backup. Other categories stay as they are. Cloud continuity is paused until you enable it again.</p>
 
             <div className="flex items-center gap-2">
               <label className="cursor-pointer px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700/80 transition-colors">
                 Choose Backup File
-                <input type="file" accept=".json" onChange={handleFileUpload} className="hidden" />
+                <input type="file" accept=".json" disabled={restoring || isSyncing} onChange={handleFileUpload} className="sr-only" />
               </label>
               <span className="text-xs text-slate-400">or paste raw JSON below</span>
             </div>
 
             <textarea
+              aria-label="Backup JSON" disabled={restoring || isSyncing}
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
               placeholder="Paste backup JSON content here..."
@@ -172,7 +189,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ isOpen, userId, onClos
             />
 
             {importStatus && (
-              <div className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
+              <div role={importStatus.includes('successfully') ? 'status' : 'alert'} className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
                 importStatus.includes('successfully')
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                   : 'bg-red-500/20 text-red-300 border border-red-500/30'
@@ -184,10 +201,10 @@ export const BackupModal: React.FC<BackupModalProps> = ({ isOpen, userId, onClos
 
             <button
               onClick={handleImport}
-              disabled={!importText.trim()}
+              disabled={restoring || isSyncing || !importText.trim()}
               className="px-4 py-2.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-medium text-xs disabled:opacity-50 transition-colors"
             >
-              Restore Q Data
+              {restoring ? 'Restoring…' : 'Restore Q Data'}
             </button>
           </div>
         </div>

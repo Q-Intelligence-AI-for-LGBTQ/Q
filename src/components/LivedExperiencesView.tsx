@@ -12,11 +12,18 @@ import {
   Check
 } from 'lucide-react';
 import { LivedExperienceStory } from '../types';
-import { getLivedExperiences, addLivedExperience, toggleSaveLivedExperience } from '../services/storage';
+import { useEncryptedStorage } from '../contexts/AccountVaultContext';
 import { CategoryScroller } from './CategoryScroller';
 import { getSupabaseClient } from '../services/supabase';
 
 export const LivedExperiencesView: React.FC<{ userId: string }> = ({ userId }) => {
+  const { getLivedExperiences, addLivedExperience } = useEncryptedStorage();
+  const [savingStory, setSavingStory] = useState(false);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  useEffect(() => {
+    const refresh = (event:Event) => { if (event instanceof CustomEvent && event.detail?.owner && event.detail.owner !== userId) return; setRefreshVersion(value => value + 1); };
+    window.addEventListener('q-backup-imported',refresh); return () => window.removeEventListener('q-backup-imported',refresh);
+  },[userId]);
   const [stories, setStories] = useState<LivedExperienceStory[]>([]);
   const [selectedTag, setSelectedTag] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -32,22 +39,27 @@ export const LivedExperiencesView: React.FC<{ userId: string }> = ({ userId }) =
 
   useEffect(() => {
     const controller = new AbortController();
-    setStories(getLivedExperiences(userId));
+    setStories(getLivedExperiences());
     fetch('/api/peer-knowledge', { cache: 'no-store', signal: controller.signal })
       .then(response => response.ok ? response.json() : [])
       .then((published) => {
         if (controller.signal.aborted || !Array.isArray(published) || published.length === 0) return;
-        const local = getLivedExperiences(userId);
+        const local = getLivedExperiences();
         const existingIds = new Set(local.map(story => story.id));
         setStories([...published.filter(story => !existingIds.has(story.id)), ...local]);
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [userId]);
+  }, [userId, refreshVersion, getLivedExperiences]);
 
-  const handleToggleSave = (id: string) => {
-    const updated = toggleSaveLivedExperience(id, userId);
-    setStories(updated);
+  const handleToggleSave = async (id: string) => {
+    const story = stories.find(item => item.id === id);
+    if (!story) return;
+    try {
+      const updated = await addLivedExperience({ ...story, savedOffline: !story.savedOffline });
+      const saved = updated.find(item => item.id === id)!;
+      setStories(current => current.map(item => item.id === id ? saved : item));
+    } catch { setSubmissionMessage('This reflection could not be saved. Unlock this account again or check browser storage, then retry.'); }
   };
 
   const handleUpvote = (id: string) => {
@@ -57,7 +69,8 @@ export const LivedExperiencesView: React.FC<{ userId: string }> = ({ userId }) =
   };
 
   const handleCreateStory = async () => {
-    if (!newTitle.trim() || !newContent.trim()) return;
+    if (!newTitle.trim() || !newContent.trim() || savingStory) return;
+    setSavingStory(true);
 
     const story: LivedExperienceStory = {
       id: `exp-${Date.now()}`,
@@ -96,14 +109,20 @@ export const LivedExperiencesView: React.FC<{ userId: string }> = ({ userId }) =
       if (!response.ok) throw new Error(payload.error || 'Unable to submit your reflection for moderation.');
       setSubmissionMessage('Thanks. Your reflection has been sent to the Q CRM moderation queue and will appear after Staff/Admin approval.');
     } catch (error: any) {
-      const updated = addLivedExperience({ ...story, id: `pending-${Date.now()}`, tags: [...story.tags, 'Pending moderation'] }, userId);
-      setStories(updated);
-      setSubmissionMessage(error.message || 'Saved locally as pending because moderation is unavailable.');
+      try {
+        const updated = await addLivedExperience({ ...story, id: `pending-${Date.now()}`, tags: [...story.tags, 'Pending moderation'] });
+        setStories(updated);
+        setSubmissionMessage('Moderation was unavailable. Your reflection is saved in this browser only; it has not been submitted for approval.');
+      } catch {
+        setSubmissionMessage('Your reflection could not be submitted or saved. Your text is still here. Unlock this account again or check browser storage, then retry.');
+        setSavingStory(false); return;
+      }
     }
     setNewTitle('');
     setNewContent('');
     setNewTakeaway('');
     setShowShareModal(false);
+    setSavingStory(false);
   };
 
   const tagsList = ['all', 'Family', 'Housing', 'Workplace', 'Boundaries', 'Safety'];
@@ -241,12 +260,13 @@ export const LivedExperiencesView: React.FC<{ userId: string }> = ({ userId }) =
               <h3 id="share-reflection-title" className="font-bold text-base flex items-center gap-2 text-slate-900">
                 <Users className="w-5 h-5 text-purple-600" /> Share Anonymous Advice / Reflection
               </h3>
-              <button type="button" aria-label="Close share reflection form" onClick={() => setShowShareModal(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 font-bold">
+              <button type="button" disabled={savingStory} aria-label="Close share reflection form" onClick={() => setShowShareModal(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 font-bold">
                 ✕
               </button>
             </div>
 
-            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 text-xs sm:px-6">
+            <fieldset disabled={savingStory} className="min-w-0 flex-1 space-y-3 overflow-y-auto px-5 py-4 text-xs sm:px-6">
+              <legend className="sr-only">Reflection details</legend>
               <div>
                 <label className="block text-slate-600 font-medium mb-1">Title</label>
                 <input
@@ -305,21 +325,21 @@ export const LivedExperiencesView: React.FC<{ userId: string }> = ({ userId }) =
                   className="w-full p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-900 focus:outline-none focus:border-purple-500 font-medium"
                 />
               </div>
-            </div>
+            </fieldset>
 
             <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-white px-5 py-4 sm:px-6">
               <button
-                onClick={() => setShowShareModal(false)}
+                disabled={savingStory} onClick={() => setShowShareModal(false)}
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
               >
                 Cancel
               </button>
               <button
                 onClick={handleCreateStory}
-                disabled={!newTitle.trim() || !newContent.trim()}
+                disabled={savingStory || !newTitle.trim() || !newContent.trim()}
                 className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs disabled:opacity-50 shadow-sm"
               >
-                Submit for Moderation
+                {savingStory ? 'Submitting…' : 'Submit for Moderation'}
               </button>
             </div>
           </div>

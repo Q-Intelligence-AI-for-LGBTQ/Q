@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 const phrase = 'Browser fixture passphrase 123';
 const url = '/scripts/browser/vault.html';
@@ -159,4 +160,84 @@ test('actual mood check-in saves selected tags explicitly and retains fields aft
   await expect(page.getByRole('button', { name: '#Family', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('Today: Empowered', { exact: true })).toBeAttached();
   await page.screenshot({ path: 'test-results/journal-encrypted-mobile.png', fullPage: true });
+});
+
+const restoredJournal = { id:'restored-fixture', date:'2026-11-15', time:'12:00', moodRating:3, moodTags:[], title:'Restored encrypted journal', content:'Restored backup content', isPrivate:true, synced:false, updatedAt:'2026-11-15T12:00:00Z' };
+test('backup UI retains failed restore input, retries atomically and downloads current encrypted records', async ({ page }) => {
+  test.setTimeout(180_000);
+  await openJournal(page);
+  await page.getByRole('button', { name:'Open backup', exact:true }).click();
+  const backup = JSON.stringify({ version:'2.0.0', accountScope:'account-a', journal:[restoredJournal] });
+  await page.getByLabel('Backup JSON').fill(backup);
+  await failNextCommit(page);
+  await page.getByRole('button', { name:'Restore Q Data', exact:true }).click();
+  await expect(page.getByRole('alert').filter({ hasText:'Restore failed' })).toBeVisible();
+  await expect(page.getByLabel('Backup JSON')).toHaveValue(backup);
+  await page.getByRole('button', { name:'Restore Q Data', exact:true }).click();
+  await expect(page.getByRole('status').filter({ hasText:'Data imported successfully' })).toBeVisible();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name:'Download Q Backup (.json)', exact:true }).click();
+  const file = await downloaded;
+  const exported = JSON.parse(await readFile((await file.path())!, 'utf8'));
+  expect(exported.accountScope).toBe('account-a'); expect(exported.journal).toEqual([restoredJournal]);
+  await page.getByLabel('Backup JSON').fill(JSON.stringify({ ...JSON.parse(backup), accountScope:'account-b' }));
+  await page.getByRole('button', { name:'Restore Q Data', exact:true }).click();
+  await expect(page.getByRole('alert').filter({ hasText:'Restore failed' })).toBeVisible();
+  await page.getByRole('button', { name:'Close backup', exact:true }).click();
+  await expect(page.getByRole('heading', { name:restoredJournal.title, exact:true })).toBeVisible();
+});
+
+test('account clear UI preserves data on failed commit then erases encrypted and matching plaintext records across reload', async ({ page }) => {
+  test.setTimeout(180_000);
+  await openJournal(page);
+  await page.evaluate(async entry => {
+    await window.vaultFixtureHandles[0].setItem('q_journal_entries_v1:account-a',JSON.stringify([entry]));
+    localStorage.setItem('q_journal_entries_v1:account-a',JSON.stringify([entry]));
+    localStorage.setItem('q_journal_entries_v1:account-b','["Other account"]');
+    localStorage.setItem('q_journal_entries_v1','["Unconfirmed owner"]');
+    window.dispatchEvent(new CustomEvent('q-backup-imported',{ detail:{owner:'account-a'} }));
+  },restoredJournal);
+  await expect(page.getByRole('heading', { name:restoredJournal.title, exact:true })).toBeVisible();
+  await page.getByRole('button', { name:'Open security', exact:true }).click();
+  page.on('dialog', dialog => dialog.accept());
+  await failNextCommit(page);
+  await page.getByRole('button', { name:'Clear This Account’s Local Data', exact:true }).click();
+  await expect(page.getByText('Private records could not be cleared. No old browser copies were removed. Unlock this account again and retry.', { exact:true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('q_journal_entries_v1:account-a'))).not.toBeNull();
+  await page.getByRole('button', { name:'Clear This Account’s Local Data', exact:true }).click();
+  await expect(page.getByRole('button', { name:'Unlock private data', exact:true })).toBeVisible();
+  await unlock(page);
+  await expect(page.getByRole('heading', { name:'Q Private Journal & Mood', exact:true })).toBeVisible();
+  await expect(page.getByRole('heading', { name:restoredJournal.title, exact:true })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('q_journal_entries_v1:account-a'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('q_journal_entries_v1:account-b'))).toBe('["Other account"]');
+  expect(await page.evaluate(() => localStorage.getItem('q_journal_entries_v1'))).toBe('["Unconfirmed owner"]');
+});
+
+test('chat UI opens crisis support despite a failed save and retries messages without an AI call', async ({ page }) => {
+  test.setTimeout(180_000);
+  let aiRequests = 0;
+  page.on('request', request => { if (request.url().includes('/api/q-ai/')) aiRequests++; });
+  await page.route(url => url.origin !== 'http://127.0.0.1:4178', route => route.fulfill({ status:200, contentType:'application/json', body:'[]' }));
+  await page.goto(`${url}?chat=1`);
+  await page.getByLabel('Vault passphrase (required)').fill(phrase);
+  await page.getByLabel('Confirm passphrase (required)').fill(phrase);
+  await page.getByRole('button', { name:'Create encrypted vault', exact:true }).click();
+  await expect(page.getByRole('heading', { name:'Q Intelligence', exact:true })).toBeVisible();
+  await page.waitForFunction(() => window.vaultFixtureHandles[0].getItem('q_chat_history_v1:account-a')?.includes('msg-welcome'));
+  await failNextCommit(page);
+  const message = 'I am going to kill myself tonight'; // Synthetic safety fixture; never sent to any provider.
+  await page.getByLabel('Message to Q').fill(message);
+  await page.getByRole('button', { name:'Send message', exact:true }).click();
+  await expect(page.getByText('Fixture crisis support open', { exact:true })).toBeVisible();
+  await expect(page.getByRole('button', { name:'Retry saving messages', exact:true })).toBeVisible();
+  await page.getByRole('button', { name:'Retry saving messages', exact:true }).click();
+  // The button label changes while saving; wait for the persistence warning
+  // to clear, which happens only after every pending commit completes.
+  await expect(page.getByRole('alert').filter({ hasText:'Some chat messages are only in this open page' })).toHaveCount(0);
+  const messages = await page.evaluate(() => JSON.parse(window.vaultFixtureHandles[0].getItem('q_chat_history_v1:account-a')!));
+  expect(messages.filter((item:{text:string}) => item.text === message)).toHaveLength(1);
+  expect(messages.some((item:{id:string}) => item.id.startsWith('q-safe-'))).toBe(true);
+  expect(aiRequests).toBe(0);
+  expect(await page.evaluate(() => localStorage.getItem('q_chat_history_v1:account-a'))).toBeNull();
 });

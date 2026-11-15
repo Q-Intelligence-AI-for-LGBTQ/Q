@@ -7,6 +7,9 @@ import { getJournalEntries, saveJournalEntry } from '../../src/services/encrypte
 import '../../src/index.css';
 import { JournalView } from '../../src/components/JournalView';
 import { LanguageProvider } from '../../src/contexts/LanguageContext';
+import { BackupModal } from '../../src/components/BackupModel';
+import { SecuritySettingsModal } from '../../src/components/SecuritySettingsModal';
+const QAssistantView = React.lazy(() => import('../../src/components/QAssistantView').then(module => ({ default:module.QAssistantView })));
 
 declare global { interface Window { vaultFixtureHandles: AccountVault[] } }
 window.vaultFixtureHandles = [];
@@ -41,11 +44,20 @@ function Harness() {
   }
   return <><header className="p-4"><button type="button" onClick={() => setOwner(value => value === 'account-a' ? 'account-b' : 'account-a')}>Switch account</button></header>
     {crisis && <aside>Crisis support remains available</aside>}
-    {owner ? <AccountVaultGate owner={owner} prepare={prepare} onSignOut={() => setOwner(null)} onOpenCrisis={() => setCrisis(true)}>{params.has('journal') ? <LanguageProvider><JournalWorkspace owner={owner} /></LanguageProvider> : <Workspace />}</AccountVaultGate> : <main><h1>Signed out</h1></main>}
+    {owner ? <AccountVaultGate owner={owner} prepare={prepare} onSignOut={() => setOwner(null)} onOpenCrisis={() => setCrisis(true)}>{params.has('journal') || params.has('chat') ? <LanguageProvider><JournalWorkspace owner={owner} /></LanguageProvider> : <Workspace />}</AccountVaultGate> : <main><h1>Signed out</h1></main>}
   </>;
 }
 function JournalWorkspace({ owner }: { owner: string }) {
   const { lock } = useAccountVault();
-  return <main><button type="button" onClick={lock}>Lock private data</button><JournalView userId={owner} /></main>;
+  const [backup, setBackup] = useState(false), [security, setSecurity] = useState(false);
+  const [crisis, setCrisis] = useState(false);
+  return <main><button type="button" onClick={lock}>Lock private data</button>
+    <button type="button" onClick={() => setBackup(true)}>Open backup</button>
+    <button type="button" onClick={() => setSecurity(true)}>Open security</button>
+    {crisis && <aside>Fixture crisis support open</aside>}
+    {new URLSearchParams(location.search).has('chat') ? <React.Suspense fallback={<p>Loading chat…</p>}><QAssistantView userId={owner} onOpenCrisis={() => setCrisis(true)} /></React.Suspense> : <JournalView userId={owner} />}
+    <BackupModal isOpen={backup} userId={owner} onClose={() => setBackup(false)} onDataImported={() => {}} />
+    <SecuritySettingsModal isOpen={security} onClose={() => setSecurity(false)} onSettingsUpdated={() => {}} onTestLock={lock} />
+  </main>;
 }
 createRoot(document.getElementById('root')!).render(<Harness />);

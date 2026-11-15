@@ -121,11 +121,46 @@ are isolated in these browser stories; they do not prove hosted authentication,
 cloud journal, Premium calculations or the complete signed-in app flow.
 
 **This branch remains an incomplete migration and must not be deployed yet.**
-Backup/restore, continuity/cloud application, data-clear controls, Premium
-workspace and the remaining personal consumers still use legacy persistence.
-They must be cut over so those features see and operate on the same encrypted
-journal/mood data. Plaintext cleanup and conflict-resolution/recovery UI remain
-required. The unlock boundary alone does not encrypt those remaining consumers.
+The additional consumer/data-control cutover below supersedes the original
+journal-only checkpoint. Continuity/cloud application, programme reflections,
+Premium workspace and CRM drafts still require migration. Plaintext cleanup,
+conflict-resolution/recovery UI and complete app acceptance remain required.
+The unlock boundary alone does not encrypt the remaining consumers.
+
+### Personal consumers, backup and explicit erasure
+
+Profile, saved reflections, Life Guides and Q Assistant now use the owner-bound
+encrypted app API. Save failures retain form input or an in-memory generated
+draft. Chat keeps an in-memory queue of unsaved messages and retries persistence
+without calling an AI provider again; crisis support opens before persistence
+finishes. The browser crisis story proves that user/support messages commit once
+after quota retry, with no hosted AI request and no plaintext chat write. Hosted
+generation, local model inference, remote profile changes and all interactive
+guide/reflection flows still need full acceptance coverage.
+
+Backup now exports from the unlocked vault and awaits atomic restore. Invalid,
+wrong-owner and quota-failed imports keep existing records and the pasted JSON.
+Restore pauses continuity and resets local sync metadata in the same transaction;
+the old cloud baseline cannot immediately replace the restored data. A browser
+story verifies failed restore/retry, screen refresh and the actual downloaded
+plaintext JSON. Export files remain explicitly labelled plaintext.
+
+Explicit account erasure uses `privateDataLifecycle.ts`: commit encrypted erasure
+first, retain migration markers, then remove matching owner-scoped plaintext in
+local/session storage. Other accounts, device security settings and unconfirmed
+unscoped records stay untouched. Changed, inaccessible or newly appearing
+plaintext sources are reported. A final rescan detects keys created during the
+commit; cross-tab Web Storage has no atomic compare/delete operation. Five
+focused erasure tests cover those cases, wrong-owner calls and failed commits.
+The browser erasure story proves quota failure preserves sources, then successful
+retry removes matching sources and ciphertext records across reload.
+
+Preparation now copies the supported backup categories once. Programme/Premium
+workspace writers still need cutover: editing those legacy sources after their
+copy produces a migration conflict on the next unlock rather than silently
+overwriting either copy. General source cleanup has not been enabled. Only the
+explicit erasure action removes verified matching sources. Continuity still
+reads/writes legacy snapshots and must be converted before deployment.
 
 1. Add an account-bound unlock/setup lifecycle before sensitive records load.
    Explain the separate passphrase and key-loss consequences. Never persist the
