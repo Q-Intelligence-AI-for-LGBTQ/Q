@@ -541,7 +541,7 @@ export default function App() {
             {isAdminPanelOpen && canAccessCrm && <CrmDraftProvider key={currentUser.id} userId={currentUser.id}><CrmNotifications /><CrmWorkspace onPreview={startPreview} onSignOut={handleSignOut} onBack={()=>setIsAdminPanelOpen(false)}><AdminPanel onPreview={startPreview} enabled={launchEnabled} onToggle={setLaunchEnabled} onClose={() => setIsAdminPanelOpen(false)} onSignOut={handleSignOut} /></CrmWorkspace></CrmDraftProvider>}
             {!isAdminPanelOpen && activeTab === 'chat' && <QAssistantView userId={currentUser.id} onOpenReflection={() => setActiveTab('journal')} onOpenCrisis={(country) => { setCrisisCountry(country); setIsCrisisOpen(true); }} onOpenSubscription={() => setIsSubscriptionOpen(true)} />}
             {!isAdminPanelOpen && activeTab === 'guides' && <><GuidedProgrammes onCourseOpenChange={handleProgrammeCourseOpenChange} />{!isProgrammeCourseOpen && <LifeGuidesView />}</>}
-            {!isAdminPanelOpen && activeTab === 'stories' && <LivedExperiencesView />}
+            {!isAdminPanelOpen && activeTab === 'stories' && <LivedExperiencesView userId={currentUser.id} />}
             {!isAdminPanelOpen && activeTab === 'premium' && <PremiumWorkspace key={currentUser.id} />}
             {!isAdminPanelOpen && activeTab === 'journal' && (
               <JournalView

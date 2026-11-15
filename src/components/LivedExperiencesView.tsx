@@ -16,7 +16,7 @@ import { getLivedExperiences, addLivedExperience, toggleSaveLivedExperience } fr
 import { CategoryScroller } from './CategoryScroller';
 import { getSupabaseClient } from '../services/supabase';
 
-export const LivedExperiencesView: React.FC = () => {
+export const LivedExperiencesView: React.FC<{ userId: string }> = ({ userId }) => {
   const [stories, setStories] = useState<LivedExperienceStory[]>([]);
   const [selectedTag, setSelectedTag] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -31,20 +31,22 @@ export const LivedExperiencesView: React.FC = () => {
   const [newTakeaway, setNewTakeaway] = useState('');
 
   useEffect(() => {
-    setStories(getLivedExperiences());
-    fetch('/api/peer-knowledge', { cache: 'no-store' })
+    const controller = new AbortController();
+    setStories(getLivedExperiences(userId));
+    fetch('/api/peer-knowledge', { cache: 'no-store', signal: controller.signal })
       .then(response => response.ok ? response.json() : [])
       .then((published) => {
-        if (!Array.isArray(published) || published.length === 0) return;
-        const local = getLivedExperiences();
+        if (controller.signal.aborted || !Array.isArray(published) || published.length === 0) return;
+        const local = getLivedExperiences(userId);
         const existingIds = new Set(local.map(story => story.id));
         setStories([...published.filter(story => !existingIds.has(story.id)), ...local]);
       })
-      .catch(error => console.warn('[Peer Knowledge] Approved posts unavailable:', error));
-  }, []);
+      .catch(() => {});
+    return () => controller.abort();
+  }, [userId]);
 
   const handleToggleSave = (id: string) => {
-    const updated = toggleSaveLivedExperience(id);
+    const updated = toggleSaveLivedExperience(id, userId);
     setStories(updated);
   };
 
@@ -72,6 +74,9 @@ export const LivedExperiencesView: React.FC = () => {
     try {
       const supabase = getSupabaseClient();
       const { data } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
+      // A pending callback must never submit the previous account's text with
+      // a token returned for the newly signed-in account.
+      if (data.session?.user.id !== userId) throw new Error('Your account changed. The reflection was kept locally for its original account.');
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (data.session?.access_token) headers.Authorization = `Bearer ${data.session.access_token}`;
       const response = await fetch('/api/peer-knowledge', {
@@ -91,7 +96,7 @@ export const LivedExperiencesView: React.FC = () => {
       if (!response.ok) throw new Error(payload.error || 'Unable to submit your reflection for moderation.');
       setSubmissionMessage('Thanks. Your reflection has been sent to the Q CRM moderation queue and will appear after Staff/Admin approval.');
     } catch (error: any) {
-      const updated = addLivedExperience({ ...story, id: `pending-${Date.now()}`, tags: [...story.tags, 'Pending moderation'] });
+      const updated = addLivedExperience({ ...story, id: `pending-${Date.now()}`, tags: [...story.tags, 'Pending moderation'] }, userId);
       setStories(updated);
       setSubmissionMessage(error.message || 'Saved locally as pending because moderation is unavailable.');
     }

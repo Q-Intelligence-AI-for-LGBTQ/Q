@@ -66,7 +66,7 @@ export function getMemoryProfile(userId?: string): UserMemoryProfile {
 
 export function saveMemoryProfile(profile: UserMemoryProfile, userId?: string): UserMemoryProfile {
   setItem(userScopedKey(KEYS.PROFILE, userId), profile);
-  recordPendingSync();
+  recordPendingSync(userId);
   return profile;
 }
 
@@ -94,7 +94,7 @@ export function saveLifeGuide(guide: LifeGuide, userId?: string): LifeGuide[] {
     updated = [{ ...guide, updatedAt: new Date().toISOString() }, ...current];
   }
   setItem(userScopedKey(KEYS.GUIDES, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -103,7 +103,7 @@ export function deleteGeneratedLifeGuide(guideId: string, userId?: string): Life
   const updated = current.filter((guide) => guide.id !== guideId || !guide.aiGenerated);
   if (updated.length === current.length) return current;
   setItem(userScopedKey(KEYS.GUIDES, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -125,7 +125,7 @@ export function toggleGuideStep(guideId: string, stepId: string, userId?: string
     return g;
   });
   setItem(userScopedKey(KEYS.GUIDES, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -147,7 +147,7 @@ export function bookmarkGuideProgress(guideId: string, stepId?: string, userId?:
     return g;
   });
   setItem(userScopedKey(KEYS.GUIDES, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -166,7 +166,7 @@ export function toggleGuideBookmark(guideId: string, userId?: string): LifeGuide
     return g;
   });
   setItem(userScopedKey(KEYS.GUIDES, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -186,19 +186,19 @@ export function getLivedExperiences(userId?: string): LivedExperienceStory[] {
   return merged;
 }
 
-export function addLivedExperience(exp: LivedExperienceStory): LivedExperienceStory[] {
-  const current = getLivedExperiences();
+export function addLivedExperience(exp: LivedExperienceStory, userId: string): LivedExperienceStory[] {
+  const current = getLivedExperiences(userId);
   const updated = [exp, ...current];
-  setItem(KEYS.EXPERIENCES, updated);
-  recordPendingSync();
+  setItem(userScopedKey(KEYS.EXPERIENCES, userId), updated);
+  recordPendingSync(userId);
   return updated;
 }
 
-export function toggleSaveLivedExperience(id: string): LivedExperienceStory[] {
-  const current = getLivedExperiences();
+export function toggleSaveLivedExperience(id: string, userId: string): LivedExperienceStory[] {
+  const current = getLivedExperiences(userId);
   const updated = current.map((e) => (e.id === id ? { ...e, savedOffline: !e.savedOffline } : e));
-  setItem(KEYS.EXPERIENCES, updated);
-  recordPendingSync();
+  setItem(userScopedKey(KEYS.EXPERIENCES, userId), updated);
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -218,7 +218,7 @@ export function saveJournalEntry(entry: JournalEntry, userId?: string): JournalE
     updated = [{ ...entry, updatedAt: new Date().toISOString() }, ...current];
   }
   setItem(userScopedKey(KEYS.JOURNAL, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -226,7 +226,7 @@ export function deleteJournalEntry(id: string, userId?: string): JournalEntry[] 
   const current = getJournalEntries(userId);
   const updated = current.filter((j) => j.id !== id);
   setItem(userScopedKey(KEYS.JOURNAL, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -246,7 +246,7 @@ export function saveDailyMoodLog(log: DailyMoodLog, userId?: string): DailyMoodL
     updated = [log, ...current];
   }
   setItem(userScopedKey(KEYS.MOOD_LOGS, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -299,18 +299,18 @@ export function clearSensitiveLocalData(): void {
 }
 
 // Sync Metadata
-function recordPendingSync(): void {
-  const current = getSyncStatus();
-  setItem<SyncStatusState>(KEYS.SYNC_STATE, {
+function recordPendingSync(userId?: string): void {
+  const current = getSyncStatus(userId);
+  setItem<SyncStatusState>(userScopedKey(KEYS.SYNC_STATE, userId), {
     ...current,
     pendingSyncCount: current.pendingSyncCount + 1,
     lastSyncedAt: new Date().toLocaleTimeString()
   });
 }
 
-export function getSyncStatus(): SyncStatusState {
+export function getSyncStatus(userId?: string): SyncStatusState {
   const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
-  return getItem<SyncStatusState>(KEYS.SYNC_STATE, {
+  return getItem<SyncStatusState>(userScopedKey(KEYS.SYNC_STATE, userId), {
     isOnline,
     lastSyncedAt: new Date().toLocaleTimeString(),
     pendingSyncCount: 0,
@@ -319,7 +319,7 @@ export function getSyncStatus(): SyncStatusState {
   });
 }
 
-export function markSynced(): SyncStatusState {
+export function markSynced(userId?: string): SyncStatusState {
   const updated: SyncStatusState = {
     isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
     lastSyncedAt: new Date().toLocaleTimeString(),
@@ -327,7 +327,7 @@ export function markSynced(): SyncStatusState {
     syncMode: 'auto',
     cloudConnected: false
   };
-  setItem(KEYS.SYNC_STATE, updated);
+  setItem(userScopedKey(KEYS.SYNC_STATE, userId), updated);
   return updated;
 }
 
@@ -387,7 +387,7 @@ export function importAppDataJSON(jsonData: string, userId?: string): boolean {
     if (parsed.chat) setItem(userScopedKey(KEYS.CHAT, userId), parsed.chat);
     if (parsed.programmes && userId) setItem(`q_programmes_v1:${userId}`, parsed.programmes);
     if (parsed.premiumWorkspace && userId) setItem(workspaceKey(userId), parsed.premiumWorkspace);
-    markSynced();
+    markSynced(userId);
     window.dispatchEvent(new Event('q-backup-imported'));
     return true;
   } catch (err) {

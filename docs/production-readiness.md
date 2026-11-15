@@ -126,3 +126,13 @@ uses legacy persistence; this is not evidence of completed screen migration.
 Awaited UI saves, continuity/workspace/drafts, plaintext cleanup and normal
 application acceptance remain open. The additional API check is in the shared
 release gate.
+
+Legacy consumer account-switch regression: reflection reads/bookmarks and failed
+submission drafts now capture an explicit owner; submission also verifies that
+the returned session token belongs to that owner. Cancelled reads cannot merge
+the next account's local stories. Profile/guide/journal/mood pending-sync updates,
+backup restore and delayed backup sync actions use the same explicit owner as
+their data writes. Three targeted regression tests cover delayed fallback,
+existing pending counts in another account, bookmarks and restore. The check is
+included in the release gate. This closes another isolation gap in the currently
+used legacy consumers; it does not complete encrypted-storage migration.

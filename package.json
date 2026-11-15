@@ -5,6 +5,7 @@
   "type": "module",
   "packageManager": "npm@11.20.0",
   "scripts": {
+    "check:legacy-account-storage": "tsx --test scripts/check-legacy-account-storage.test.ts",
     "check:encrypted-app-storage": "tsx --test scripts/check-encrypted-app-storage.test.ts",
     "check:vault-browser": "playwright test --config playwright.vault.config.ts",
     "check:account-vault": "tsx --test scripts/check-account-vault.test.ts",

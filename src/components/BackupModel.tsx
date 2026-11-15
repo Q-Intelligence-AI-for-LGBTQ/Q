@@ -11,7 +11,7 @@ interface BackupModalProps {
 }
 
 export const BackupModal: React.FC<BackupModalProps> = ({ isOpen, userId, onClose, onDataImported }) => {
-  const [syncState, setSyncState] = useState<SyncStatusState>(getSyncStatus());
+  const [syncState, setSyncState] = useState<SyncStatusState>(() => getSyncStatus(userId));
   const [importText, setImportText] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -21,7 +21,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ isOpen, userId, onClos
   const handleManualSync = () => {
     setIsSyncing(true);
     setTimeout(() => {
-      const updated = markSynced();
+      const updated = markSynced(userId);
       setSyncState(updated);
       setIsSyncing(false);
     }, 800);

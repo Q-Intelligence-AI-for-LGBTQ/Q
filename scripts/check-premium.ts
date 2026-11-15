@@ -48,7 +48,7 @@ setStorageUser('account-a');
 assert.notEqual(getMemoryProfile().name,legacyProfile.name);
 saveMemoryProfile({...getMemoryProfile(),name:'Only account A'});
 const story = {...getLivedExperiences()[0], id:'private-account-a', title:'Only account A'};
-addLivedExperience(story);
+addLivedExperience(story, 'account-a');
 setStorageUser('account-b');
 assert.notEqual(getMemoryProfile().name,'Only account A');
 assert.equal(getLivedExperiences().some(item=>item.id===story.id),false);
