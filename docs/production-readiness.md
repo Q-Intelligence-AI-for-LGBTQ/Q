@@ -136,3 +136,16 @@ their data writes. Three targeted regression tests cover delayed fallback,
 existing pending counts in another account, bookmarks and restore. The check is
 included in the release gate. This closes another isolation gap in the currently
 used legacy consumers; it does not complete encrypted-storage migration.
+
+Journal screen cutover checkpoint: the local main app now mounts behind the
+account vault, with crisis/disguise controls outside the unlock boundary.
+Journal, mood and insights use encrypted records; saves wait for commits and
+retain entered fields on failure. Fourteen vault tests pass. The five existing
+Chrome boundary stories passed; the two new actual-component stories passed
+after correcting a whitespace-sensitive status assertion and giving the
+multi-reload story sufficient total time. They cover quota retry, no plaintext
+write, reload recovery, persisted deletion and exact mood-tag recovery. The
+mobile screenshot was inspected. TypeScript passes and the production build
+compiled the cutover. This is isolated browser evidence, not signed-in hosted
+acceptance. Backup, continuity, data-clear controls and other consumers still
+require migration; this intermediate branch must not be deployed.

@@ -131,3 +131,46 @@ test('an encrypted snapshot with a mismatched owner or unscoped values fails clo
   await setSecureRecord('q-account-vault-v1:account-c', { format: 1, owner: 'account-c', values: { q_journal_entries_v1: '[]' } }, passphrase);
   await assert.rejects(AccountVault.open('account-c', passphrase, 'unlock'), /invalid record/);
 });
+
+test('one-time migration commits data and markers together and never resurrects deleted encrypted records', async () => {
+  const records: Record<string, string> = { [journalA]: '["Original"]', [journalB]: '["Other account"]', q_journal_entries_v1: '["Unknown owner"]' };
+  const vault = await AccountVault.open('account-a', passphrase, 'create');
+  await vault.migratePlaintextOnce(sourceStorage(records), [journalA, moodA]);
+  await vault.removeItem(journalA);
+  vault.lock();
+  const reopened = await AccountVault.open('account-a', passphrase, 'unlock');
+  await reopened.migratePlaintextOnce(sourceStorage(records), [journalA, moodA]);
+  assert.equal(reopened.getItem(journalA), null);
+  assert.equal(reopened.getItem(moodA), null);
+  assert.equal(records[journalA], '["Original"]');
+  records[moodA] = '["Late legacy write"]';
+  await assert.rejects(reopened.migratePlaintextOnce(sourceStorage(records), [moodA]), /source changed after migration/);
+  assert.equal(reopened.getItem(moodA), null);
+  await assert.rejects(reopened.migratePlaintextOnce(sourceStorage(records), [journalB]), /does not belong/);
+});
+
+test('migration quota failure leaves no marker and a successful retry retains the original source', async () => {
+  const records = { [journalA]: '["Original"]' };
+  const vault = await AccountVault.open('account-a', passphrase, 'create');
+  const put = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = () => { throw new DOMException('Fixture quota', 'QuotaExceededError'); };
+  try { await assert.rejects(vault.migratePlaintextOnce(sourceStorage(records), [journalA]), { name: 'QuotaExceededError' }); }
+  finally { IDBObjectStore.prototype.put = put; }
+  assert.equal(vault.getItem('q_vault_migrations_v1:account-a'), null);
+  assert.equal(vault.getItem(journalA), null);
+  await vault.migratePlaintextOnce(sourceStorage(records), [journalA]);
+  assert.equal(vault.getItem(journalA), records[journalA]);
+  records[journalA] = '["Changed source"]';
+  await assert.rejects(vault.migratePlaintextOnce(sourceStorage(records), [journalA]), /source changed after migration/);
+  assert.equal(vault.getItem(journalA), '["Original"]');
+});
+
+test('a source edit during migration remains a conflict on subsequent unlocks', async () => {
+  const vault = await AccountVault.open('account-a', passphrase, 'create');
+  let reads = 0;
+  const source = { length: 1, key: () => journalA, getItem: () => ++reads === 1 ? '["Captured"]' : '["Concurrent edit"]' };
+  await assert.rejects(vault.migratePlaintextOnce(source, [journalA]), /source changed during migration/);
+  const reopened = await AccountVault.open('account-a', passphrase, 'unlock');
+  await assert.rejects(reopened.migratePlaintextOnce(source, [journalA]), /source changed after migration/);
+  assert.equal(reopened.getItem(journalA), '["Captured"]');
+});

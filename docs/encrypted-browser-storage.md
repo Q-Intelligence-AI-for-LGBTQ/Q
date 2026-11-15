@@ -88,12 +88,44 @@ The browser fixture's journal now uses this application API, including encrypted
 reload recovery. Nine focused API tests cover concurrency, captured inputs,
 locked/wrong-account denial, quota, atomic restore, malformed data recovery and
 unsafe imported links. Eleven vault tests, the five browser flows, TypeScript
-and the production build pass. The normal application screens still import the
-legacy `storage.ts`; their imports, awaited-save/error handling, continuity,
-Premium workspace and CRM draft integration must be cut over before enabling
-the vault in the normal app. Existing plaintext sources have not been removed.
+and the production build passed at that checkpoint. The journal consumer
+cutover below supersedes its integration status. Remaining imports, awaited
+saves, continuity, Premium workspace and CRM drafts still need migration before
+deployment. Existing plaintext sources have not been removed.
 
 ## Application migration still required
+
+### Journal consumer cutover in progress
+
+The local main-app tree now mounts behind `AccountVaultGate`. Its preparation
+migrates owner-scoped journal and mood categories before those screens mount.
+`JournalView`, `MoodTracker` and `JournalInsights` now read from the encrypted
+application API. Journal saves/deletes and mood check-ins await durable commits;
+failed saves retain entered fields. Mood tags and notes use an explicit save
+action rather than blur/timer callbacks. New journal entries are not marked
+cloud-synced, and journal/mood dates use the local calendar date.
+
+`AccountVault.migratePlaintextOnce` commits source data and migration fingerprints
+in one transaction, decrypts the committed snapshot for verification, and keeps
+every source. It records absent categories too, so deleting an encrypted entry
+cannot resurrect an older source on the next unlock. Changed retained sources
+cause a persistent conflict requiring recovery rather than silent overwrite.
+Unscoped records and other accounts are excluded. Fourteen vault tests include
+quota retry, deletion/reload and concurrent source changes.
+
+Two actual-component Chrome stories pass for journal and mood quota retry,
+retained inputs, encrypted reload recovery, deletion and recovered selected tags.
+The five existing boundary stories also pass. The mobile journal screenshot was
+inspected, and TypeScript and the production bundle compile. External services
+are isolated in these browser stories; they do not prove hosted authentication,
+cloud journal, Premium calculations or the complete signed-in app flow.
+
+**This branch remains an incomplete migration and must not be deployed yet.**
+Backup/restore, continuity/cloud application, data-clear controls, Premium
+workspace and the remaining personal consumers still use legacy persistence.
+They must be cut over so those features see and operate on the same encrypted
+journal/mood data. Plaintext cleanup and conflict-resolution/recovery UI remain
+required. The unlock boundary alone does not encrypt those remaining consumers.
 
 1. Add an account-bound unlock/setup lifecycle before sensitive records load.
    Explain the separate passphrase and key-loss consequences. Never persist the

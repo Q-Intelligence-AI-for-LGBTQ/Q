@@ -5,6 +5,8 @@ import { AccountVaultGate, useAccountVault } from '../../src/contexts/AccountVau
 import type { AccountVault } from '../../src/services/accountVault';
 import { getJournalEntries, saveJournalEntry } from '../../src/services/encryptedAppStorage';
 import '../../src/index.css';
+import { JournalView } from '../../src/components/JournalView';
+import { LanguageProvider } from '../../src/contexts/LanguageContext';
 
 declare global { interface Window { vaultFixtureHandles: AccountVault[] } }
 window.vaultFixtureHandles = [];
@@ -35,10 +37,15 @@ function Harness() {
     if (params.has('slow')) await new Promise(resolve => setTimeout(resolve, 1000));
     if (params.has('fail')) throw new Error('Fixture migration unavailable; source retained.');
     if (params.has('migrate')) await vault.copyPlaintext(localStorage);
+    if (params.has('journal')) await vault.migratePlaintextOnce(localStorage, [`q_journal_entries_v1:${vault.owner}`, `q_daily_mood_logs_v1:${vault.owner}`]);
   }
   return <><header className="p-4"><button type="button" onClick={() => setOwner(value => value === 'account-a' ? 'account-b' : 'account-a')}>Switch account</button></header>
     {crisis && <aside>Crisis support remains available</aside>}
-    {owner ? <AccountVaultGate owner={owner} prepare={prepare} onSignOut={() => setOwner(null)} onOpenCrisis={() => setCrisis(true)}><Workspace /></AccountVaultGate> : <main><h1>Signed out</h1></main>}
+    {owner ? <AccountVaultGate owner={owner} prepare={prepare} onSignOut={() => setOwner(null)} onOpenCrisis={() => setCrisis(true)}>{params.has('journal') ? <LanguageProvider><JournalWorkspace owner={owner} /></LanguageProvider> : <Workspace />}</AccountVaultGate> : <main><h1>Signed out</h1></main>}
   </>;
+}
+function JournalWorkspace({ owner }: { owner: string }) {
+  const { lock } = useAccountVault();
+  return <main><button type="button" onClick={lock}>Lock private data</button><JournalView userId={owner} /></main>;
 }
 createRoot(document.getElementById('root')!).render(<Harness />);

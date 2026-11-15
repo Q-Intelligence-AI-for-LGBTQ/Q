@@ -95,3 +95,68 @@ test('failed preparation preserves an unlockable vault and support remains reach
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Signed out' })).toBeVisible();
 });
+
+async function openJournal(page: Page) {
+  // Real journal components, with every external service isolated from live data.
+  await page.route(url => url.origin !== 'http://127.0.0.1:4178',
+    route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+  await page.goto(`${url}?journal=1`);
+  await page.getByLabel('Vault passphrase (required)').fill(phrase);
+  await page.getByLabel('Confirm passphrase (required)').fill(phrase);
+  await page.getByRole('button', { name: 'Create encrypted vault', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Q Private Journal & Mood' })).toBeVisible();
+}
+async function failNextCommit(page: Page) {
+  await page.evaluate(() => {
+    const original = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function () {
+      IDBObjectStore.prototype.put = original;
+      throw new DOMException('Fixture storage full', 'QuotaExceededError');
+    };
+  });
+}
+
+test('actual journal keeps failed-save text, retries once, and recovers the encrypted entry after reload', async ({ page }) => {
+  // This story includes setup, failed/retried encryption and two cold reloads.
+  test.setTimeout(120_000);
+  await openJournal(page);
+  await page.getByRole('button', { name: 'New Entry', exact: true }).click();
+  const form = page.getByRole('form', { name: 'New private reflection' });
+  await form.getByLabel('Title (required)', { exact: true }).fill('Encrypted reflection');
+  await form.getByLabel('Reflection Content (required)', { exact: true }).fill('Retained through a failed commit');
+  await failNextCommit(page);
+  await form.getByRole('button', { name: 'Save Private Entry', exact: true }).click();
+  await expect(form.getByRole('alert')).toContainText('Your text is still here');
+  await expect(form.getByLabel('Reflection Content (required)', { exact: true })).toHaveValue('Retained through a failed commit');
+  await form.getByRole('button', { name: 'Save Private Entry', exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Encrypted reflection', exact: true })).toHaveCount(1);
+  expect(await page.evaluate(() => localStorage.getItem('q_journal_entries_v1:account-a'))).toBeNull();
+  await page.reload(); await unlock(page);
+  await expect(page.getByText('Retained through a failed commit', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete Entry', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Encrypted reflection', exact: true })).toHaveCount(0);
+  await page.reload(); await unlock(page);
+  await expect(page.getByRole('heading', { name: 'Encrypted reflection', exact: true })).toHaveCount(0);
+});
+
+test('actual mood check-in saves selected tags explicitly and retains fields after quota failure', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openJournal(page);
+  await page.getByRole('button', { name: /Empowered/ }).click();
+  await page.getByRole('button', { name: '#Family', exact: true }).click();
+  await page.getByLabel('Daily mood note').fill('A private family note');
+  expect(await page.evaluate(() => localStorage.getItem('q_daily_mood_logs_v1:account-a'))).toBeNull();
+  await failNextCommit(page);
+  await page.getByRole('button', { name: 'Save Check-in', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Your check-in could not be saved' })).toBeVisible();
+  await expect(page.getByLabel('Daily mood note')).toHaveValue('A private family note');
+  await expect(page.getByRole('button', { name: '#Family', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Save Check-in', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /Saved/ })).toHaveText('Saved');
+  await page.reload(); await unlock(page);
+  await expect(page.getByLabel('Daily mood note')).toHaveValue('A private family note');
+  await expect(page.getByRole('button', { name: '#Family', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Today: Empowered', { exact: true })).toBeAttached();
+  await page.screenshot({ path: 'test-results/journal-encrypted-mobile.png', fullPage: true });
+});

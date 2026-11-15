@@ -4,7 +4,8 @@ const accountKeys = new Set([
   'q_user_profile_v1', 'q_life_guides_v1', 'q_lived_experiences_v1',
   'q_journal_entries_v1', 'q_chat_history_v1', 'q_daily_mood_logs_v1',
   'q_sync_state_v1', 'q_programmes_v1', 'q_premium_workspace_v1',
-  'q_continuity_v1', 'q_continuity_recovery', 'q_continuity_recovery_v1'
+  'q_continuity_v1', 'q_continuity_recovery', 'q_continuity_recovery_v1',
+  'q_vault_migrations_v1'
 ]);
 type Snapshot = { format: 1; owner: string; values: Record<string, string> };
 export type MigrationResult = { copied: string[]; retained: string[] };
@@ -127,6 +128,61 @@ export class AccountVault {
   modify(change: ChangeFactory): Promise<void> { return this.update(change); }
   setItem(key: string, text: string): Promise<void> { return this.setItems({ [key]: text }); }
   removeItem(key: string): Promise<void> { return this.setItems({ [key]: null }); }
+
+  // Mark the category even when no plaintext source exists. Once a consumer
+  // switches to the vault, retained legacy data must never resurrect on unlock.
+  // Source retention is deliberate: Web Storage cannot atomically compare and
+  // delete across tabs. Cleanup needs its own verified, quiescent workflow.
+  async migratePlaintextOnce(source: SourceStorage, keys: readonly string[]): Promise<void> {
+    this.assertUnlocked();
+    const marker = `q_vault_migrations_v1:${this.owner}`;
+    const requested = [...new Set(keys)];
+    for (const key of requested) { this.assertKey(key); if (key === marker) throw new Error('Invalid migration category.'); }
+    const captured: Record<string, string | null> = {};
+    for (const key of requested) captured[key] = source.getItem(key);
+    const fingerprint = async (text: string | null): Promise<string | null> => text === null ? null
+      : Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), byte => byte.toString(16).padStart(2, '0')).join('');
+    const stamps = Object.fromEntries(await Promise.all(requested.map(async key => [key, await fingerprint(captured[key])] as const)));
+    await this.modify(current => {
+      const migrated: unknown = JSON.parse(current[marker] ?? '{}');
+      if (!migrated || typeof migrated !== 'object' || Array.isArray(migrated) || !Object.entries(migrated).every(([key, stamp]) => key !== marker && isAccountPrivateKey(key, this.owner) && (stamp === null || typeof stamp === 'string' && /^[0-9a-f]{64}$/.test(stamp)))) {
+        throw new Error('The migration history is damaged. Keep a recovery copy.');
+      }
+      const completed = { ...migrated } as Record<string, string | null>;
+      const changes: Record<string, string> = {};
+      for (const key of requested) {
+        if (Object.hasOwn(completed, key)) {
+          if (captured[key] !== null && completed[key] !== stamps[key]) throw new Error('A retained plaintext source changed after migration. Export both copies before resolving this conflict.');
+          continue;
+        }
+        const text = captured[key];
+        if (text !== null) {
+          validateJSON(text);
+          if (current[key] !== undefined && current[key] !== text) throw new Error('Plaintext and encrypted copies differ. Export both copies before resolving this conflict.');
+          changes[key] = text;
+        }
+        completed[key] = stamps[key];
+      }
+      changes[marker] = JSON.stringify(completed);
+      return changes;
+    });
+    this.assertUnlocked();
+    const verified = await readSecureRecord<unknown>(this.recordKey, this.passphrase);
+    this.assertUnlocked();
+    if (!verified) throw new Error('The encrypted migration could not be verified. Keep the original data.');
+    const snapshot = validateSnapshot(verified.value, this.owner);
+    // No consumers mount before this verification. A newer tab revision is a
+    // conflict, even if it happens to contain an identical migration marker.
+    if (verified.revision !== this.revision || requested.some(key => !Object.hasOwn(JSON.parse(snapshot.values[marker] ?? '{}'), key))) {
+      this.stale = true;
+      throw new SecureStorageConflictError();
+    }
+    for (const key of requested) {
+      const text = source.getItem(key);
+      if (text !== null && await fingerprint(text) !== stamps[key]) throw new Error('A plaintext source changed during migration. Export both copies before resolving this conflict.');
+    }
+    this.assertUnlocked();
+  }
 
   // Stage a verified copy, never silently remove the plaintext source. The UI
   // must finish cleanup only after old plaintext-writing tabs are closed. A
