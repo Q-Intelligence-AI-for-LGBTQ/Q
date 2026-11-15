@@ -103,3 +103,16 @@ tests pass. TypeScript passes. This gate is now part of `check:release`.
 Application consumer migration is still incomplete; see
 [`encrypted-browser-storage.md`](encrypted-browser-storage.md). This evidence
 does not close the encryption or browser acceptance gates.
+
+Vault session/unlock checkpoint: eleven account-vault tests and five isolated
+real-Chrome flows pass. The tested boundary covers account-scoped handles,
+explicit setup vs unlock, locked reads/writes, stale tabs, queued migration
+conflicts, quota failures, preserved sources, mobile form validation/focus,
+reload recovery, account changes during preparation and support/sign-out
+access. TypeScript and the production build pass. CI installs Chromium and
+includes these checks in the shared release gate. The fixture is excluded
+from deployment uploads. The boundary is not yet connected to the production
+app's plaintext consumers, and copied plaintext is not yet removed; those
+remain required migration work rather than completed encryption evidence.
+The full dependency audit, including the pinned browser-test dependencies,
+reported zero vulnerabilities at this checkpoint.

@@ -14,6 +14,13 @@ Run application checks from the repository root using the commands in
 - `npm run check:secure-storage`: encrypted-record authentication, commit/abort,
   quota, revision conflicts and legacy ciphertext migration checks. This tests
   the persistence primitive; it does not prove application data is encrypted.
+- `npm run check:account-vault`: account ownership, immutable session handles,
+  locking, serialized writes, stale-tab conflicts and verified plaintext copies.
+- `npm run check:vault-browser`: isolated setup/unlock/lock/reload and account
+  switching tests. Uses installed Chrome on Windows and Playwright Chromium on
+  CI (`npx playwright install --with-deps chromium`); `PLAYWRIGHT_CHANNEL` can
+  override the browser channel. It runs a Vite-only fixture with synthetic data,
+  not the deployed application's signed-in journeys.
 
 - `npm run lint` and `npm run typecheck`: root TypeScript checks.
 - `npm run build`: frontend and Node server production build.

@@ -5,6 +5,8 @@
   "type": "module",
   "packageManager": "npm@11.20.0",
   "scripts": {
+    "check:vault-browser": "playwright test --config playwright.vault.config.ts",
+    "check:account-vault": "tsx --test scripts/check-account-vault.test.ts",
     "check:secure-storage": "tsx --test scripts/check-secure-storage.test.ts",
     "check:release": "node scripts/check-release.mjs",
     "check:staff-permissions": "tsx scripts/check-staff-permissions.ts",
@@ -64,6 +66,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.15",
+    "@playwright/test": "1.65.1",
     "@types/express": "^4.17.21",
     "@types/node": "^26.6.6",
     "@types/pg": "^8.20.3",

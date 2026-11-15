@@ -1,7 +1,9 @@
 # Encrypted browser storage migration
 
 This work is incomplete. `src/services/secureStorage.ts` is the asynchronous
-persistence primitive; application screens still use plaintext browser storage.
+persistence primitive. `accountVault.ts` and `AccountVaultContext.tsx` provide
+the account-bound session and unlock/setup boundary, but are not yet connected
+to the application screens, which still use plaintext browser storage.
 Do not describe current application records or exports as encrypted at rest.
 
 ## Verified persistence contract
@@ -32,6 +34,37 @@ the pinned test-only `fake-indexeddb` implementation. It verifies round-trips,
 randomized ciphertext, record/revision tampering, competing writers, stale
 saves/deletes, late transaction aborts, quota failures, wrong-key protection,
 legacy migration and malformed input. Browser engine tests remain required.
+
+## Account session and unlock boundary
+
+`AccountVault` permanently binds each handle to one owner. It rejects unscoped
+and other-account keys, explicitly distinguishes creation from unlocking, and
+never resets an existing vault after a wrong passphrase. Writes queue and update
+the memory cache only after commit. A stale tab stays blocked until the user
+opens a fresh handle. Lock revokes access, clears the handle's memory references
+and prevents queued writes. A transaction already in flight may finish for its
+original owner; it cannot populate the next account or revive a locked handle.
+JavaScript does not guarantee secure zeroization of strings in memory.
+
+`copyPlaintext` stages only keys owned by that account, decrypts the committed
+copy to verify it, and reports sources changed during copying. It does not
+remove plaintext. Differing encrypted/plaintext copies, malformed sources and
+an edit queued before migration fail rather than overwrite either version.
+Source cleanup and the actual application-consumer migration remain open.
+
+`AccountVaultGate` mounts its children only after unlock and optional migration
+preparation succeed. Wrong credentials and failed preparation retain a locked
+screen; owner changes/unmount revoke the old handle. It supports sign-out and
+crisis-support controls while locked. Do not mount it around current plaintext
+consumers and claim the migration is finished.
+
+15 November 2026: eleven account-vault tests and five isolated real-Chrome flow
+tests pass. The browser checks cover mobile setup, actual IndexedDB persistence
+through reload, wrong-key denial, confirmation validation/focus, keyboard order,
+show/hide, switching accounts during preparation, failed preparation and
+sign-out/support access. No uncaught page errors or network transmission of the
+fixture passphrase were observed. Mobile layout screenshots were inspected.
+These results validate the isolated boundary, not signed-in application flows.
 
 ## Application migration still required
 

@@ -1,0 +1,43 @@
+// Test-only entry point. No authentication, providers, analytics or live data.
+import React, { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { AccountVaultGate, useAccountVault } from '../../src/contexts/AccountVaultContext';
+import type { AccountVault } from '../../src/services/accountVault';
+import '../../src/index.css';
+
+declare global { interface Window { vaultFixtureHandles: AccountVault[] } }
+window.vaultFixtureHandles = [];
+function Workspace() {
+  const { vault, lock } = useAccountVault();
+  const key = `q_journal_entries_v1:${vault.owner}`;
+  const [text, setText] = useState(() => JSON.parse(vault.getItem(key) || '""'));
+  const [status, setStatus] = useState('');
+  async function save() {
+    setStatus('Saving');
+    try { await vault.setItem(key, JSON.stringify(text)); setStatus('Saved'); }
+    catch (error) { setStatus((error as Error).message); }
+  }
+  return <main className="p-6"><h1>Private workspace for {vault.owner}</h1>
+    <label htmlFor="journal">Journal fixture</label>
+    <textarea id="journal" value={text} onChange={event => setText(event.target.value)} />
+    <button type="button" onClick={() => void save()}>Save journal</button>
+    <button type="button" onClick={lock}>Lock private data</button>
+    <p role="status">{status}</p>
+  </main>;
+}
+function Harness() {
+  const [owner, setOwner] = useState<string | null>('account-a');
+  const [crisis, setCrisis] = useState(false);
+  const params = new URLSearchParams(location.search);
+  async function prepare(vault: AccountVault) {
+    window.vaultFixtureHandles.push(vault);
+    if (params.has('slow')) await new Promise(resolve => setTimeout(resolve, 1000));
+    if (params.has('fail')) throw new Error('Fixture migration unavailable; source retained.');
+    if (params.has('migrate')) await vault.copyPlaintext(localStorage);
+  }
+  return <><header className="p-4"><button type="button" onClick={() => setOwner(value => value === 'account-a' ? 'account-b' : 'account-a')}>Switch account</button></header>
+    {crisis && <aside>Crisis support remains available</aside>}
+    {owner ? <AccountVaultGate owner={owner} prepare={prepare} onSignOut={() => setOwner(null)} onOpenCrisis={() => setCrisis(true)}><Workspace /></AccountVaultGate> : <main><h1>Signed out</h1></main>}
+  </>;
+}
+createRoot(document.getElementById('root')!).render(<Harness />);

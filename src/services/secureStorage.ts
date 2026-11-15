@@ -89,6 +89,10 @@ export async function readSecureRecord<T>(recordKey: string, passphrase: string)
   const item = envelope(raw);
   return { value: await decrypt<T>(recordKey, item, passphrase), revision: item.version === 2 ? item.revision! : 0 };
 }
+export async function hasSecureRecord(recordKey: string): Promise<boolean> {
+  validateKey(recordKey);
+  return (await readEnvelope(recordKey)) !== null;
+}
 export async function getSecureRecord<T>(recordKey: string, passphrase: string): Promise<T | null> {
   return (await readSecureRecord<T>(recordKey, passphrase))?.value ?? null;
 }

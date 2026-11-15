@@ -1,0 +1,169 @@
+import { readSecureRecord, setSecureRecord, SecureStorageConflictError } from './secureStorage';
+
+const accountKeys = new Set([
+  'q_user_profile_v1', 'q_life_guides_v1', 'q_lived_experiences_v1',
+  'q_journal_entries_v1', 'q_chat_history_v1', 'q_daily_mood_logs_v1',
+  'q_sync_state_v1', 'q_programmes_v1', 'q_premium_workspace_v1',
+  'q_continuity_v1', 'q_continuity_recovery', 'q_continuity_recovery_v1'
+]);
+type Snapshot = { format: 1; owner: string; values: Record<string, string> };
+export type MigrationResult = { copied: string[]; retained: string[] };
+type SourceStorage = Pick<Storage, 'length' | 'key' | 'getItem'>;
+
+function validateOwner(owner: string) {
+  if (typeof owner !== 'string' || !/^[a-zA-Z0-9-]{1,128}$/.test(owner)) throw new Error('Invalid vault account.');
+}
+function validateJSON(text: string) {
+  try { JSON.parse(text); }
+  catch { throw new SyntaxError('A private record contains invalid JSON. Export a recovery copy before changing it.'); }
+}
+export function isAccountPrivateKey(key: string, owner: string): boolean {
+  if (typeof owner !== 'string' || !/^[a-zA-Z0-9-]{1,128}$/.test(owner) || typeof key !== 'string' || key.length > 512) return false;
+  const suffix = `:${owner}`;
+  return (key.endsWith(suffix) && accountKeys.has(key.slice(0, -suffix.length)))
+    || key.startsWith(`q-crm-draft-v1:${owner}:`) && key.length > `q-crm-draft-v1:${owner}:`.length;
+}
+function validateSnapshot(value: unknown, owner: string): Snapshot {
+  const record = value as Snapshot;
+  if (!record || typeof record !== 'object' || Array.isArray(record) || record.format !== 1 || record.owner !== owner || !record.values || typeof record.values !== 'object' || Array.isArray(record.values) || Object.keys(record.values).length > 1000 || Object.keys(record).some(key => !['format', 'owner', 'values'].includes(key))) {
+    throw new Error('The account vault is damaged or belongs to a different account. Keep a recovery copy.');
+  }
+  for (const [key, text] of Object.entries(record.values)) {
+    if (!isAccountPrivateKey(key, owner) || typeof text !== 'string') throw new Error('The account vault contains an invalid record. Keep a recovery copy.');
+    validateJSON(text);
+  }
+  return record;
+}
+
+// Each handle is permanently bound to one account. No global "current account"
+// is consulted by async callbacks, so a late A operation cannot write into B.
+export class AccountVault {
+  readonly owner: string;
+  private readonly recordKey: string;
+  private passphrase: string;
+  private values: Record<string, string>;
+  private revision: number;
+  private locked = false;
+  private stale = false;
+  private queue: Promise<void> = Promise.resolve();
+
+  private constructor(owner: string, passphrase: string, snapshot: Snapshot, revision: number) {
+    this.owner = owner;
+    this.recordKey = `q-account-vault-v1:${owner}`;
+    this.passphrase = passphrase;
+    this.values = { ...snapshot.values };
+    this.revision = revision;
+  }
+
+  static async open(owner: string, passphrase: string, mode: 'create' | 'unlock'): Promise<AccountVault> {
+    validateOwner(owner);
+    if (!['create', 'unlock'].includes(mode)) throw new Error('Choose whether to create or unlock the account vault.');
+    const key = `q-account-vault-v1:${owner}`;
+    const existing = await readSecureRecord<unknown>(key, passphrase);
+    if (existing) {
+      if (mode === 'create') throw new Error('An encrypted vault already exists. Unlock it or restore a recovery copy.');
+      return new AccountVault(owner, passphrase, validateSnapshot(existing.value, owner), existing.revision);
+    }
+    if (mode !== 'create') throw new Error('No encrypted vault was found. Restore a backup or explicitly create a new vault.');
+    const snapshot: Snapshot = { format: 1, owner, values: {} };
+    const revision = await setSecureRecord(key, snapshot, passphrase, 0);
+    return new AccountVault(owner, passphrase, snapshot, revision);
+  }
+
+  private assertUnlocked() {
+    if (this.locked) throw new Error('Unlock this account vault before accessing private records.');
+  }
+  private assertKey(key: string) {
+    if (!isAccountPrivateKey(key, this.owner)) throw new Error('This private record does not belong to the unlocked account.');
+  }
+  getItem(key: string): string | null {
+    this.assertUnlocked(); this.assertKey(key);
+    return this.values[key] ?? null;
+  }
+  // Callers must label this as plaintext if they export it to a file.
+  exportPlaintext(): Record<string, string> {
+    this.assertUnlocked();
+    return { ...this.values };
+  }
+
+  private async update(changes: Readonly<Record<string, string | null>>, expected?: Readonly<Record<string, string | null>>): Promise<void> {
+    this.assertUnlocked();
+    const copy = { ...changes };
+    for (const [key, text] of Object.entries(copy)) {
+      this.assertKey(key);
+      if (text !== null) {
+        if (typeof text !== 'string') throw new Error('Private records must contain JSON text.');
+        validateJSON(text);
+      }
+    }
+    const operation = this.queue.then(async () => {
+      this.assertUnlocked();
+      if (this.stale) throw new SecureStorageConflictError();
+      if (expected && Object.entries(expected).some(([key, text]) => (this.values[key] ?? null) !== text)) {
+        throw new Error('Private records changed while migration was queued. Export both copies before resolving this conflict.');
+      }
+      const next = { ...this.values };
+      for (const [key, text] of Object.entries(copy)) {
+        if (text === null) delete next[key]; else next[key] = text;
+      }
+      const snapshot = validateSnapshot({ format: 1, owner: this.owner, values: next }, this.owner);
+      try {
+        const revision = await setSecureRecord(this.recordKey, snapshot, this.passphrase, this.revision);
+        // A commit already in flight may finish for its original account after
+        // lock. Do not revive its memory cache, or expose it to another session.
+        if (!this.locked) { this.values = next; this.revision = revision; }
+      } catch (error) {
+        if (error instanceof SecureStorageConflictError) this.stale = true;
+        throw error;
+      }
+    });
+    this.queue = operation.catch(() => {});
+    await operation;
+  }
+  setItems(changes: Readonly<Record<string, string | null>>): Promise<void> { return this.update(changes); }
+  setItem(key: string, text: string): Promise<void> { return this.setItems({ [key]: text }); }
+  removeItem(key: string): Promise<void> { return this.setItems({ [key]: null }); }
+
+  // Stage a verified copy, never silently remove the plaintext source. The UI
+  // must finish cleanup only after old plaintext-writing tabs are closed. A
+  // source changed during migration is retained and reported for recovery.
+  async copyPlaintext(source: SourceStorage): Promise<MigrationResult> {
+    this.assertUnlocked();
+    const captured: Record<string, string> = {};
+    for (let index = 0; index < source.length; index++) {
+      const key = source.key(index);
+      if (!key || !isAccountPrivateKey(key, this.owner)) continue;
+      const text = source.getItem(key);
+      if (text === null) continue;
+      validateJSON(text);
+      captured[key] = text;
+    }
+    if (!Object.keys(captured).length) return { copied: [], retained: [] };
+    const expected: Record<string, string | null> = {};
+    for (const [key, text] of Object.entries(captured)) {
+      const existing = this.getItem(key);
+      if (existing !== null && existing !== text) throw new Error('Plaintext and encrypted copies differ. Export both copies before resolving this conflict.');
+      expected[key] = existing;
+    }
+    await this.update(captured, expected);
+    this.assertUnlocked();
+    // Decrypt the committed copy rather than treating the in-memory cache as
+    // migration evidence. No source deletion occurs on any failure.
+    const verified = await readSecureRecord<unknown>(this.recordKey, this.passphrase);
+    this.assertUnlocked();
+    if (!verified) throw new Error('The encrypted migration copy could not be verified. Keep the original data.');
+    const snapshot = validateSnapshot(verified.value, this.owner);
+    const copied: string[] = [], retained: string[] = [];
+    for (const [key, text] of Object.entries(captured)) {
+      if (snapshot.values[key] === text && source.getItem(key) === text) copied.push(key);
+      else retained.push(key);
+    }
+    return { copied, retained };
+  }
+
+  lock(): void {
+    this.locked = true;
+    this.passphrase = '';
+    this.values = {};
+  }
+}
