@@ -13,10 +13,17 @@ const checks = [
 ];
 const npm = process.env.npm_execpath;
 if (!npm) throw new Error('Run this gate with npm run check:release.');
-for (const check of checks) {
+const argumentsList=process.argv.slice(2);
+if(argumentsList.length>1 || argumentsList[0]&&!argumentsList[0].startsWith('--from='))throw new Error('Use --from=<check> to resume a gate after retaining its preceding results.');
+const from=argumentsList[0]?.slice('--from='.length);
+const start=from===undefined?0:checks.indexOf(from);
+if(start<0)throw new Error('Unknown release check to resume from.');
+const selected=checks.slice(start);
+if(from)console.log(`Resuming at ${from}; preceding results must be retained for the same application source.`);
+for (const check of selected) {
   console.log(`\nRelease gate: ${check}`);
   const result = spawnSync(process.execPath, [npm, 'run', check], { stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
-console.log(`\nPASS: all ${checks.length} isolated release gates. Hosted acceptance and recovery checks remain separate.`);
+console.log(`\nPASS: ${selected.length} isolated release gates${from?` (resumed at ${from})`:''}. Hosted acceptance and recovery checks remain separate.`);
