@@ -11,15 +11,14 @@ import { sendEmailChangeConfirmations } from '../supportMail.js';
 import { registerShopifyCrmRoutes } from './shopifyCrm.js';
 import { normalizeCrmEmailSignature } from '../../src/services/crmEmailSignature.js';
 import { buildCommunityNewsletter, deliverCommunityNewsletter } from '../communityNewsletter.js';
+import { createLaunchAvailabilityHandler } from '../launchAvailability.js';
 
 export const adminRouter = express.Router();
 
-adminRouter.get('/site-settings/launch', asyncHandler(async (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  const serviceSupabase = getServiceSupabase();
-  if (!serviceSupabase) return res.json({ enabled: false });
-  const { data } = await serviceSupabase.from('site_settings').select('value').eq('key', 'launch_override').maybeSingle();
-  return res.json({ enabled: data?.value === true });
+adminRouter.get('/site-settings/launch', createLaunchAvailabilityHandler(async () => {
+  const service = getServiceSupabase();
+  if (!service) return null;
+  return await service.from('site_settings').select('value').eq('key', 'launch_override').maybeSingle();
 }));
 
 export function getServiceSupabase() {

@@ -16,6 +16,8 @@ const ProfileView=React.lazy(()=>import('../../src/components/ProfileView').then
 import { PremiumProvider } from '../../src/contexts/PremiumContext';
 import { ThemeProvider } from '../../src/contexts/ThemeContext';
 import { ContinuityProvider, ContinuitySettings } from '../../src/contexts/ContinuityContext';
+import { useLaunchAvailability } from '../../src/hooks/useLaunchAvailability';
+import { LaunchAvailabilityNotice } from '../../src/components/LaunchAvailabilityNotice';
 
 declare global { interface Window { vaultFixtureHandles: AccountVault[] } }
 window.vaultFixtureHandles = [];
@@ -42,6 +44,7 @@ function Harness() {
   window.profileFixtureOwner = owner ?? undefined;
   const [crisis, setCrisis] = useState(false);
   const params = new URLSearchParams(location.search);
+  if (params.has('availability')) return <AvailabilityFixture />;
   async function prepare(vault: AccountVault) {
     window.vaultFixtureHandles.push(vault);
     if (params.has('slow')) await new Promise(resolve => setTimeout(resolve, 1000));
@@ -54,6 +57,11 @@ function Harness() {
     {crisis && <aside>Crisis support remains available</aside>}
     {owner ? <AccountVaultGate owner={owner} prepare={prepare} onSignOut={() => setOwner(null)} onOpenCrisis={() => setCrisis(true)}>{params.has('profile') ? <LanguageProvider><ProfileFixture owner={owner}/></LanguageProvider> : params.has('premium') ? <ThemeProvider><LanguageProvider><PremiumProvider userId={owner} upgrade={()=>{}}><ContinuityProvider><PremiumFixture /></ContinuityProvider></PremiumProvider></LanguageProvider></ThemeProvider> : params.has('journal') || params.has('chat') ? <LanguageProvider><JournalWorkspace owner={owner} /></LanguageProvider> : <Workspace />}</AccountVaultGate> : <main><h1>Signed out</h1></main>}
   </>;
+}
+function AvailabilityFixture() {
+  const state = useLaunchAvailability();
+  if (!state.resolved) return <LaunchAvailabilityNotice error={state.error} retry={state.retry} />;
+  return <main><h1>{state.enabled ? 'Fixture sign-in ready' : 'Fixture maintenance'}</h1><label>Unsent work<input /></label><button type="button" onClick={() => state.setEnabled(false)}>Set maintenance</button></main>;
 }
 function ProfileFixture({owner}:{owner:string}) {
   const {lock}=useAccountVault(); const noop=()=>{};

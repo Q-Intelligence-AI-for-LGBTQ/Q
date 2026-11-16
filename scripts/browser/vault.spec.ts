@@ -27,6 +27,82 @@ async function unlock(page: Page, value = phrase) {
   await page.getByRole('button', { name: 'Unlock private data', exact: true }).click();
 }
 
+test('availability waits for a real setting, supports keyboard retry and retains work during an outage', async ({ page }) => {
+  test.setTimeout(120_000);
+  let mode = 'pending'; let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/admin/site-settings/launch', async route => {
+    const captured = mode;
+    if (captured === 'pending') await pending;
+    if (captured === 'enabled' || captured === 'disabled') await route.fulfill({ json: { enabled: captured === 'enabled' } });
+    else await route.fulfill({ status: 503, json: { error: 'Fixture service unavailable' } });
+  });
+  await page.goto(`${url}?availability=1`);
+  await expect(page.getByRole('progressbar', { name: 'Checking app availability' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Fixture maintenance' })).toHaveCount(0);
+  await expect(page.getByLabel('Unsent work')).toHaveCount(0);
+  release();
+  await expect(page.getByRole('alert')).toContainText('App availability could not be checked');
+  await page.screenshot({ path: 'test-results/availability-retry-mobile.png', fullPage: true });
+  mode = 'enabled';
+  const retry = page.getByRole('button', { name: 'Try again', exact: true });
+  await retry.focus(); await retry.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Fixture sign-in ready' })).toBeVisible();
+  await page.getByLabel('Unsent work').fill('Do not discard this draft during a failed poll');
+  mode = 'error';
+  const failedPoll = page.waitForResponse(response => response.url().endsWith('/site-settings/launch') && response.status() === 503);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await failedPoll;
+  await expect(page.getByLabel('Unsent work')).toHaveValue('Do not discard this draft during a failed poll');
+  await expect(page.getByRole('heading', { name: 'Fixture maintenance' })).toHaveCount(0);
+  mode = 'disabled'; await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByRole('heading', { name: 'Fixture maintenance' })).toBeVisible();
+});
+
+test('superseded availability replies cannot undo a newer read or an explicit setting change', async ({ page }) => {
+  test.setTimeout(120_000);
+  let mode = 'old'; let releaseOld!: () => void, releaseNew!: () => void;
+  const oldGate = new Promise<void>(resolve => { releaseOld = resolve; });
+  const newGate = new Promise<void>(resolve => { releaseNew = resolve; });
+  let oldReceived!: () => void, newReceived!: () => void;
+  const oldRequest = new Promise<void>(resolve => { oldReceived = resolve; });
+  const newRequest = new Promise<void>(resolve => { newReceived = resolve; });
+  await page.route('**/api/v1/admin/site-settings/launch', async route => {
+    const captured = mode;
+    if (captured === 'old') { oldReceived(); await oldGate; }
+    if (captured === 'pending') { newReceived(); await newGate; }
+    await route.fulfill({ json: { enabled: captured !== 'old' } }).catch(() => {});
+  });
+  await page.goto(`${url}?availability=1`); await oldRequest;
+  mode = 'enabled'; await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByRole('heading', { name: 'Fixture sign-in ready' })).toBeVisible();
+  releaseOld();
+  await expect(page.getByRole('heading', { name: 'Fixture maintenance' })).toHaveCount(0);
+  mode = 'pending'; await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await newRequest;
+  await page.getByRole('button', { name: 'Set maintenance' }).click();
+  await expect(page.getByRole('heading', { name: 'Fixture maintenance' })).toBeVisible();
+  const completed = page.waitForResponse(response => response.url().endsWith('/site-settings/launch'));
+  releaseNew(); await completed;
+  await expect(page.getByRole('heading', { name: 'Fixture maintenance' })).toBeVisible();
+});
+
+test('an unavailable startup times out with retry instead of repeatedly cancelling itself or showing maintenance', async ({ page }) => {
+  test.setTimeout(120_000);
+  let calls = 0; let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/admin/site-settings/launch', async route => {
+    calls++; await blocked; await route.fulfill({ json: { enabled: true } }).catch(() => {});
+  });
+  await page.goto(`${url}?availability=1`);
+  await expect(page.getByRole('progressbar', { name: 'Checking app availability' })).toBeVisible();
+  await expect.poll(() => calls).toBe(1);
+  await expect(page.getByRole('alert')).toContainText('App availability could not be checked', { timeout: 25_000 });
+  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Fixture maintenance' })).toHaveCount(0);
+  expect(calls).toBe(1);
+  await page.screenshot({ path: 'test-results/availability-retry-mobile.png', fullPage: true });
+  release();
+});
+
 async function openProfile(page: Page) {
   await page.route(url => url.origin !== 'http://127.0.0.1:4178' && url.origin !== 'https://fixture.supabase.co', route => route.abort());
   await page.route('**/api/referrals/me', route => route.fulfill({ json: { currency: 'GBP', balanceMinor: 0, referrals: [] } }));

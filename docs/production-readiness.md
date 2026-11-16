@@ -255,3 +255,29 @@ EPERM; the normal build with local filesystem access passed). The shared
 release runner now includes this account check, bringing its total to 29 gates.
 No real account password, deletion, referral invitation or provider operation
 was used. Hosted signed-in acceptance and the remaining release gates stay open.
+
+16 November 2026, startup availability: the hosted database launch setting was
+confirmed enabled with an unchanged 10 November timestamp after the preview
+briefly showed maintenance. The public API previously mapped missing service
+configuration and query errors to `enabled:false`; the frontend also rendered
+maintenance before the first request completed and on failed polls.
+
+The endpoint now returns opaque, non-cacheable 503 errors for unavailable or
+malformed reads, while deliberate false/missing settings retain maintenance.
+The app shows an accessible checking/retry view until its first valid setting,
+without mounting the landing page/video prematurely. Failed subsequent polls
+retain the last known setting and mounted work. New reads and confirmed manual
+changes supersede older replies. Polls do not cancel an in-flight request before
+its 20-second deadline; timeout exposes retry directly even if fetch cancellation
+has not settled. CRM and the existing public support routes remain independent.
+
+The availability HTTP regression covers enabled, disabled, absent, malformed,
+query-error, thrown-error and missing-configuration responses. All 13 combined
+account/availability checks pass. Three real-Chrome stories pass for loading,
+keyboard retry, retained work, stale/manual-setting ordering and an actual
+20-second timeout. An initial virtual-clock timeout check was replaced after
+it exposed reliance on abort-promise settlement; the deadline now updates UI
+directly. Mobile retry layout was inspected. TypeScript and production build
+pass; browser fixtures are absent from production JavaScript. No hosted launch
+setting was changed. Full release CI and hosted verification must cover the
+resulting commit before this closes its release checkpoint.

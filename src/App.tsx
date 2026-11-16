@@ -28,6 +28,8 @@ import { LegalFooter } from './components/LegalFooter';
 import { AccountVaultGate } from './contexts/AccountVaultContext';
 import { AccountVault } from './services/accountVault';
 import { observeAccountIdentity } from './services/accountIdentity';
+import { useLaunchAvailability } from './hooks/useLaunchAvailability';
+import { LaunchAvailabilityNotice } from './components/LaunchAvailabilityNotice';
 import { deactivatePrivateVault, privateVaultOwner } from './services/privatePersistence';
 
 function getSyncStatus():SyncStatusState {
@@ -129,7 +131,7 @@ export default function App() {
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
   const [crmAccessChecked, setCrmAccessChecked] = useState(false);
   const [isProgrammeCourseOpen, setIsProgrammeCourseOpen] = useState(false);
-  const [launchEnabled, setLaunchEnabled] = useState(false);
+  const { enabled: launchEnabled, setEnabled: setLaunchEnabled, resolved: launchResolved, error: launchError, retry: retryLaunch } = useLaunchAvailability();
   const [previewUserId, setPreviewUserId] = useState<string | null>(null);
   const [previewSignInUserId, setPreviewSignInUserId] = useState<string | null>(() => {
     try { return window.sessionStorage.getItem(previewSignInUserIdKey); }
@@ -152,23 +154,6 @@ export default function App() {
   const isChatRoute = typeof window !== 'undefined' && ['/crm/chat', '/admin/crm/chat'].includes(window.location.pathname);
   const isOnlineUsersRoute = typeof window !== 'undefined' && ['/crm/online', '/admin/crm/online'].includes(window.location.pathname);
   const isDeveloperRoute = typeof window !== 'undefined' && window.location.pathname === '/developer';
-
-  useEffect(() => {
-    let cancelled = false;
-    const refreshLaunch = async () => {
-      try {
-        const response = await fetch('/api/v1/admin/site-settings/launch', { cache: 'no-store' });
-        const data = response.ok ? await response.json() : null;
-        if (!cancelled) setLaunchEnabled(data?.enabled === true);
-      } catch {
-        if (!cancelled) setLaunchEnabled(false);
-      }
-    };
-    void refreshLaunch();
-    const timer = window.setInterval(refreshLaunch, 15_000);
-    window.addEventListener('focus', refreshLaunch);
-    return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener('focus', refreshLaunch); };
-  }, []);
 
   const startPreview = async () => {
     const supabase = getSupabaseClient();
@@ -507,6 +492,7 @@ export default function App() {
     );
   }
 
+  if (!launchResolved && !previewActive) return <><StatusPageButton /><LaunchAvailabilityNotice error={launchError} retry={retryLaunch} /></>;
   if (!isAppRoute) return <><StatusPageButton /><div className="fixed right-4 top-4 z-50"><LanguageSelector compact /></div><LandingPage launchEnabled={launchEnabled} /><button onClick={enableCamouflage} className="fixed left-4 top-20 z-[110] min-h-11 rounded-lg bg-slate-800 px-3 py-2 text-xs text-white shadow-md">{t('disguise')} <span className="q-fixed-label">(Alt+M)</span></button></>;
 
   if (!currentUser) {
