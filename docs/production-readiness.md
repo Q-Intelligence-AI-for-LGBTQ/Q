@@ -235,3 +235,23 @@ reload, and changed-source/account-switch recovery). The mobile recovery render
 was inspected. TypeScript and the production build passed. These are isolated
 browser/storage checks, not hosted signed-in acceptance; CRM drafts, general
 source cleanup, key-loss/eviction recovery and the live provider gates remain open.
+
+16 November 2026, profile/account request isolation: profile upserts and Auth
+metadata/password updates now use the verified owner's captured access token.
+They reject mismatched sessions, insecure/lookalike project origins and redirects.
+Vault lock, account changes and unmount cancel pending profile/privacy/referral
+requests; late responses cannot invoke another account's UI callbacks. Failed
+profile commits/password requests retain inputs, and late profile reads cannot
+replace new edits. Both supported server privacy levels now load correctly.
+
+Account startup refreshes display identity with the session's explicit JWT,
+without rewriting the SDK cache. Superseded initial sessions, old identity
+responses and responses predating a successful profile save are ignored.
+Twelve focused account request/identity tests and two actual-component Chrome
+stories passed. The extended profile story also verified high-privacy reload
+and was rerun successfully; its mobile render was inspected. TypeScript and
+the production build passed (the initial sandboxed build hit worker realpath
+EPERM; the normal build with local filesystem access passed). The shared
+release runner now includes this account check, bringing its total to 29 gates.
+No real account password, deletion, referral invitation or provider operation
+was used. Hosted signed-in acceptance and the remaining release gates stay open.

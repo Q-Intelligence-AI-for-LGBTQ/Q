@@ -26,6 +26,98 @@ async function unlock(page: Page, value = phrase) {
   await page.getByLabel('Vault passphrase (required)').fill(value);
   await page.getByRole('button', { name: 'Unlock private data', exact: true }).click();
 }
+
+async function openProfile(page: Page) {
+  await page.route(url => url.origin !== 'http://127.0.0.1:4178' && url.origin !== 'https://fixture.supabase.co', route => route.abort());
+  await page.route('**/api/referrals/me', route => route.fulfill({ json: { currency: 'GBP', balanceMinor: 0, referrals: [] } }));
+  await page.goto(`${url}?profile=1`);
+  await page.getByLabel('Vault passphrase (required)').fill(phrase);
+  await page.getByLabel('Confirm passphrase (required)').fill(phrase);
+  await page.getByRole('button', { name: 'Create encrypted vault', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Personal context', exact: true })).toBeVisible();
+}
+
+test('actual profile retains failed encrypted saves and password edits, then retries using only its account token', async ({ page }) => {
+  test.setTimeout(180_000);
+  const requests: string[] = []; let passwordAttempts = 0; let reads = 0;
+  await page.route('**/__fixture/profile/read?*', route => route.fulfill({ json: reads++ === 0 ? null : { privacy_level: 'high' } }));
+  await page.route('https://fixture.supabase.co/rest/v1/profiles?on_conflict=id', route => {
+    expect(route.request().headers().authorization).toBe('Bearer fixture-token-account-a');
+    expect(route.request().postDataJSON().id).toBe('account-a'); requests.push('profile');
+    return route.fulfill({ status: 204 });
+  });
+  await page.route('https://fixture.supabase.co/auth/v1/user', route => {
+    expect(route.request().headers().authorization).toBe('Bearer fixture-token-account-a');
+    const body = route.request().postDataJSON(); requests.push(body.password ? 'password' : 'metadata');
+    if (body.password && passwordAttempts++ === 0) return route.fulfill({ status: 422, json: { error_code: 'weak_password', msg: body.password } });
+    return route.fulfill({ json: { id: 'account-a', email: 'account-a@example.test', user_metadata: body.data ?? {} } });
+  });
+  await openProfile(page);
+  await page.getByLabel('Preferred name').fill('Profile retained after quota');
+  await page.getByLabel('Identity notes').fill('Private profile note');
+  await page.getByRole('button', { name: 'standard', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'standard', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await failNextCommit(page);
+  await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Your profile could not be saved');
+  await expect(page.getByLabel('Preferred name')).toHaveValue('Profile retained after quota');
+  await expect(page.getByLabel('Identity notes')).toHaveValue('Private profile note');
+  expect(requests).toEqual([]);
+  await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Profile saved securely.');
+  expect(requests).toEqual(['profile', 'metadata']);
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain('Private profile note');
+  await page.reload(); await unlock(page);
+  await expect(page.getByLabel('Preferred name')).toHaveValue('Profile retained after quota');
+  await expect(page.getByRole('button', { name: 'high', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const password = 'Isolated password fixture 123';
+  await page.getByLabel('New password', { exact: true }).fill(password);
+  await page.getByLabel('Confirm password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Update password', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Use a stronger password and try again.');
+  await expect(page.getByLabel('New password', { exact: true })).toHaveValue(password);
+  await expect(page.getByLabel('Confirm password', { exact: true })).toHaveValue(password);
+  await page.getByRole('button', { name: 'Update password', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Password changed.');
+  await expect(page.getByLabel('New password', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Confirm password', { exact: true })).toHaveValue('');
+  await page.screenshot({ path: 'test-results/profile-encrypted-mobile.png', fullPage: true });
+});
+
+test('late profile reads preserve typed edits and account switching cancels a pending password update', async ({ page }) => {
+  test.setTimeout(180_000);
+  let releaseRead!: () => void; const readGate = new Promise<void>(resolve => { releaseRead = resolve; });
+  await page.route('**/__fixture/profile/read?*', async route => {
+    if (new URL(route.request().url()).searchParams.get('owner') === 'account-a') {
+      await readGate; await route.fulfill({ json: { preferred_name: 'Stale server profile' } });
+    } else await route.fulfill({ json: null });
+  });
+  let releasePassword!: () => void; const passwordGate = new Promise<void>(resolve => { releasePassword = resolve; });
+  let received!: () => void; const passwordReceived = new Promise<void>(resolve => { received = resolve; });
+  await page.route('https://fixture.supabase.co/auth/v1/user', async route => {
+    expect(route.request().headers().authorization).toBe('Bearer fixture-token-account-a');
+    received(); await passwordGate;
+    await route.fulfill({ json: { id: 'account-a' } }).catch(() => {});
+  });
+  await openProfile(page);
+  await page.getByLabel('Preferred name').fill('New unsaved draft');
+  const readDone = page.waitForResponse(response => response.url().includes('/__fixture/profile/read?'));
+  releaseRead(); await readDone;
+  await expect(page.getByLabel('Preferred name')).toHaveValue('New unsaved draft');
+  await page.getByLabel('New password', { exact: true }).fill('Isolated password fixture 123');
+  await page.getByLabel('Confirm password', { exact: true }).fill('Isolated password fixture 123');
+  await page.getByRole('button', { name: 'Update password', exact: true }).click(); await passwordReceived;
+  const failed = page.waitForEvent('requestfailed', { predicate: request => request.url() === 'https://fixture.supabase.co/auth/v1/user' });
+  await page.getByRole('button', { name: 'Switch account', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Protect your private data' })).toBeVisible();
+  await failed; releasePassword();
+  await page.getByLabel('Vault passphrase (required)').fill(phrase);
+  await page.getByLabel('Confirm passphrase (required)').fill(phrase);
+  await page.getByRole('button', { name: 'Create encrypted vault', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Fixture account-b', exact: true })).toBeVisible();
+  await expect(page.getByLabel('New password', { exact: true })).toHaveValue('');
+  expect(await page.evaluate(() => window.profileFixtureChanges ?? [])).toEqual([]);
+});
 test('mobile setup, committed edit, lock and reload recovery use real browser storage', async ({ page }) => {
   await page.goto(url);
   await create(page);

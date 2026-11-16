@@ -12,6 +12,7 @@ import { SecuritySettingsModal } from '../../src/components/SecuritySettingsModa
 const QAssistantView = React.lazy(() => import('../../src/components/QAssistantView').then(module => ({ default:module.QAssistantView })));
 const GuidedProgrammes=React.lazy(()=>import('../../src/components/GuidedProgrammes').then(module=>({default:module.GuidedProgrammes})));
 const PremiumWorkspace=React.lazy(()=>import('../../src/components/PremiumWorkspace'));
+const ProfileView=React.lazy(()=>import('../../src/components/ProfileView').then(module=>({default:module.ProfileView})));
 import { PremiumProvider } from '../../src/contexts/PremiumContext';
 import { ThemeProvider } from '../../src/contexts/ThemeContext';
 import { ContinuityProvider, ContinuitySettings } from '../../src/contexts/ContinuityContext';
@@ -38,6 +39,7 @@ function Workspace() {
 }
 function Harness() {
   const [owner, setOwner] = useState<string | null>('account-a');
+  window.profileFixtureOwner = owner ?? undefined;
   const [crisis, setCrisis] = useState(false);
   const params = new URLSearchParams(location.search);
   async function prepare(vault: AccountVault) {
@@ -50,8 +52,12 @@ function Harness() {
   }
   return <><header className="p-4"><button type="button" onClick={() => setOwner(value => value === 'account-a' ? 'account-b' : 'account-a')}>Switch account</button></header>
     {crisis && <aside>Crisis support remains available</aside>}
-    {owner ? <AccountVaultGate owner={owner} prepare={prepare} onSignOut={() => setOwner(null)} onOpenCrisis={() => setCrisis(true)}>{params.has('premium') ? <ThemeProvider><LanguageProvider><PremiumProvider userId={owner} upgrade={()=>{}}><ContinuityProvider><PremiumFixture /></ContinuityProvider></PremiumProvider></LanguageProvider></ThemeProvider> : params.has('journal') || params.has('chat') ? <LanguageProvider><JournalWorkspace owner={owner} /></LanguageProvider> : <Workspace />}</AccountVaultGate> : <main><h1>Signed out</h1></main>}
+    {owner ? <AccountVaultGate owner={owner} prepare={prepare} onSignOut={() => setOwner(null)} onOpenCrisis={() => setCrisis(true)}>{params.has('profile') ? <LanguageProvider><ProfileFixture owner={owner}/></LanguageProvider> : params.has('premium') ? <ThemeProvider><LanguageProvider><PremiumProvider userId={owner} upgrade={()=>{}}><ContinuityProvider><PremiumFixture /></ContinuityProvider></PremiumProvider></LanguageProvider></ThemeProvider> : params.has('journal') || params.has('chat') ? <LanguageProvider><JournalWorkspace owner={owner} /></LanguageProvider> : <Workspace />}</AccountVaultGate> : <main><h1>Signed out</h1></main>}
   </>;
+}
+function ProfileFixture({owner}:{owner:string}) {
+  const {lock}=useAccountVault(); const noop=()=>{};
+  return <main><button type="button" onClick={lock}>Lock private data</button><React.Suspense fallback={<p>Loading profile…</p>}><ProfileView currentUser={{id:owner,name:`Fixture ${owner}`,email:`${owner}@example.test`}} onUserChanged={user=>{(window.profileFixtureChanges??=[]).push(user.id);}} onOpenAccount={noop} onOpenBackup={noop} onOpenSecurity={noop} onOpenSubscription={noop} onSignOut={lock}/></React.Suspense></main>;
 }
 function PremiumFixture(){
   const {lock,vault}=useAccountVault();const mode=new URLSearchParams(location.search).get('premium');

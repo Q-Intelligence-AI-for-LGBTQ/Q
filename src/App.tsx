@@ -1,7 +1,7 @@
 import CrmWorkspace, {crmViews} from './components/CrmWorkspace';
 import { CrmDraftProvider, clearCrmDrafts } from './contexts/CrmDraftContext';
 import CrmNotifications from './components/CrmNotifications';
-import React, { Suspense, lazy, useCallback, useState, useEffect } from 'react';
+import React, { Suspense, lazy, useCallback, useState, useEffect, useRef } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Navbar, ActiveTab } from './components/Navbar';
 import { CrisisModal } from './components/CrisisModel';
@@ -27,6 +27,7 @@ import { setStorageUser } from './services/storage';
 import { LegalFooter } from './components/LegalFooter';
 import { AccountVaultGate } from './contexts/AccountVaultContext';
 import { AccountVault } from './services/accountVault';
+import { observeAccountIdentity } from './services/accountIdentity';
 import { deactivatePrivateVault, privateVaultOwner } from './services/privatePersistence';
 
 function getSyncStatus():SyncStatusState {
@@ -138,6 +139,7 @@ export default function App() {
 
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'signup'>('login');
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const identityObserver = useRef<ReturnType<typeof observeAccountIdentity> | null>(null);
   const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
   const previewActive = !!currentUser && previewUserId === currentUser.id;
   const isAppRoute = previewActive || (launchEnabled && isViewAppRequest());
@@ -330,17 +332,12 @@ export default function App() {
       }
     };
 
-    // Get current session
-    supabase.auth.getSession().then(({ data }) => {
-      applySession(data.session);
-    });
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      applySession(session);
-    });
+    const observer = observeAccountIdentity(supabase, applySession, user => setCurrentUser(mapSupabaseUser(user)));
+    identityObserver.current = observer;
 
     return () => {
-      authListener.subscription.unsubscribe();
+      observer.unsubscribe();
+      if (identityObserver.current === observer) identityObserver.current = null;
     };
   }, []);
 
@@ -580,7 +577,7 @@ export default function App() {
             {!isAdminPanelOpen && activeTab === 'profile' && (
               <ProfileView
                 currentUser={currentUser}
-                onUserChanged={(user) => setCurrentUser(user)}
+                onUserChanged={(user) => { if (identityObserver.current?.invalidate(user.id)) setCurrentUser(user); }}
                 onOpenAccount={() => {
                   setAuthInitialMode('login');
                   setIsAuthOpen(true);
