@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "npm@11.20.0",
   "scripts": {
-    "check:account-requests": "tsx --test scripts/check-account-requests.test.ts scripts/check-account-identity.test.ts scripts/check-launch-availability.test.ts",
+    "check:account-requests": "tsx --test scripts/check-account-requests.test.ts scripts/check-account-identity.test.ts scripts/check-launch-availability.test.ts scripts/check-database-function-hardening.test.ts",
     "check:private-workspaces": "tsx --test scripts/check-private-workspaces.test.ts",
     "check:legacy-account-storage": "tsx --test scripts/check-legacy-account-storage.test.ts",
     "check:encrypted-app-storage": "tsx --test scripts/check-encrypted-app-storage.test.ts",

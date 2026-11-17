@@ -281,3 +281,22 @@ directly. Mobile retry layout was inspected. TypeScript and production build
 pass; browser fixtures are absent from production JavaScript. No hosted launch
 setting was changed. Full release CI and hosted verification must cover the
 resulting commit before this closes its release checkpoint.
+
+17 November 2026: commit `ed13f3a` passed all 29 Application CI release gates,
+including 21 browser stories. After refreshing the expired local Vercel OIDC
+token through an ignored development-environment file, the hosted personal/CRM
+entrypoint check passed, including synthetic invalid-credentials handling,
+database/auth health and anonymous admin denial. The diagnostic now rejects
+protection-page redirects before interacting with login fields and supports a
+fresh environment file without changing deployment protection.
+
+The hosted database advisory review found two mutable function search paths
+and an unused legacy admin helper that trusts editable user metadata. A CLI-
+generated migration now uses canonical protected roles, restricts the legacy
+helper to service callers, fixes search paths and removes client RPC grants
+from the signup trigger. Fourteen account/availability/database tests and
+TypeScript pass, including signup-trigger and self-service role-escalation
+regressions. No hosted DDL has yet been applied. See
+`database-security-review.md` for reviewed intentional predicates and remaining
+advisories. Real signed-in acceptance is being arranged with the user's test
+accounts; production deployment and the other listed gates remain open.

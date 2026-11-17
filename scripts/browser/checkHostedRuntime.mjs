@@ -5,8 +5,7 @@ import { chromium } from '@playwright/test';
 
 const target=new URL(process.argv[2]);
 if(target.protocol!=='https:'||!target.hostname.endsWith('-shw-digital.vercel.app'))throw new Error('Use the verified Q preview URL.');
-const environment=parse(await readFile('.env.local','utf8'));
-const oidc=environment.VERCEL_OIDC_TOKEN;
+const oidc=process.env.VERCEL_OIDC_TOKEN||parse(await readFile(process.argv[3]||'.env.local','utf8')).VERCEL_OIDC_TOKEN;
 if(!oidc)throw new Error('A short-lived project OIDC token is required.');
 const browser=await chromium.launch({channel:process.platform==='win32'?'chrome':undefined,headless:true});
 const context=await browser.newContext({viewport:{width:390,height:844}});
@@ -17,6 +16,8 @@ try{
   for(const path of ['/app','/crm']){
     const response=await page.goto(new URL(path,target).href,{waitUntil:'domcontentloaded',timeout:60000});
     console.log(JSON.stringify({checking:path,status:response?.status(),currentPath:new URL(page.url()).pathname}));
+    const actual=new URL(page.url());
+    if(actual.origin!==target.origin||actual.pathname!==path)throw new Error('Preview protection redirected this check. Refresh the project OIDC token before testing sign-in.');
     if(path==='/crm'){
       await page.getByRole('button',{name:'Sign in with Microsoft',exact:true}).waitFor({state:'visible',timeout:30000});
       const reject=page.getByRole('button',{name:'Reject analytics',exact:true});if(await reject.count())await reject.click();
