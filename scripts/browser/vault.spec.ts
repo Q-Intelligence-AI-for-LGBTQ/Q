@@ -6,6 +6,38 @@ import { programmes } from '../../server/premium-domain';
 const phrase = 'Browser fixture passphrase 123';
 const url = '/scripts/browser/vault.html';
 const browserErrors = new WeakMap<Page, string[]>();
+test('mobile tools menu and disclosures support keyboard, preserve drafts, and expand on desktop', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(target => target.origin !== 'http://127.0.0.1:4178', route => route.abort());
+  await page.goto(`${url}?mobile=1`);
+  const menu = page.locator('summary').filter({ hasText: 'Tools' });
+  await expect(page.getByRole('navigation', { name: 'Mobile tools' })).not.toBeVisible();
+  await menu.focus(); await menu.press('Enter');
+  const navigation = page.getByRole('navigation', { name: 'Mobile tools' });
+  await expect(navigation).toBeVisible();
+  await navigation.getByRole('button', { name: 'Private Journal', exact: true }).click();
+  await expect(menu).toBeFocused(); await expect(navigation).not.toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mobile tools fixture: journal' })).toBeVisible();
+  await menu.press('Enter'); await navigation.getByRole('button', { name: 'Life Guides', exact: true }).focus();
+  await page.keyboard.press('Escape'); await expect(menu).toBeFocused(); await expect(navigation).not.toBeVisible();
+  for (const title of ['Life Guide example', 'Guided programme example', 'Peer Knowledge example']) {
+    const button = page.getByRole('button', { name: title, exact: true });
+    const input = page.getByLabel(`${title} draft`);
+    await expect(button).toHaveAttribute('aria-expanded', 'false'); await expect(input).not.toBeVisible();
+    await button.focus(); await button.press('Space'); await expect(input).toBeVisible();
+    await input.fill('Retain this draft'); await button.click(); await expect(input).not.toBeVisible();
+    await button.click(); await expect(input).toHaveValue('Retain this draft'); await button.click();
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/mobile-tools-collapsed.png', fullPage: true });
+  await menu.click(); await page.screenshot({ path: 'test-results/mobile-tools-menu.png', fullPage: true }); await menu.click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(menu).not.toBeVisible();
+  for (const title of ['Life Guide example', 'Guided programme example', 'Peer Knowledge example']) await expect(page.getByLabel(`${title} draft`)).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
 test.beforeEach(async ({ page }) => {
   const errors: string[] = []; browserErrors.set(page, errors);
   page.on('pageerror', error => errors.push(error.message));
@@ -553,7 +585,7 @@ test('encrypted premium workspace keeps a failed draft and recovers an explicitl
 test('encrypted programme answers retain failed edits and save completion across reload',async({page})=>{
   test.setTimeout(180_000);await openPremium(page,'programmes');
   const course=programmes[0];
-  const choose=async()=>{await page.getByRole('button').filter({hasText:course.title}).first().click();await page.getByRole('button').filter({hasText:course.sessions[0].title}).first().click();};
+  const choose=async()=>{const disclosure=page.getByRole('button',{name:course.title,exact:true});if(await disclosure.isVisible())await disclosure.click();await page.getByRole('button',{name:`Open programme ${course.title}`,exact:true}).click();await page.getByRole('button').filter({hasText:course.sessions[0].title}).first().click();};
   await choose();await page.getByRole('textbox').first().fill('Private programme fixture answer');
   await page.getByRole('button',{name:'Complete step',exact:true}).click();
   expect(await page.evaluate(()=>window.vaultFixtureHandles[0].getItem('q_programmes_v1:account-a'))).toBeNull();

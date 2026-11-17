@@ -170,7 +170,7 @@ export function GuidedProgrammes({ onCourseOpenChange }: { onCourseOpenChange?: 
               const pct = item.sessions.length ? Math.round((itemProgress / item.sessions.length) * 100) : 0;
               return (
                 <MobileDisclosure key={item.id} title={item.title} className={`${viewAll ? '' : 'sm:w-72 sm:shrink-0 sm:snap-start'} rounded-xl border border-violet-200 bg-white p-4 text-slate-950 shadow-sm dark:border-violet-500/60 dark:bg-slate-900 dark:text-slate-100`}>
-                <button type="button" onClick={() => { setSelected(item.id); setStep(0); setPageSection('overview'); }} className="w-full rounded-lg text-left transition hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-violet-600 dark:hover:bg-slate-800">
+                <button type="button" aria-label={`Open programme ${item.title}`} onClick={() => { setSelected(item.id); setStep(0); setPageSection('overview'); }} className="w-full rounded-lg text-left transition hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-violet-600 dark:hover:bg-slate-800">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-lg bg-violet-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-violet-800 dark:bg-violet-500/15 dark:text-violet-100"><BookOpen className="h-3.5 w-3.5" /> Course</span>
                     <span className="text-xs font-bold text-slate-500 dark:text-slate-300">{item.sessions.length} steps</span>
