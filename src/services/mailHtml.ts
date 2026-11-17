@@ -1,14 +1,16 @@
 import DOMPurify from 'dompurify';
+import { emailFormattingStyle } from './emailFormatting';
 
 // Mail is untrusted: allow ordinary content, never scripts, forms or event handlers.
 export function renderMailHtml(content: string, images: Record<string, string> = {}): string {
   const html = DOMPurify.sanitize(content, {
     ALLOWED_URI_REGEXP: /^(https?:|mailto:|tel:|cid:|data:image\/(png|jpeg|gif|webp);base64,)/i,
     ALLOWED_TAGS: ['p', 'div', 'span', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'blockquote', 'pre', 'code', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'h1', 'h2', 'h3', 'h4', 'hr', 'a', 'img'],
-    ALLOWED_ATTR: ['colspan', 'rowspan', 'href', 'src', 'alt', 'title', 'width', 'height'],
+    ALLOWED_ATTR: ['colspan', 'rowspan', 'href', 'src', 'alt', 'title', 'width', 'height', 'style'],
     ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
   });
   const document = new DOMParser().parseFromString(html, 'text/html');
+  for (const element of document.querySelectorAll('[style]')) element.setAttribute('style', emailFormattingStyle(element.getAttribute('style') || ''));
   for (const link of document.querySelectorAll('a')) {
     if (!/^(https?:\/\/|mailto:|tel:)/i.test(link.getAttribute('href') || '')) link.removeAttribute('href');
     link.setAttribute('target', '_blank');

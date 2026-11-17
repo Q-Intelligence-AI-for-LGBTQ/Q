@@ -1,7 +1,8 @@
 import { mailConfig, mailRecipients, Microsoft365MailClient } from './microsoft365Mail.js';
+import { renderCrmEmailHtml, type CrmEmailSignature } from '../src/services/crmEmailSignature.js';
 
 // Send only a generic notice and link; request subjects, replies, and internal notes stay in Q.
-export async function sendSupportEmail(email: string, link: string, fetcher: typeof fetch = fetch): Promise<void> {
+export async function sendSupportEmail(email: string, link: string, fetcher: typeof fetch = fetch, signature?: CrmEmailSignature): Promise<void> {
   const config = mailConfig();
   if (!config) throw new Error('SUPPORT_MAIL_UNAVAILABLE');
   const mailbox = config.mailboxId;
@@ -10,7 +11,8 @@ export async function sendSupportEmail(email: string, link: string, fetcher: typ
   const matching = (Array.isArray(accounts) ? accounts : []).filter(a => String(a.primaryEmailAddress || '').toLowerCase() === mailbox);
   if (matching.length !== 1) throw new Error('SUPPORT_MAIL_UNAVAILABLE');
   const content = `There is an update or access link for your Q support request.\n\nOpen Q to read your conversation:\n${link}\n\nKeep this link private. Email access links expire after 24 hours.\n\nQ product support is not an emergency service.`;
-  await client.sendNotification(mailRecipients(email, true), content);
+  if (signature) await client.json(`/accounts/${matching[0].accountId}/messages`, { method: 'POST', body: JSON.stringify({ fromAddress: mailbox, toAddress: mailRecipients(email, true), subject: 'Your Q support request', content: renderCrmEmailHtml(content, signature), mailFormat: 'html' }) });
+  else await client.sendNotification(mailRecipients(email, true), content);
 }
 
 export async function sendEmailChangeConfirmations(currentEmail: string, currentLink: string, newEmail: string, newLink: string, fetcher: typeof fetch = fetch): Promise<void> {

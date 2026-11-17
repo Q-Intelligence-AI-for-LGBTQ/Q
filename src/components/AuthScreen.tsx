@@ -380,7 +380,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   id="q-auth-email"
                   type="email"
                   required
-                  pattern="[^\s@.]+(?:\.[^\s@.]+)*@[^\s@.]+(?:\.[^\s@.]+)+"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
@@ -488,9 +491,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleForgotPasswordRequest} className="mt-4 space-y-3">
+            <form method="post" aria-label="Password reset request" onSubmit={handleForgotPasswordRequest} className="mt-4 space-y-3">
               {forgotFeedback && (
-                <div className={`rounded-xl border p-3 text-xs font-semibold ${forgotFeedback.includes('sent') || forgotFeedback.includes('review') ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800'}`}>
+                <div role="status" className={`rounded-xl border p-3 text-xs font-semibold ${forgotFeedback.includes('sent') || forgotFeedback.includes('review') ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800'}`}>
                   {forgotFeedback}
                 </div>
               )}
@@ -501,7 +504,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   id="q-reset-email"
                   type="email"
                   required
-                  pattern="[^\\s@]+@(?:[^\\s@.]+\\.)+[^\\s@.]+"
+                  name="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={forgotEmail}
                   onChange={(e) => setForgotEmail(e.target.value)}
                   placeholder="name@example.com"

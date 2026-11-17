@@ -1,0 +1,3 @@
+# Public Supabase publishable key used by the hosted browser diagnostic.
+# Exact historical finding only; server keys and other findings remain scanned.
+0a1527a4783210d6164634c064e5673a8253a770:scripts/browser/checkHostedConfig.mjs:generic-api-key:15

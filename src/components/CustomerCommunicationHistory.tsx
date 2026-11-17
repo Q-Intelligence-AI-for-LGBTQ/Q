@@ -42,7 +42,7 @@ export default function CustomerCommunicationHistory({ userId, existing }: { use
       <div className="flex flex-wrap gap-2 text-[10px] uppercase text-slate-400"><span className={item.direction === 'inbound' ? 'text-sky-300' : 'text-emerald-300'}>{item.direction}</span><span>{item.channel} · {item.status}{item.messageId ? ` · ${item.external_source==='zoho_office'?'Zoho (historical)':'Microsoft 365'}` : ''}</span><span className="ml-auto">{new Date(item.created_at).toLocaleString()}</span></div>
       <p className="mt-2 text-xs text-slate-300">{item.direction === 'inbound' ? item.sender_email : item.recipient_email}{item.subject ? ` · ${item.subject}` : ''}</p>
       <p className="mt-1 whitespace-pre-wrap text-xs text-slate-400">{item.body}</p>
-      {item.messageId && <a href={`/crm/comms?account=${item.accountId}&folder=${item.folderId}&message=${item.messageId}`} className="mt-2 inline-block text-xs text-purple-300 underline">Open email in Communications</a>}
+      {item.messageId && (item.direction === 'inbound' ? <a href={`/crm/comms?${new URLSearchParams({ section: 'support', message: item.messageId })}`} className="mt-2 inline-block text-xs text-purple-300 underline">Open email ticket</a> : <a href="https://outlook.office.com/mail/" target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-purple-300 underline">View sent email in Microsoft 365</a>)}
     </article>)}</div>
     {hasMore && <button disabled={loading} onClick={() => setStart(value => value + 30)} className="mt-3 rounded-xl border border-white/10 px-3 py-2 text-xs text-slate-200 disabled:opacity-40">Load older emails</button>}
   </div>;

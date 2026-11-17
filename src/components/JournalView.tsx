@@ -22,7 +22,8 @@ import {
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { JournalEntry } from '../types';
-import { getJournalEntries, saveJournalEntry, deleteJournalEntry } from '../services/storage';
+import { useEncryptedStorage } from '../contexts/AccountVaultContext';
+import { localDate } from '../services/premiumWorkspace';
 import { getCloudJournalEntries, deleteCloudJournalEntry, mergeJournalEntries } from '../services/journal';
 import { deleteMemoryBlob, getMemoryBlobs, MemoryBlob } from '../services/memory';
 import { MoodTracker } from './MoodTracker';
@@ -36,6 +37,7 @@ interface JournalViewProps {
 
 export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId }) => {
   const { locale } = useLanguage();
+  const { getJournalEntries, saveJournalEntry, deleteJournalEntry } = useEncryptedStorage();
   const [localEntries, setEntries] = useState<JournalEntry[]>([]);
   const [cloudEntries, setCloudEntries] = useState<JournalEntry[]>([]);
   const [journalError, setJournalError] = useState<string | null>(null);
@@ -48,7 +50,10 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
   const [memoryBlobs, setMemoryBlobs] = useState<MemoryBlob[]>([]);
   const [memoryError, setMemoryError] = useState<string | null>(null);
   const [showNewModal, setShowNewModal] = useState(false);
-  useEffect(() => { const refresh = () => setEntries(getJournalEntries(userId)); window.addEventListener('q-cloud-applied', refresh); return () => window.removeEventListener('q-cloud-applied', refresh); }, [userId]);
+  const [savingEntry, setSavingEntry] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const saving = useRef(false);
+  useEffect(() => { const refresh = (event:Event) => { if (event instanceof CustomEvent && event.detail?.owner && event.detail.owner !== userId) return; setEntries(getJournalEntries()); }; window.addEventListener('q-cloud-applied', refresh); window.addEventListener('q-backup-imported', refresh); return () => { window.removeEventListener('q-cloud-applied', refresh); window.removeEventListener('q-backup-imported', refresh); }; }, [getJournalEntries, userId]);
 
   // New Entry Form State
   const [title, setTitle] = useState('');
@@ -65,7 +70,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
 
   useEffect(() => {
     let cancelled = false;
-    setEntries(getJournalEntries(userId));
+    setEntries(getJournalEntries());
     setCloudEntries([]);
     setMemoryBlobs([]);
     setMemoryError(null);
@@ -73,7 +78,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
       .then(data => { if (!cancelled) setMemoryBlobs(data); })
       .catch(() => { if (!cancelled) setMemoryError('Cloud memories are not available right now.'); });
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, getJournalEntries]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -188,29 +193,34 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
     }
   };
 
-  const handleSaveEntry = () => {
-    if (!title.trim() || !content.trim()) return;
+  const handleSaveEntry = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (saving.current) return;
+    if (!title.trim() || !content.trim()) { setSaveError('Enter a title and reflection before saving.'); return; }
+    saving.current = true; setSavingEntry(true); setSaveError('');
 
     const tagsArray = moodTags.split(',').map((t) => t.trim()).filter(Boolean);
 
     const newEntry: JournalEntry = {
       id: `j-${Date.now()}`,
-      date: new Date().toISOString().split('T')[0],
+      date: localDate(),
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       moodRating,
       moodTags: tagsArray.length > 0 ? tagsArray : ['Reflective'],
       title,
       content,
       isPrivate: true,
-      synced: true,
+      synced: false,
       updatedAt: new Date().toISOString()
     };
 
-    const updated = saveJournalEntry(newEntry, userId);
-    setEntries(updated);
-    setTitle('');
-    setContent('');
-    setShowNewModal(false);
+    try {
+      const updated = await saveJournalEntry(newEntry);
+      setEntries(updated);
+      setTitle(''); setContent(''); setShowNewModal(false);
+    } catch {
+      setSaveError('Your reflection could not be saved. Your text is still here. Check available browser storage or unlock this account again, then retry.');
+    } finally { saving.current = false; setSavingEntry(false); }
   };
 
   const handleDeleteEntry = async (id: string) => {
@@ -223,7 +233,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
         setJournalLoading(false);
         setCloudEntries(current => current.filter(entry => entry.id !== id));
       }
-      setEntries(deleteJournalEntry(id, userId));
+      setEntries(await deleteJournalEntry(id));
     } catch {
       setJournalError('Could not delete that account journal entry. Please try again.');
     } finally {
@@ -494,12 +504,12 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
       {/* New Entry Modal */}
       {showNewModal && (
         <div className="q-modal-backdrop fixed inset-0 z-50 flex justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
-          <div className="w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 rounded-2xl bg-white border border-slate-200 shadow-2xl space-y-4 text-slate-900">
+          <form aria-label="New private reflection" onSubmit={handleSaveEntry} className="w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 rounded-2xl bg-white border border-slate-200 shadow-2xl space-y-4 text-slate-900">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-base flex items-center gap-2 text-slate-900">
                 <BookOpen className="w-5 h-5 text-purple-600" /> New Private Reflection
               </h3>
-              <button onClick={() => setShowNewModal(false)} className="text-slate-400 hover:text-slate-700 font-bold">
+              <button type="button" disabled={savingEntry} aria-label="Close reflection" onClick={() => setShowNewModal(false)} className="text-slate-400 hover:text-slate-700 font-bold">
                 ✕
               </button>
             </div>
@@ -539,7 +549,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
                     <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
                     <span>{speechError}</span>
                   </span>
-                  <button onClick={() => setSpeechError(null)} className="text-rose-500 font-bold ml-2">
+                  <button type="button" onClick={() => setSpeechError(null)} className="text-rose-500 font-bold ml-2">
                     ✕
                   </button>
                 </div>
@@ -547,7 +557,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-slate-600 font-medium">Title</label>
+                  <label htmlFor="reflection-title" className="block text-slate-600 font-medium">Title (required)</label>
                   <button
                     type="button"
                     onClick={() => toggleDictation('title')}
@@ -569,6 +579,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
                   </button>
                 </div>
                 <input
+                  id="reflection-title" name="title" required disabled={savingEntry}
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
@@ -598,8 +609,9 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
               </div>
 
               <div>
-                <label className="block text-slate-600 font-medium mb-1">Mood Tags (comma separated)</label>
+                <label htmlFor="reflection-tags" className="block text-slate-600 font-medium mb-1">Mood Tags (comma separated)</label>
                 <input
+                  id="reflection-tags" name="tags" disabled={savingEntry}
                   type="text"
                   value={moodTags}
                   onChange={(e) => setMoodTags(e.target.value)}
@@ -610,7 +622,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-slate-600 font-medium">Reflection Content</label>
+                  <label htmlFor="reflection-content" className="block text-slate-600 font-medium">Reflection Content (required)</label>
                   <button
                     type="button"
                     onClick={() => toggleDictation('content')}
@@ -632,6 +644,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
                   </button>
                 </div>
                 <textarea
+                  id="reflection-content" name="content" required disabled={savingEntry}
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
                   placeholder="Write freely or tap 'Hands-Free Dictation' to dictate your thoughts..."
@@ -641,22 +654,24 @@ export const JournalView: React.FC<JournalViewProps> = ({ onAskQSupport, userId 
               </div>
             </div>
 
+            {saveError && <p role="alert" className="text-sm text-rose-800">{saveError}</p>}
             <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
               <button
+                type="button" disabled={savingEntry}
                 onClick={() => setShowNewModal(false)}
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
               >
                 Cancel
               </button>
               <button
-                onClick={handleSaveEntry}
-                disabled={!title.trim() || !content.trim()}
+                type="submit"
+                disabled={savingEntry}
                 className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs disabled:opacity-50 shadow-sm"
               >
-                Save Private Entry
+                {savingEntry ? 'Saving…' : 'Save Private Entry'}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>

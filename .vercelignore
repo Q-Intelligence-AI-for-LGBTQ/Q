@@ -1,4 +1,7 @@
 # Local and generated development artifacts.
+.env*
+!.env.example
+/artifacts/
 coverage/
 .turbo/
 supabase/.temp/
@@ -7,6 +10,8 @@ __pycache__/
 *.py[cod]
 playwright-report/
 test-results/
+/scripts/browser/
+/playwright.vault.config.ts
 
 # Deliverables and authoring resources are retained in Git, not deployed as app source.
 /output/

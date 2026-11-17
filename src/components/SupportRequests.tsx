@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MessageSquareText, RefreshCw, Send, ArrowLeft } from 'lucide-react';
 import { useCrmDraftState } from '../hooks/useCrmDraftState';
 import SupportAttachments from './SupportAttachments';
+import TicketEmail from './TicketEmail';
 import { supportApi } from '../services/support';
 import { supportCategories, supportStatuses, supportStatusLabels, type SupportConversation, type SupportRequest } from '../shared/support';
 
@@ -35,14 +36,17 @@ export default function SupportRequests({ staff = false, guest = false, initialR
   const control = staff ? 'rounded-xl border border-white/20 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50' : 'rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:opacity-50';
   const muted = staff ? 'text-slate-400' : 'text-slate-600';
   const card = staff ? 'rounded-2xl border border-white/10 bg-slate-900 p-4' : 'rounded-2xl border border-violet-200 bg-white p-4';
-  const reply = replies[selected] || { id: '', body: staff ? legacyReplies[selected] || '' : '', internal: false };
+  const savedReply = replies[selected] || { id: '', body: staff ? legacyReplies[selected] || '' : '', internal: false };
+  const reply = staff && detail?.request.email_message_id ? { ...savedReply, internal: true } : savedReply;
   const report = (err: unknown) => setError(err instanceof Error ? err.message : 'Unable to complete this support request.');
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const version = ++generation.current; setLoading(true);
     try {
-      const rows = await supportApi<SupportRequest[]>(`${base}${staff ? `?${new URLSearchParams(filters)}` : ''}`, { guest, signal });
-      if (version === generation.current && !signal?.aborted) setRequests(rows);
+      const contact = staff ? new URLSearchParams(window.location.search).get('contact') : null;
+      const message = staff ? new URLSearchParams(window.location.search).get('message') : null;
+      const rows = await supportApi<SupportRequest[]>(`${base}${staff ? `?${new URLSearchParams({ ...filters, ...(contact ? { contact } : {}), ...(message ? { message } : {}) })}` : ''}`, { guest, signal });
+      if (version === generation.current && !signal?.aborted) { setRequests(rows); if (message && rows[0]) setSelected(rows[0].id); }
     } catch (err) { if (version === generation.current && !signal?.aborted) report(err); }
     finally { if (version === generation.current && !signal?.aborted) setLoading(false); }
   }, [base, staff, guest, filters]);
@@ -159,10 +163,10 @@ export default function SupportRequests({ staff = false, guest = false, initialR
             </div>)}
           </div>
           {staff&&detail.request.user_id&&<a href={`/crm?customer=${detail.request.user_id}`} className="inline-block text-sm text-violet-300 underline">Open customer 360 record</a>}
-          {staff&&detail.request.email_message_id&&<div className="rounded-lg bg-sky-500/10 p-3 text-sm"><p>This ticket came from an office email. Open the linked message to read the original and send an email reply. Replies below are saved in Q and send a generic notice.</p><a className="mt-2 inline-block text-sky-300 underline" href={`/crm/comms?section=mail&account=${detail.request.email_account_id}&folder=${detail.request.email_folder_id}&message=${detail.request.email_message_id}`}>Open original office email</a></div>}
+          {staff && detail.request.email_message_id && <TicketEmail key={detail.request.id} ticket={detail.request} onSent={() => { void loadDetail(selected); void load(); }} />}
           <SupportAttachments key={detail.request.id} requestId={detail.request.id} staff={staff} guest={guest} disabled={busy} onBusy={setBusy} />
           <form onSubmit={sendReply} className="space-y-3"><fieldset disabled={busy} className="space-y-3">
-            {staff && <><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reply.internal} onChange={event => editReply({ internal: event.target.checked })} />Internal note (staff only)</label><label className="block text-xs">Response template<select aria-label="Response template" value="" onChange={event => { const template = templates[Number(event.target.value)]; if (template) editReply({ body: reply.body ? `${reply.body}\n\n${template.body}` : template.body }); }} className={`ml-2 ${control}`}><option value="">Add a template…</option>{templates.map((template,index) => <option key={template.label} value={index}>{template.label}</option>)}</select></label></>}
+            {staff && <><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reply.internal} disabled={!!detail.request.email_message_id} onChange={event => editReply({ internal: event.target.checked })} />Internal note (staff only)</label><label className="block text-xs">Response template<select aria-label="Response template" value="" onChange={event => { const template = templates[Number(event.target.value)]; if (template) editReply({ body: reply.body ? `${reply.body}\n\n${template.body}` : template.body }); }} className={`ml-2 ${control}`}><option value="">Add a template…</option>{templates.map((template,index) => <option key={template.label} value={index}>{template.label}</option>)}</select></label></>}
             <label className="block text-sm">{reply.internal ? 'Internal note' : 'Reply'}<textarea required maxLength={5000} rows={4} value={reply.body} onChange={event => editReply({ body: event.target.value })} className={`mt-1 block w-full ${control}`} /></label>
             <button type="submit" disabled={!reply.body.trim() || busy} className={control}><Send className="mr-2 inline h-4 w-4" />{busy ? 'Saving…' : reply.internal ? 'Save internal note' : 'Send reply'}</button>
             <p className={`text-xs ${muted}`}>{staff ? 'Customer replies are saved in Q; a separate email notification contains only a link.' : 'Your reply is shared with Q support. Replying reopens a resolved or closed request.'}</p>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Smile,
   Frown,
@@ -24,7 +24,8 @@ import {
   CartesianGrid
 } from 'recharts';
 import { DailyMoodLog } from '../types';
-import { getPastWeekMoodLogs, saveDailyMoodLog } from '../services/storage';
+import { useEncryptedStorage } from '../contexts/AccountVaultContext';
+import { localDate } from '../services/premiumWorkspace';
 import { CategoryScroller } from './CategoryScroller';
 import { useLanguage } from '../contexts/LanguageContext';
 
@@ -80,6 +81,7 @@ const PRESET_TAGS = ['Self-Care', 'Workplace', 'Healthcare', 'Boundaries', 'Fami
 
 export const MoodTracker: React.FC<MoodTrackerProps> = ({ onAskQSupport, userId }) => {
   const { locale } = useLanguage();
+  const { getPastWeekMoodLogs, saveDailyMoodLog } = useEncryptedStorage();
   const [pastWeekLogs, setPastWeekLogs] = useState<DailyMoodLog[]>([]);
   const [todayLog, setTodayLog] = useState<DailyMoodLog | null>(null);
   const [selectedRating, setSelectedRating] = useState<number | null>(null);
@@ -87,17 +89,21 @@ export const MoodTracker: React.FC<MoodTrackerProps> = ({ onAskQSupport, userId 
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [isExpanded, setIsExpanded] = useState(true);
   const [savedNotice, setSavedNotice] = useState(false);
-  useEffect(() => { window.addEventListener('q-cloud-applied', loadMoodData); return () => window.removeEventListener('q-cloud-applied', loadMoodData); }, [userId]);
+  const [savingMood, setSavingMood] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const saving = useRef(false);
+  useEffect(() => { window.addEventListener('q-cloud-applied', loadMoodData); window.addEventListener('q-backup-imported', loadMoodData); return () => { window.removeEventListener('q-cloud-applied', loadMoodData); window.removeEventListener('q-backup-imported', loadMoodData); }; }, [userId]);
 
   useEffect(() => {
     loadMoodData();
   }, [userId]);
 
-  const loadMoodData = () => {
-    const logs = getPastWeekMoodLogs(userId);
+  const loadMoodData = (event?:Event) => {
+    if (event instanceof CustomEvent && event.detail?.owner && event.detail.owner !== userId) return;
+    const logs = getPastWeekMoodLogs();
     setPastWeekLogs(logs);
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = localDate();
     const existingToday = logs.find((l) => l.date === todayStr);
 
     if (existingToday) {
@@ -107,14 +113,19 @@ export const MoodTracker: React.FC<MoodTrackerProps> = ({ onAskQSupport, userId 
       setSelectedTags(existingToday.tags || []);
     } else {
       // Default selection to 4 if none recorded today
+      setTodayLog(null); setNoteText(''); setSelectedTags([]);
       setSelectedRating(4);
     }
   };
 
-  const handleSelectMood = (rating: number) => {
-    setSelectedRating(rating);
+  const handleSelectMood = (rating: number) => { setSelectedRating(rating); setSavedNotice(false); };
+
+  const handleSaveNoteAndTags = async () => {
+    if (selectedRating === null || saving.current) return;
+    const rating = selectedRating;
+    saving.current = true; setSavingMood(true); setSavedNotice(false); setSaveError('');
     const option = MOOD_OPTIONS.find((m) => m.rating === rating);
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = localDate();
 
     const updatedLog: DailyMoodLog = {
       id: todayLog?.id || `mood-${Date.now()}`,
@@ -126,20 +137,12 @@ export const MoodTracker: React.FC<MoodTrackerProps> = ({ onAskQSupport, userId 
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
-    saveDailyMoodLog(updatedLog, userId);
-    setTodayLog(updatedLog);
-
-    // Refresh weekly dataset for graph
-    const logs = getPastWeekMoodLogs(userId);
-    setPastWeekLogs(logs);
-
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2000);
-  };
-
-  const handleSaveNoteAndTags = () => {
-    if (!selectedRating) return;
-    handleSelectMood(selectedRating);
+    try {
+      await saveDailyMoodLog(updatedLog);
+      setTodayLog(updatedLog); setPastWeekLogs(getPastWeekMoodLogs()); setSavedNotice(true);
+    } catch {
+      setSaveError('Your check-in could not be saved. Your note and selections are still here. Check browser storage or unlock this account again, then retry.');
+    } finally { saving.current = false; setSavingMood(false); }
   };
 
   const toggleTag = (tag: string) => {
@@ -219,7 +222,7 @@ export const MoodTracker: React.FC<MoodTrackerProps> = ({ onAskQSupport, userId 
             <div className="flex items-center gap-2">
               <h2 className="text-xs sm:text-sm font-bold text-slate-900">Daily Mood Tracker</h2>
               {savedNotice && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 animate-fade-in flex items-center gap-1">
+                <span role="status" className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 animate-fade-in flex items-center gap-1">
                   <Check className="w-3 h-3" /> Saved
                 </span>
               )}
@@ -258,6 +261,7 @@ export const MoodTracker: React.FC<MoodTrackerProps> = ({ onAskQSupport, userId 
                   <button
                     key={opt.rating}
                     type="button"
+                    disabled={savingMood}
                     onClick={() => handleSelectMood(opt.rating)}
                     className={`flex min-w-24 shrink-0 snap-start flex-col items-center justify-center rounded-xl border p-2 text-center transition-all active:scale-95 sm:min-w-28 sm:p-3 ${
                       isSelected ? opt.activeColor : opt.color
@@ -328,19 +332,20 @@ export const MoodTracker: React.FC<MoodTrackerProps> = ({ onAskQSupport, userId 
               <input
                 type="text"
                 value={noteText}
-                onChange={(e) => setNoteText(e.target.value)}
-                onBlur={handleSaveNoteAndTags}
+                aria-label="Daily mood note"
+                disabled={savingMood}
+                onChange={(e) => { setNoteText(e.target.value); setSavedNotice(false); }}
                 placeholder="Add a quick daily note (e.g. Grounding walk, doctor appointment)..."
                 className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-purple-500 font-medium"
               />
               <button
                 type="button"
                 onClick={handleSaveNoteAndTags}
-                disabled={!selectedRating}
+                disabled={savingMood || !selectedRating}
                 className="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white border border-purple-700 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 shrink-0 active:scale-95 shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Save Journal Entry</span>
+                <span>{savingMood ? 'Saving…' : 'Save Check-in'}</span>
               </button>
               {onAskQSupport && (
                 <button
@@ -365,10 +370,9 @@ export const MoodTracker: React.FC<MoodTrackerProps> = ({ onAskQSupport, userId 
                   <button
                     key={tag}
                     type="button"
-                    onClick={() => {
-                      toggleTag(tag);
-                      setTimeout(handleSaveNoteAndTags, 50);
-                    }}
+                    disabled={savingMood}
+                    aria-pressed={active}
+                    onClick={() => { toggleTag(tag); setSavedNotice(false); }}
                     className={`shrink-0 snap-start rounded-lg border px-2.5 py-1 text-[10px] font-semibold transition-all ${
                       active
                         ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
@@ -380,6 +384,7 @@ export const MoodTracker: React.FC<MoodTrackerProps> = ({ onAskQSupport, userId 
                 );
               })}
             </CategoryScroller>
+            {saveError && <p role="alert" className="text-sm text-rose-800">{saveError}</p>}
           </div>
         </div>
       )}
