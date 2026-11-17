@@ -6,8 +6,9 @@ import { getServiceSupabase, requireStaff } from './admin.js';
 import { boundedString, isUuid, requireExactObject } from '../security.js';
 import { supportCategories, supportStatuses } from '../../src/shared/support.js';
 import { sendSupportEmail } from '../supportMail.js';
-import { allowedMailOrigin } from '../microsoft365Mail.js';
+import { allowedMailOrigin, mailId } from '../microsoft365Mail.js';
 import { staffIdentityName } from '../staffIdentityName.js';
+import { normalizeCrmEmailSignature, type CrmEmailSignature } from '../../src/services/crmEmailSignature.js';
 
 const hash = (token: string | Buffer) => createHash('sha256').update(token).digest('hex');
 const cookieName = 'q_support_session';
@@ -73,14 +74,14 @@ export function createSupportRouter(deps: Dependencies) {
     if (error) throw new Error('SUPPORT_ACCESS_UNAVAILABLE');
     return `${deps.origin()}/support#access=${token}`;
   }
-  async function notify(db: any, request: any, messageId: string) {
+  async function notify(db: any, request: any, messageId: string, signature?: CrmEmailSignature) {
     // A repeated message submission never sends the same notification twice.
     const claim = await db.from('support_notifications').update({ status: 'sending', updated_at: new Date().toISOString() }).eq('message_id', messageId).eq('status', 'pending').select('message_id').maybeSingle();
     if (claim.error || !claim.data) return;
     let status = 'sent';
     try {
       const link = request.user_id ? `${deps.origin()}/app?tab=help&request=${request.id}` : await accessLink(db, request.id);
-      await deps.email(request.email, link);
+      await deps.email(request.email, link, undefined, signature);
     } catch (error) { status = error instanceof Error && error.message === 'SUPPORT_MAIL_UNAVAILABLE' ? 'unavailable' : 'failed'; }
     await db.from('support_notifications').update({ status, updated_at: new Date().toISOString() }).eq('message_id', messageId);
   }
@@ -185,6 +186,14 @@ export function createSupportRouter(deps: Dependencies) {
     const status = String(req.query.status || ''), category = String(req.query.category || ''), assigned = String(req.query.assigned || '');
     if ((status && !supportStatuses.includes(status as any)) || (category && !supportCategories.includes(category as any)) || !['','me','unassigned'].includes(assigned) || !['true','false'].includes(String(req.query.archived || 'false'))) return res.status(400).json({ error: 'Invalid support filters.' });
     let query = res.locals.db.from('contact_requests').select('*');
+    if (req.query.contact) {
+      if (!isUuid(req.query.contact)) return res.status(400).json({ error: 'Invalid email contact.' });
+      query = query.eq('email_contact_id', req.query.contact);
+    }
+    if (req.query.message) {
+      try { query = query.eq('email_message_id', mailId(req.query.message)); }
+      catch { return res.status(400).json({ error: 'Invalid email reference.' }); }
+    }
     query = req.query.archived === 'true' ? query.not('archived_at','is',null) : query.is('archived_at',null);
     if (status) query = query.eq('status',status); if (category) query = query.eq('category',category);
     if (assigned === 'me') query = query.eq('assigned_to',res.locals.staff.identity.user.id); if (assigned === 'unassigned') query = query.is('assigned_to',null);
@@ -194,12 +203,13 @@ export function createSupportRouter(deps: Dependencies) {
   router.get('/staff/requests/:id', asyncHandler(async (req, res) => { const found = await ticket(req, res, true); if (found) return conversation(res, found.request, true); }));
   router.post('/staff/requests/:id/messages', asyncHandler(async (req, res) => {
     const found = await ticket(req,res,true); if (!found) return;
+    if (found.request.email_message_id && req.body.internal !== true) return res.status(409).json({ error: 'Use the email reply editor in this ticket to send a formatted, brand-checked reply.' });
     if (!requireExactObject(req.body,['id','body','internal'])) return res.status(400).json({ error: 'Invalid reply details.' });
     const body = boundedString(req.body.body,5000,true);
     if (!requireExactObject(req.body,['id','body','internal']) || !isUuid(req.body.id) || !body || typeof req.body.internal !== 'boolean') return res.status(400).json({ error: 'Enter a reply or internal note of 1–5,000 characters.' });
     const { data, error } = await res.locals.db.rpc('change_support_request', { p_request_id: found.request.id, p_actor_id: res.locals.staff.identity.user.id, p_staff: true, p_action: req.body.internal ? 'note' : 'reply', p_message_id: req.body.id, p_body: body });
     if (error) return failure(res,error);
-    if (!req.body.internal) await notify(res.locals.db,data,req.body.id);
+    if (!req.body.internal) await notify(res.locals.db,data,req.body.id,normalizeCrmEmailSignature(res.locals.staff.identity.user.user_metadata?.crm_email_signature) || undefined);
     return res.status(201).json({ success: true });
   }));
   router.patch('/staff/requests/:id', asyncHandler(async (req, res) => {
@@ -234,7 +244,7 @@ export function createSupportRouter(deps: Dependencies) {
     const reset = await res.locals.db.from('support_notifications').update({ status:'pending', updated_at:new Date().toISOString() }).eq('message_id',req.params.message).eq('status',notice.data.status).eq('updated_at',notice.data.updated_at).select('message_id').maybeSingle();
     if (reset.error) return failure(res,reset.error);
     if (!reset.data) return res.status(409).json({ error: 'Notification state changed. Refresh the conversation.' });
-    await notify(res.locals.db,found.request,req.params.message);
+    await notify(res.locals.db,found.request,req.params.message,normalizeCrmEmailSignature(res.locals.staff.identity.user.user_metadata?.crm_email_signature) || undefined);
     return res.json({ success:true });
   }));
   function attachmentRoutes(prefix:string,staff:boolean){

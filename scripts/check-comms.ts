@@ -1,3 +1,4 @@
+import { appFetch } from './helpers/appFetch';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { randomBytes } from 'node:crypto';
@@ -15,6 +16,7 @@ const config: MailConfig = { clientId: 'fixture', tenantId: 'fixture', mailboxId
 const session: MailSession = { owner, access: 'fixture-access', refresh: 'fixture-refresh', expires: Date.now()+3600000, tokenExpires: Date.now()+3600000 };
 const calls: { url: URL; init: RequestInit }[] = [];
 let configured = true, providerStatus = 200, hasSignature = true;
+let brandReview: 'pass' | 'reject' | 'unavailable' = 'pass';
 const folders = [ ['inbox','Inbox',7], ['sent','Sent Items',0], ['drafts','Drafts',0], ['trash','Deleted Items',0], ['notify','Notification',2], ['news','Newsletter',3] ].map(([id,displayName,unreadItemCount])=>({id,displayName,unreadItemCount}));
 const message = (id: string, folder: string, from = 'visitor@example.test', to = 'cs@q-ai.online') => ({ id, parentFolderId: folder, subject: 'Help', from: {emailAddress:{address:from}}, toRecipients:[{emailAddress:{address:to}}], receivedDateTime:'2026-11-14T12:00:00Z', bodyPreview:'PRIVATE_BODY_NOT_HISTORY', isRead:false, hasAttachments:true });
 const attachment = { '@odata.type':'#microsoft.graph.fileAttachment', id:'file', name:'example.txt', size:7, isInline:false };
@@ -48,11 +50,15 @@ const authoriseStaff = (async (req:any,res:any) => {
   return {identity:{user:{id:owner,user_metadata:{crm_email_signature:hasSignature?signature:null}}},role:'staff',permissions:req.headers.authorization==='Bearer limited'?['support.read']:[],serviceSupabase:{rpc:async()=>({error:null}),auth:{admin:{getUserById:async(id:string)=>({data:{user:id===target?{id:target,email:'visitor@example.test'}:null}})}}}};
 }) as any;
 const app=express(); app.use(express.json({limit:'256kb'}));
-app.use('/api/comms',createCommsRouter({authoriseStaff,config:()=>configured?config:null,fetcher}));
+app.use('/api/comms',createCommsRouter({authoriseStaff,config:()=>configured?config:null,fetcher,reviewEmail:async()=>{
+  if (brandReview === 'unavailable') throw Error('Provider unavailable');
+  return brandReview === 'reject' ? {compliant:false,feedback:['Avoid guaranteed outcomes.'],suggestions:[{original:'Guaranteed fix',replacement:'We can look into this with you.'}]} : {compliant:true,feedback:[],suggestions:[]};
+}}));
 let deletionRole='user', subscriptionStatus='', deletes=0;
 const audits:any[]=[];
 const deletionDb={auth:{admin:{getUserById:async()=>({data:{user:{id:target,email:'visitor@example.test'}}}),deleteUser:async()=>{deletes++;return{error:null};}}},from(table:string){const result=table==='profiles'?{data:{role:deletionRole}}:{data:subscriptionStatus?[{status:subscriptionStatus}]:[]};const chain:any={select:()=>chain,eq:()=>chain,maybeSingle:async()=>result,then:(resolve:any)=>Promise.resolve(result).then(resolve),insert:async(event:any)=>{audits.push(event);return{error:null};}};return chain;}};
 app.use('/api/admin/delete-users',createAdminDeleteUsersRouter((async(req:any,res:any)=>{if(req.headers.authorization!=='Bearer admin'){res.status(403).json({error:'Admin required'});return null;}return{identity:{user:{id:owner}},serviceSupabase:deletionDb};}) as any));
+const fetch = appFetch(app);
 const server=app.listen(0,'127.0.0.1');await new Promise<void>(resolve=>server.once('listening',resolve));
 const origin=`http://127.0.0.1:${(server.address() as any).port}`;config.appOrigin=origin;
 const request=(path:string,init:RequestInit={},auth='staff')=>fetch(`${origin}/api/comms${path}`,{...init,headers:{Authorization:`Bearer ${auth}`,'Content-Type':'application/json',...init.headers}});
@@ -84,6 +90,16 @@ try {
   const before=mutations().length;
   assert.equal((await request('/accounts/1/send',{...post(payload),headers:{Origin:'https://evil.example.test'}})).status,403);
   assert.equal((await request('/accounts/other/send',post(payload))).status,403);assert.equal(mutations().length,before);
+  assert.equal((await request('/accounts/1/send',post(payload),'limited')).status,403);
+  brandReview='reject';
+  const rejected=await request('/accounts/1/send',post({...payload,content:'Guaranteed fix'}));assert.equal(rejected.status,422);
+  const feedback=await rejected.json();assert.equal(feedback.code,'EMAIL_BRAND_NONCOMPLIANT');assert.equal(feedback.suggestions[0].replacement,'We can look into this with you.');assert.equal(mutations().length,before);
+  brandReview='unavailable';assert.equal((await request('/accounts/1/send',post(payload))).status,503);assert.equal(mutations().length,before);
+  brandReview='pass';
+  const formatted='<div style="text-align:center;font-family:Comic Sans MS;font-size:24px"><b>Thank you</b> <i>for</i> <u>contacting Q</u><script>alert(1)</script></div>';
+  assert.equal((await request('/accounts/1/send',post({...payload,content:formatted,contentFormat:'html'}))).status,200);
+  const formattedBody=JSON.parse(calls.at(-1)!.init.body as string).message.body.content;
+  assert.match(formattedBody,/<b>Thank you<\/b>/);assert.match(formattedBody,/text-align:center;font-size:24px/);assert.match(formattedBody,/<i>for<\/i>/);assert.match(formattedBody,/<u>contacting Q<\/u>/);assert.match(formattedBody,/font-family:Inter/);assert.doesNotMatch(formattedBody,/Comic Sans|<script>|alert\(1\)/);assert.equal((formattedBody.match(/Alex &lt;Support&gt;/g)||[]).length,1);
   assert.equal((await request('/accounts/1/send',post(payload))).status,200);
   const sent=JSON.parse(calls.at(-1)!.init.body as string);assert.equal(sent.message.body.contentType,'HTML');assert.match(sent.message.body.content,/Alex &lt;Support&gt;/);assert.match(sent.message.body.content,/&lt;script&gt;/);assert.doesNotMatch(sent.message.body.content,/\[object Object\]|<script>/);assert.equal(sent.message.toRecipients[0].emailAddress.address,payload.to);
   assert.equal((await request('/accounts/1/send',post({...payload,draft:true}))).status,200);assert.ok(calls.at(-1)!.url.pathname.endsWith('/messages'));

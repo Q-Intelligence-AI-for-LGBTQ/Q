@@ -29,7 +29,7 @@ export function mailId(value:unknown):string { if(typeof value!=='string'||value
 export async function boundedResponse(response:globalThis.Response,maximum:number):Promise<Buffer>{if(Number(response.headers.get('content-length'))>maximum){await response.body?.cancel();throw new MailError(413,'This item is too large to open in Q. Please open it in Outlook.');}const reader=response.body?.getReader();if(!reader)return Buffer.alloc(0);const chunks:Buffer[]=[];let size=0;try{while(true){const{done,value}=await reader.read();if(done)break;size+=value.length;if(size>maximum){await reader.cancel();throw new MailError(413,'This item is too large to open in Q. Please open it in Outlook.');}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}return Buffer.concat(chunks);}
 async function tokenRequest(config:MailConfig,fetcher:typeof fetch){const body=new URLSearchParams({client_id:config.clientId,grant_type:'refresh_token',refresh_token:config.refreshToken});const r=await fetcher(`${config.accountsOrigin}/token`,{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(15000)});let d:any;try{d=await r.json();}catch{throw new MailError(502,'Microsoft authentication is temporarily unavailable.');}if(!r.ok||typeof d.access_token!=='string'||d.access_token.length>8000){if(r.status===429)throw new MailError(429,'Microsoft authentication is rate limited. Wait before refreshing Communications again.');if(r.status>=500)throw new MailError(502,'Microsoft authentication is temporarily unavailable.');throw new MailError(401,'Microsoft rejected the mailbox authorization. Check the Entra app, tenant, granted mail permissions and refresh token, then update the hosting settings.');}return d;}
 const addrs=(list:any[])=>Array.isArray(list)?list.map(x=>x.emailAddress?.address).filter(Boolean).join(', '):'';
-const normalized=(m:any)=>({messageId:String(m.id),folderId:String(m.parentFolderId||''),subject:m.subject||'(No subject)',fromAddress:m.from?.emailAddress?.address||'',toAddress:addrs(m.toRecipients),ccAddress:addrs(m.ccRecipients),bccAddress:addrs(m.bccRecipients),summary:m.bodyPreview||'',receivedTime:new Date(m.receivedDateTime||m.sentDateTime||0).getTime(),status:m.isRead?'1':'0',hasAttachment:m.hasAttachments?'1':'0',content:m.body?.content||'',attachments:m.attachments||[]});
+const normalized=(m:any)=>({messageId:String(m.id),folderId:String(m.parentFolderId||''),subject:m.subject||'(No subject)',fromAddress:m.from?.emailAddress?.address||'',toAddress:addrs(m.toRecipients),ccAddress:addrs(m.ccRecipients),bccAddress:addrs(m.bccRecipients),summary:m.bodyPreview||'',isDraft:Boolean(m.isDraft),receivedTime:new Date(m.receivedDateTime||m.sentDateTime||0).getTime(),status:m.isRead?'1':'0',hasAttachment:m.hasAttachments?'1':'0',content:m.body?.content||'',attachments:m.attachments||[]});
 export class Microsoft365MailClient {
   private refreshing:Promise<void>|null=null; private uploads=new Map<string,{name:string;bytes:Buffer;expires:number}>(); private mailboxEmail=''; private onRefresh:()=>void;
   constructor(public config:MailConfig,public session:MailSession,onRefresh:()=>void,private fetcher:typeof fetch=fetch){this.onRefresh=onRefresh;}
@@ -44,7 +44,7 @@ export class Microsoft365MailClient {
   private pruneUploads(){for(const [id,item] of this.uploads)if(item.expires<=Date.now())this.uploads.delete(id);}
   async json(path:string,init:RequestInit={}){this.pruneUploads();const p=path.split('?')[0],q=new URLSearchParams(path.split('?')[1]||''),method=init.method||'GET';let data:any;
     if(p==='/accounts'&&method==='GET'){await this.get(this.userRoot+'/mailFolders?$top=1&$select=id');this.mailboxEmail=this.config.mailboxId;data=[{accountId:'1',primaryEmailAddress:this.mailboxEmail,displayName:this.mailboxEmail}];}
-    else if(p==='/accounts/1/folders'&&method==='GET'){const r=await this.get('/me/mailFolders?$top=100&$select=id,displayName,totalItemCount,unreadItemCount,parentFolderId');data=(r.value||[]).map((f:any)=>{const name=String(f.displayName||'').toLowerCase();const type=name==='deleted items'||name==='trash'?'trash':name==='sent items'?'sent':name==='junk email'||name==='spam'?'spam':name;return{folderId:f.id,folderName:f.displayName,folderType:type,path:name==='inbox'?'/inbox':undefined,unreadCount:f.unreadItemCount||0};});}
+    else if(p==='/accounts/1/folders'&&method==='GET'){const folders=await this.allFolders();data=folders.map((f:any)=>{const name=String(f.displayName||'').toLowerCase();const type=name==='deleted items'||name==='trash'?'trash':name==='sent items'?'sent':name==='junk email'||name==='spam'?'spam':name;return{folderId:f.id,folderName:f.displayName,folderType:type,path:name==='inbox'?'/inbox':undefined,unreadCount:f.unreadItemCount||0};});}
     else if(/^\/accounts\/1\/messages\/attachments$/.test(p)&&method==='POST'){const body=Buffer.isBuffer(init.body)?init.body:Buffer.from([]),name=q.get('fileName')||'attachment';const bytes=[...this.uploads.values()].reduce((sum,item)=>sum+item.bytes.length,0);if(this.uploads.size>=20||bytes+body.length>50*1024*1024)throw new MailError(429,'Too many unsent attachments are waiting on this server. Send or discard a message, then try again.');const id=randomUUID();this.uploads.set(id,{name,bytes:body,expires:Date.now()+60*60_000});data=[{storeName:id,attachmentName:name,attachmentPath:id}];}
     else if(p==='/accounts/1/messages'&&method==='POST'){const body=JSON.parse(String(init.body||'{}'));if(body.mode==='draft'){const r=await this.post('/me/messages',this.compose(body));data={messageId:r.id};}else{await this.post('/me/sendMail',{message:this.compose(body),saveToSentItems:true});data={messageId:'sent'};}}
     else if(/^\/accounts\/1\/messages\/[^/]+$/.test(p)&&method==='POST'){const id=decodeURIComponent(p.split('/').at(-1)!);const body=JSON.parse(String(init.body||'{}'));if(body.action==='reply'){const draft=await this.post(`/me/messages/${encodeURIComponent(id)}/createReply`,{});const update=this.compose(body);await this.patch(`/me/messages/${encodeURIComponent(draft.id)}`,update);if(body.mode!=='draft')await this.post(`/me/messages/${encodeURIComponent(draft.id)}/send`,{});data={messageId:draft.id};}else data={};}
@@ -54,19 +54,39 @@ export class Microsoft365MailClient {
       const nameQuery=[...search.matchAll(/in:"([^"]+)"/g)].map(x=>x[1].toLowerCase());
       if(search&&nameQuery.length&&!search.replace(/in:"[^"]+"/g,'').replace(/::or:/g,'').trim()){
         const folders=await this.json('/accounts/1/folders');const selected=folders.filter((f:any)=>nameQuery.includes(String(f.folderName).toLowerCase()));
-        const batches=await Promise.all(selected.map(async(f:any)=>{const r=await this.get(`/me/mailFolders/${encodeURIComponent(f.folderId)}/messages?$select=id,parentFolderId,subject,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,isRead,hasAttachments,bodyPreview&$orderby=receivedDateTime desc&$top=${Math.min(100,start-1+limit)}`);return(r.value||[]).map(normalized);}));
+        const batches=await Promise.all(selected.map(async(f:any)=>{const r=await this.get(`/me/mailFolders/${encodeURIComponent(f.folderId)}/messages?$select=id,parentFolderId,subject,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,isRead,hasAttachments,bodyPreview,isDraft&$orderby=receivedDateTime desc&$top=${Math.min(100,start-1+limit)}`);return(r.value||[]).map(normalized);}));
         list=batches.flat().sort((a,b)=>Number(b.receivedTime)-Number(a.receivedTime)).slice(start-1,start-1+limit);
       } else {
         let endpoint:string;
-        if(search.includes('sender:')&&search.includes('::or:to:')){const email=(search.match(/[\w.!#$%&'*+/=?^_`{|}~-]+@[\w.-]+\.[A-Za-z]{2,}/)||[])[0];const query=email?`"from:${email} OR recipients:${email}"`:'""';endpoint=`/me/messages?$search=${encodeURIComponent(query)}&$select=id,parentFolderId,subject,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,isRead,hasAttachments,bodyPreview&$top=${limit}&$skip=${start-1}`;}
-        else if(search){endpoint=`/me/messages?$search=${encodeURIComponent('"'+search.replace(/in:"[^"]+"/g,'').replace(/::or:/g,' ')+'"')}&$select=id,parentFolderId,subject,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,isRead,hasAttachments,bodyPreview&$top=${limit}&$skip=${start-1}`;}
-        else endpoint=`/me/mailFolders/${encodeURIComponent(folder||'inbox')}/messages?$select=id,parentFolderId,subject,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,isRead,hasAttachments,bodyPreview&$orderby=receivedDateTime desc&$top=${limit}&$skip=${start-1}`;
+        if(search.includes('sender:')&&search.includes('::or:to:')){const email=(search.match(/[\w.!#$%&'*+/=?^_`{|}~-]+@[\w.-]+\.[A-Za-z]{2,}/)||[])[0];const query=email?`"from:${email} OR recipients:${email}"`:'""';endpoint=`/me/messages?$search=${encodeURIComponent(query)}&$select=id,parentFolderId,subject,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,isRead,hasAttachments,bodyPreview,isDraft&$top=${limit}&$skip=${start-1}`;}
+        else if(search){endpoint=`/me/messages?$search=${encodeURIComponent('"'+search.replace(/in:"[^"]+"/g,'').replace(/::or:/g,' ')+'"')}&$select=id,parentFolderId,subject,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,isRead,hasAttachments,bodyPreview,isDraft&$top=${limit}&$skip=${start-1}`;}
+        else endpoint=`/me/mailFolders/${encodeURIComponent(folder||'inbox')}/messages?$select=id,parentFolderId,subject,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,isRead,hasAttachments,bodyPreview,isDraft&$orderby=receivedDateTime desc&$top=${limit}&$skip=${start-1}`;
         const r=await this.get(endpoint);list=(r.value||[]).map(normalized);
       }
       data=list;
     }
     else throw new MailError(501,'This Microsoft mail action is not available.');
     return data;
+  }
+  private async allFolders() {
+    const query = '?$top=100&$select=id,displayName,totalItemCount,unreadItemCount,parentFolderId,childFolderCount';
+    const pending = ['/me/mailFolders' + query], seen = new Set<string>(), folders: any[] = [];
+    let pages = 0;
+    while (pending.length) {
+      if (++pages > 100 || folders.length > 1000) throw new MailError(503, 'The mailbox has too many folders to sync safely.');
+      const result = await this.get(pending.shift()!);
+      for (const folder of result.value || []) {
+        if (seen.has(folder.id)) continue;
+        seen.add(folder.id); folders.push(folder);
+        if (folder.childFolderCount > 0) pending.push(`/me/mailFolders/${encodeURIComponent(folder.id)}/childFolders${query}`);
+      }
+      if (result['@odata.nextLink']) {
+        const next = new URL(result['@odata.nextLink']), origin = new URL(this.config.mailOrigin);
+        if (next.origin !== origin.origin || !next.pathname.startsWith(origin.pathname + '/')) throw new MailError(502, 'Microsoft returned an invalid folder page.');
+        pending.push(next.pathname.slice(origin.pathname.length) + next.search);
+      }
+    }
+    return folders;
   }
   private async get(path:string){const r=await this.request(this.url(path));return r.json();}
   private async post(path:string,body:any){const r=await this.request(this.url(path),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(r.status===204||r.status===202)return{};return r.json();}

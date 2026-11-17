@@ -391,8 +391,9 @@ export const LifeGuidesView: React.FC = () => {
             const isCompleted = progressPct === 100;
 
             return (
-              <div
+              <MobileDisclosure
                 key={guide.id}
+                title={guide.title}
                 className={`p-4 rounded-2xl bg-white border transition-all space-y-3 shadow-sm hover:shadow-md flex flex-col justify-between ${
                   guide.isBookmarked || guide.bookmarkedStepId
                     ? 'border-purple-300 ring-1 ring-purple-100'
@@ -458,7 +459,7 @@ export const LifeGuidesView: React.FC = () => {
                   </div>
 
                   {/* Title & Summary */}
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900 flex items-center justify-between">
+                  <h3 className="hidden text-sm sm:text-base font-bold text-slate-900 sm:flex items-center justify-between">
                     <span>{guide.title}</span>
                   </h3>
                   <p className="text-xs text-slate-600 mt-1 line-clamp-2 leading-relaxed">{guide.summary}</p>
@@ -567,7 +568,7 @@ export const LifeGuidesView: React.FC = () => {
                     ))}
                   </div>
                 )}
-              </div>
+              </MobileDisclosure>
             );
           })}
         </div>
@@ -660,3 +661,4 @@ export const LifeGuidesView: React.FC = () => {
     </div>
   );
 };
+import { MobileDisclosure } from './MobileDisclosure';

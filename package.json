@@ -28,6 +28,7 @@
     "check:online-users": "tsx scripts/check-online-users.ts",
     "check:brevo-tracking": "tsx scripts/check-brevo-tracking.ts",
     "check:comms": "tsx scripts/check-comms.ts",
+    "check:email-brand-review": "tsx --test scripts/check-email-brand-review.test.ts",
     "check:webhooks": "tsx scripts/check-brevo-webhooks.ts",
     "check:premium": "tsx scripts/check-premium.ts",
     "dev": "tsx server.ts",

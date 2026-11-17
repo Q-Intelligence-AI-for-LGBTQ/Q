@@ -7,8 +7,11 @@ import { requireExactObject } from '../security.js';
 import { MailError, MAIL_SCOPES, mailConfig, sealMail, openMail, cookieValue, setMailCookie, mailId, mailRecipients, Microsoft365MailClient, boundedResponse, allowedMailOrigin } from '../microsoft365Mail.js';
 import type { MailConfig, MailSession } from '../microsoft365Mail.js';
 import { normalizeCrmEmailSignature, renderCrmEmailHtml } from '../../src/services/crmEmailSignature.js';
+import { reviewCustomerEmail } from '../emailBrandReview.js';
+import { sanitizeEmailBody } from '../../src/services/emailFormatting.js';
+import { isUuid } from '../security.js';
 
-type Dependencies = { authoriseStaff: typeof requireStaff; config: () => MailConfig | null; fetcher: typeof fetch; mailbox?: string; privateMailbox?: boolean; personalMailbox?: boolean };
+type Dependencies = { authoriseStaff: typeof requireStaff; config: () => MailConfig | null; fetcher: typeof fetch; mailbox?: string; privateMailbox?: boolean; personalMailbox?: boolean; reviewEmail?: typeof reviewCustomerEmail };
 type AttachmentProof = { owner: string; account: string; expires: number; attachment: { storeName: string; attachmentName: string; attachmentPath: string } };
 const sessionCookie = 'q_m365_mail';
 const stateCookie = 'q_m365_state';
@@ -70,6 +73,21 @@ export function createCommsRouter(dependencies: Dependencies) {
   router.get('/accounts', asyncHandler(async (_req, res) => {
     const a = res.locals.officeMailbox;
     return res.json({ accounts: [{ accountId: String(a.accountId), email: mailbox, name: 'Q Customer Service' }] });
+  }));
+  router.get('/contacts', asyncHandler(async (_req, res) => {
+    const staff = res.locals.mailStaff;
+    if (staff.role !== 'partner_admin' && staff.permissions?.length && !staff.permissions.includes('support.read')) return res.status(403).json({ error: 'Support read access is required.' });
+    const { data, error } = await staff.serviceSupabase.from('crm_email_contacts').select('id,email,user_id,created_at,last_email_at').order('last_email_at', { ascending: false }).limit(200);
+    if (error) throw new MailError(503, 'Email contacts are temporarily unavailable.');
+    return res.json({ contacts: data || [] });
+  }));
+  router.get('/tickets/:id/history', asyncHandler(async (req, res) => {
+    const staff = res.locals.mailStaff;
+    if (staff.role !== 'partner_admin' && staff.permissions?.length && !staff.permissions.includes('support.read')) throw new MailError(403, 'Support read access is required.');
+    if (!isUuid(req.params.id)) throw new MailError(400, 'Invalid ticket.');
+    const { data, error } = await staff.serviceSupabase.from('crm_communications').select('id,direction,status,subject,created_at,actor_id,metadata').eq('contact_request_id', req.params.id).order('created_at');
+    if (error) throw new MailError(503, 'Email history is temporarily unavailable.');
+    return res.json({ communications: data || [] });
   }));
   router.post('/tickets/sync', asyncHandler(async(req,res)=>{
     const staff=res.locals.mailStaff;if(staff.role!=='partner_admin'&&staff.permissions?.length&&!staff.permissions.includes('support.write'))return res.status(403).json({error:'Support write access is required to sync email tickets.'});
@@ -195,15 +213,28 @@ export function createCommsRouter(dependencies: Dependencies) {
     return res.json({ attachment: { name, proof: sealMail(proof, res.locals.mailConfig.key, 'attachment') } });
   }));
   router.post('/accounts/:account/send', asyncHandler(async (req, res) => {
-    if (!requireExactObject(req.body, ['to', 'cc', 'bcc', 'subject', 'content', 'replyTo', 'attachments', 'draft'])) throw new MailError(400, 'Invalid email fields.');
+    const staff = res.locals.mailStaff;
+    if (staff.role !== 'partner_admin' && staff.permissions?.length && !staff.permissions.includes('support.write')) throw new MailError(403, 'Support write access is required to send customer email.');
+    if (!requireExactObject(req.body, ['to', 'cc', 'bcc', 'subject', 'content', 'contentFormat', 'replyTo', 'attachments', 'draft', 'ticketId'])) throw new MailError(400, 'Invalid email fields.');
     const account = mailId(req.params.account);
     const { subject, content, replyTo, attachments = [], draft = false } = req.body;
+    const format = req.body.contentFormat || 'text';
+    if (!['text', 'html'].includes(format)) throw new MailError(400, 'Invalid email format.');
     if (typeof subject !== 'string' || !subject.trim() || subject.length > 300 || /[\r\n]/.test(subject) || typeof content !== 'string' || !content.trim() || content.length > 50000 || typeof draft !== 'boolean') throw new MailError(400, 'Invalid email content.');
     if (!draft && /\{\{[^{}]+\}\}/.test(`${subject}\n${content}`)) throw new MailError(400, 'Complete all template placeholders before sending.');
     const client = res.locals.mailClient as Microsoft365MailClient;
     const signature = normalizeCrmEmailSignature(res.locals.mailStaff.identity.user.user_metadata?.crm_email_signature);
     if (!signature) throw new MailError(409, 'Set up your CRM email signature before sending email.');
-    const payload: any = { fromAddress: mailbox, toAddress: mailRecipients(req.body.to, true), ccAddress: mailRecipients(req.body.cc || ''), bccAddress: mailRecipients(req.body.bcc || ''), subject, content: renderCrmEmailHtml(content, signature), mailFormat: 'html' };
+    if (format === 'html' && !sanitizeEmailBody(content).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()) throw new MailError(400, 'Enter an email message.');
+    const payload: any = { fromAddress: mailbox, toAddress: mailRecipients(req.body.to, true), ccAddress: mailRecipients(req.body.cc || ''), bccAddress: mailRecipients(req.body.bcc || ''), subject, content: renderCrmEmailHtml(content, signature, format), mailFormat: 'html' };
+    let ticket: any = null;
+    if (req.body.ticketId) {
+      if (!isUuid(req.body.ticketId)) throw new MailError(400, 'Invalid ticket.');
+      const found = await staff.serviceSupabase.from('contact_requests').select('*').eq('id', req.body.ticketId).maybeSingle();
+      if (found.error) throw new MailError(503, 'Unable to verify email ticket.');
+      ticket = found.data;
+      if (!ticket || ticket.email_account_id !== account || ticket.email_message_id !== replyTo || ticket.email.toLowerCase() !== payload.toAddress.toLowerCase() || payload.ccAddress || payload.bccAddress) throw new MailError(400, 'Reply using the email address and message linked to this ticket.');
+    }
     if (!Array.isArray(attachments)) throw new MailError(400, 'Invalid attachments.');
     payload.attachments = attachments.map((proof: unknown) => {
       if (typeof proof !== 'string') throw new MailError(400, 'Invalid attachment.');
@@ -212,10 +243,25 @@ export function createCommsRouter(dependencies: Dependencies) {
       return data.attachment;
     });
     if (!payload.attachments.length) delete payload.attachments;
+    if (!draft) {
+      let review;
+      try { review = await (dependencies.reviewEmail || reviewCustomerEmail)(subject, payload.content); }
+      catch { throw new MailError(503, 'The Q Intelligence brand check is unavailable. Your email has not been sent. Please try again.'); }
+      if (!review.compliant) return res.status(422).json({ error: 'This does not comply with Q Intelligence brand guidelines. Please reword.', code: 'EMAIL_BRAND_NONCOMPLIANT', feedback: review.feedback, suggestions: review.suggestions });
+    }
     if (draft) payload.mode = 'draft';
     if (replyTo) payload.action = 'reply';
-    await client.json(`/accounts/${encodeURIComponent(account)}/messages${replyTo ? `/${encodeURIComponent(mailId(replyTo))}` : ''}`, jsonBody(payload));
-    return res.json({ success: true, draft });
+    const sent = await client.json(`/accounts/${encodeURIComponent(account)}/messages${replyTo ? `/${encodeURIComponent(mailId(replyTo))}` : ''}`, jsonBody(payload));
+    // Provider acceptance must never be reported as a send failure if CRM logging fails.
+    let warning: string | undefined;
+    if (!draft && ticket) {
+      try {
+      const logged = await staff.serviceSupabase.from('crm_communications').insert({ user_id: ticket.user_id, email_contact_id: ticket.email_contact_id, contact_request_id: ticket.id, direction: 'outbound', channel: 'email', status: 'sent', sender_email: mailbox, recipient_email: payload.toAddress, subject: subject.slice(0,160), body: 'Email reply sent through Microsoft 365. Content remains in the mailbox.', actor_id: staff.identity.user.id, external_source: 'microsoft365_office', external_id: sent?.messageId ? `${account}:${sent.messageId}` : null, metadata: { accountId: account, messageId: sent?.messageId, brandChecked: true } });
+      const updated = await staff.serviceSupabase.from('contact_requests').update({ status: 'waiting_for_user', updated_at: new Date().toISOString() }).eq('id', ticket.id);
+      if (logged.error || updated.error) warning = 'Email sent. CRM history could not be fully updated; refresh email sync. Do not resend.';
+      } catch { warning = 'Email sent. CRM history could not be fully updated; refresh email sync. Do not resend.'; }
+    }
+    return res.json({ success: true, draft, warning });
   }));
   router.patch('/accounts/:account/messages', asyncHandler(async (req, res) => {
     if (!requireExactObject(req.body, ['action', 'folderId', 'messageIds']) || !['read', 'unread', 'archive', 'move'].includes(req.body.action)) throw new MailError(400, 'Choose a valid email action.');

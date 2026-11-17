@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
-import { Sun, Moon, MessageCircle, BookOpen, Users, Notebook, CreditCard, LogOut, UserCircle, CircleHelp, Target } from 'lucide-react';
+import { Sun, Moon, MessageCircle, BookOpen, Users, Notebook, CreditCard, LogOut, UserCircle, CircleHelp, Target, Menu } from 'lucide-react';
 import { QLogo } from './QLogo';
 import { LanguageSelector } from './LanguageSelector';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -37,6 +37,7 @@ export const Navbar: React.FC<Props> = ({
   onSignOut
 }) => {
   const { t } = useLanguage();
+  const mobileMenu = useRef<HTMLDetailsElement>(null);
   const navItems = [
     { id: 'chat' as const, label: t('qIntelligence'), shortLabel: 'Q', icon: MessageCircle, activeClass: 'bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white shadow-fuchsia-500/25' },
     { id: 'guides' as const, label: t('lifeGuides'), shortLabel: t('lifeGuides'), icon: BookOpen, activeClass: 'bg-gradient-to-br from-orange-500 to-rose-500 text-white shadow-orange-500/25' },
@@ -84,7 +85,27 @@ export const Navbar: React.FC<Props> = ({
               })}
             </nav>
 
-            <div className="ms-auto sm:hidden"><LanguageSelector compact /></div>
+            <details ref={mobileMenu} className="relative ms-auto sm:hidden" onKeyDown={event => {
+              if (event.key === 'Escape' && mobileMenu.current?.open) {
+                mobileMenu.current.open = false;
+                mobileMenu.current.querySelector('summary')?.focus();
+              }
+            }}>
+              <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-xl border border-purple-200 px-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-violet-600 [&::-webkit-details-marker]:hidden">
+                <Menu aria-hidden="true" className="h-5 w-5" /> Tools
+              </summary>
+              <nav aria-label="Mobile tools" className="absolute end-0 top-full mt-2 max-h-[65dvh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-purple-100 bg-white p-2 shadow-xl">
+                {navItems.map(item => {
+                  const Icon = item.icon;
+                  return <button key={item.id} type="button" aria-current={activeTab === item.id ? 'page' : undefined}
+                    onClick={() => { setActiveTab(item.id); if (mobileMenu.current) { mobileMenu.current.open = false; mobileMenu.current.querySelector('summary')?.focus(); } }}
+                    className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-violet-600 ${activeTab === item.id ? item.activeClass : 'text-slate-700 hover:bg-violet-50'}`}>
+                    <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />{item.label}
+                  </button>;
+                })}
+              </nav>
+            </details>
+            <div className="sm:hidden"><LanguageSelector compact /></div>
 
           </div>
 
@@ -150,31 +171,6 @@ export const Navbar: React.FC<Props> = ({
 
       </header>
 
-      <nav className="mobile-safe-bottom sticky bottom-0 z-40 border-t border-purple-100/80 bg-white/95 shadow-[0_-10px_30px_rgba(88,28,135,0.08)] backdrop-blur-xl sm:hidden">
-        <div className="mx-auto max-w-md px-2 pt-2">
-          <div className="grid grid-cols-7 gap-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setActiveTab(item.id)}
-                  aria-label={item.label}
-                  className={`flex min-h-16 min-w-0 flex-col items-center justify-center rounded-2xl px-1 py-2 text-center text-[9px] font-semibold transition min-[375px]:text-[10px] ${
-                    active
-                      ? `${item.activeClass} shadow-lg -translate-y-0.5`
-                      : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 active:scale-95'
-                  }`}
-                >
-                  <Icon className="h-5 w-5" />
-                  <span className="mt-1 w-full truncate leading-none">{item.shortLabel}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </nav>
     </>
   );
 };

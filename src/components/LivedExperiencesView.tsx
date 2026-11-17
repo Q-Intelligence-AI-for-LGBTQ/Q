@@ -195,8 +195,9 @@ export const LivedExperiencesView: React.FC<{ userId: string }> = ({ userId }) =
       {/* Stories Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {filteredStories.map((story) => (
-          <div
+          <MobileDisclosure
             key={story.id}
+            title={story.title}
             className="p-4 rounded-2xl bg-white border border-slate-200 hover:border-purple-300 transition-all space-y-3 shadow-sm hover:shadow-md flex flex-col justify-between"
           >
             <div>
@@ -205,7 +206,7 @@ export const LivedExperiencesView: React.FC<{ userId: string }> = ({ userId }) =
                 <span className="text-[10px] font-semibold text-purple-700 px-2 py-0.5 rounded-full bg-purple-50 border border-purple-200">{story.category}</span>
               </div>
 
-              <h3 className="text-sm sm:text-base font-bold text-slate-900">{story.title}</h3>
+              <h3 className="hidden sm:block text-sm sm:text-base font-bold text-slate-900">{story.title}</h3>
               <p className="text-xs text-slate-600 leading-relaxed mt-1">{story.content}</p>
 
               {/* Key Takeaways Box */}
@@ -248,7 +249,7 @@ export const LivedExperiencesView: React.FC<{ userId: string }> = ({ userId }) =
                 <span>{story.savedOffline ? 'Saved Offline' : 'Save'}</span>
               </button>
             </div>
-          </div>
+          </MobileDisclosure>
         ))}
       </div>
 
@@ -348,3 +349,4 @@ export const LivedExperiencesView: React.FC<{ userId: string }> = ({ userId }) =
     </div>
   );
 };
+import { MobileDisclosure } from './MobileDisclosure';
