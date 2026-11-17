@@ -12,6 +12,7 @@ import { registerShopifyCrmRoutes } from './shopifyCrm.js';
 import { normalizeCrmEmailSignature } from '../../src/services/crmEmailSignature.js';
 import { buildCommunityNewsletter, deliverCommunityNewsletter } from '../communityNewsletter.js';
 import { createLaunchAvailabilityHandler } from '../launchAvailability.js';
+import { assertPasswordResetEligible, SsoPasswordResetError } from '../passwordResetEligibility.js';
 
 export const adminRouter = express.Router();
 
@@ -379,6 +380,7 @@ async function findAuthUserByEmail(serviceSupabase: any, email: string) {
 }
 
 async function issueTemporaryPassword(serviceSupabase: any, user: any, actorId: string, metadata: Record<string, unknown> = {}) {
+  assertPasswordResetEligible(user);
   const temporaryPassword = generateTemporaryPassword();
   const { data, error } = await serviceSupabase.auth.admin.updateUserById(user.id, { password: temporaryPassword });
   if (error) throw error;
@@ -1448,6 +1450,7 @@ adminRouter.post('/password-reset-requests/:id/reset', asyncHandler(async (req, 
       request: updatedRequest ? mapPasswordResetRequest(updatedRequest) : { ...request, status: 'reset' }
     });
   } catch (error: any) {
+    if (error instanceof SsoPasswordResetError) return res.status(409).json({ error: error.message });
     return sendOpaqueError(req, res, 500, 'Unable to issue the temporary password.', 'Admin Temporary Password', error);
   }
 }));
@@ -1470,6 +1473,7 @@ adminRouter.post('/direct-password-reset', asyncHandler(async (req, res) => {
     const issued = await issueTemporaryPassword(serviceSupabase, user, staffCtx.identity.user.id, { source: 'direct_password_reset' });
     return res.json({ success: true, email: user.email, userId: user.id, temporaryPassword: issued.temporaryPassword });
   } catch (error: any) {
+    if (error instanceof SsoPasswordResetError) return res.status(409).json({ error: error.message });
     return sendOpaqueError(req, res, 500, 'Unable to issue the temporary password.', 'Admin Direct Temporary Password', error);
   }
 }));
@@ -1486,6 +1490,7 @@ adminRouter.post('/crm/users/:id/temporary-password', asyncHandler(async (req, r
     const issued = await issueTemporaryPassword(staffCtx.serviceSupabase, authData.user, staffCtx.identity.user.id, { source: 'crm_customer_record' });
     return res.json({ success: true, email: authData.user.email, userId: authData.user.id, temporaryPassword: issued.temporaryPassword });
   } catch (error: any) {
+    if (error instanceof SsoPasswordResetError) return res.status(409).json({ error: error.message });
     return sendOpaqueError(req, res, 500, 'Unable to issue the temporary password.', 'CRM Temporary Password', error);
   }
 }));
