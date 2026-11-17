@@ -27,6 +27,36 @@ async function unlock(page: Page, value = phrase) {
   await page.getByRole('button', { name: 'Unlock private data', exact: true }).click();
 }
 
+test('password reset accepts ordinary and tagged emails, rejects malformed input, and preserves failed request fields', async ({ page }) => {
+  test.setTimeout(120_000);
+  const requests: Array<{ email: string; message: string }> = []; let fail = true;
+  await page.route(url => url.origin !== 'http://127.0.0.1:4178', route => route.abort());
+  await page.route('**/api/v1/admin/password-reset-requests', route => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ status: fail ? 503 : 200, json: fail ? { error: 'Fixture unavailable. Please retry.' } : { ok: true } });
+  });
+  await page.goto(`${url}?auth=1`);
+  await page.getByRole('button', { name: 'Forgot password?', exact: true }).click();
+  const form = page.getByRole('form', { name: 'Password reset request', exact: true });
+  const email = form.getByLabel('Email address', { exact: true });
+  await email.fill('not-an-email');
+  await form.getByRole('button', { name: 'Send request to admin', exact: true }).click();
+  await expect(email).toBeFocused(); expect(requests).toEqual([]);
+  await email.fill('scott@example.test');
+  await form.locator('textarea').fill('Unable to sign in to the isolated test account.');
+  await form.getByRole('button', { name: 'Send request to admin', exact: true }).click();
+  await expect(form.getByRole('status')).toHaveText('Fixture unavailable. Please retry.');
+  await expect(email).toHaveValue('scott@example.test');
+  await expect(form.locator('textarea')).toHaveValue('Unable to sign in to the isolated test account.');
+  expect(requests).toEqual([{ email: 'scott@example.test', message: 'Unable to sign in to the isolated test account.' }]);
+  fail = false;
+  await email.fill("o'hara+qa@example.co.uk");
+  await form.getByRole('button', { name: 'Send request to admin', exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1].email).toBe("o'hara+qa@example.co.uk");
+  await expect(form.getByRole('status')).toContainText('Your request has been sent');
+});
+
 test('availability waits for a real setting, supports keyboard retry and retains work during an outage', async ({ page }) => {
   test.setTimeout(120_000);
   let mode = 'pending'; let release!: () => void;

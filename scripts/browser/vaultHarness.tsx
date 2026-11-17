@@ -18,6 +18,7 @@ import { ThemeProvider } from '../../src/contexts/ThemeContext';
 import { ContinuityProvider, ContinuitySettings } from '../../src/contexts/ContinuityContext';
 import { useLaunchAvailability } from '../../src/hooks/useLaunchAvailability';
 import { LaunchAvailabilityNotice } from '../../src/components/LaunchAvailabilityNotice';
+import { AuthScreen } from '../../src/components/AuthScreen';
 
 declare global { interface Window { vaultFixtureHandles: AccountVault[] } }
 window.vaultFixtureHandles = [];
@@ -44,6 +45,7 @@ function Harness() {
   window.profileFixtureOwner = owner ?? undefined;
   const [crisis, setCrisis] = useState(false);
   const params = new URLSearchParams(location.search);
+  if (params.has('auth')) return <LanguageProvider><AuthScreen onUserSignedIn={()=>{}} /></LanguageProvider>;
   if (params.has('availability')) return <AvailabilityFixture />;
   async function prepare(vault: AccountVault) {
     window.vaultFixtureHandles.push(vault);
