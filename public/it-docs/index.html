@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="IT readiness and service operations overview for Q Intelligence.">
+  <meta name="theme-color" content="#101a2c">
+  <title>IT Readiness | Q Intelligence</title>
+  <style>
+    :root { color-scheme: dark; --bg:#101a2c; --panel:#17243a; --line:#2b3b55; --text:#eef3fb; --muted:#b5c2d5; --accent:#7dd3c7; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+    header { padding:64px max(24px,calc((100vw - 960px)/2)); background:linear-gradient(130deg,#172b46,#101a2c 68%); border-bottom:1px solid var(--line); }
+    header p { max-width:720px; color:var(--muted); }
+    main { max-width:960px; margin:0 auto; padding:32px 24px 72px; }
+    h1 { margin:8px 0; font-size:clamp(2rem,5vw,3.5rem); line-height:1.1; letter-spacing:-.035em; }
+    h2 { margin-top:48px; padding-bottom:8px; border-bottom:1px solid var(--line); font-size:1.5rem; }
+    h3 { margin-top:28px; font-size:1.1rem; }
+    a { color:var(--accent); text-underline-offset:3px; }
+    .eyebrow { color:var(--accent); font-weight:700; letter-spacing:.12em; text-transform:uppercase; font-size:.8rem; }
+    .meta,.note { color:var(--muted); }
+    .note { padding:16px 20px; border-left:3px solid var(--accent); background:var(--panel); border-radius:0 8px 8px 0; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:24px 0; }
+    .card { padding:16px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
+    .card strong { display:block; color:var(--accent); margin-bottom:4px; }
+    table { width:100%; border-collapse:collapse; margin:20px 0; display:block; overflow-x:auto; }
+    th,td { padding:11px 13px; border:1px solid var(--line); text-align:left; vertical-align:top; min-width:160px; }
+    th { background:var(--panel); }
+    li { margin:7px 0; }
+    footer { border-top:1px solid var(--line); color:var(--muted); padding:24px; text-align:center; }
+    :focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">Q Intelligence · Service information</div>
+    <h1>IT Readiness</h1>
+    <p>A practical overview of Q Intelligence architecture, security controls, service operations, dependencies, and readiness items for IT, security, and procurement teams.</p>
+    <div class="meta">Reviewed 19 November 2026 · Operator: Scott Harvey-Whittle trading as SHW Digital Services</div>
+  </header>
+  <main>
+    <p class="note"><strong>Scope:</strong> This overview reflects the application repository and operational documentation. It is not an independent security certification, penetration test, contractual SLA, or confirmation of provider-console settings. Production configuration should be confirmed with the service owner.</p>
+
+    <h2>Service at a glance</h2>
+    <p>Q Intelligence is a browser-based wellbeing, life-guidance, and personal-reflection service. It provides user accounts, journaling and reflection features, optional cloud synchronization, local and optional hosted AI, support and help-centre functions, and role-restricted staff administration. Billing and selected operational workflows use external providers.</p>
+    <div class="grid">
+      <div class="card"><strong>Frontend</strong>React 19, TypeScript, and Vite static assets</div>
+      <div class="card"><strong>API</strong>Node.js and Express, deployed through a Vercel function</div>
+      <div class="card"><strong>Identity and data</strong>Supabase Auth, PostgreSQL, row-level security, and selected storage</div>
+      <div class="card"><strong>Primary domain</strong><a href="https://www.q-ai.online">www.q-ai.online</a></div>
+    </div>
+
+    <h2>Architecture and dependencies</h2>
+    <table><thead><tr><th>Area</th><th>Implementation described</th></tr></thead><tbody>
+      <tr><td>Hosting and delivery</td><td>Vercel project with static web assets and serverless API entry point.</td></tr>
+      <tr><td>Identity and database</td><td>Supabase Auth and PostgreSQL. Schema and policy changes are kept in versioned migrations.</td></tr>
+      <tr><td>Object storage</td><td>Supabase Storage for selected uploads and published content.</td></tr>
+      <tr><td>Payments</td><td>PayPal processes payment credentials; Q does not intentionally store full card numbers or security codes.</td></tr>
+      <tr><td>AI</td><td>On-device WebLLM is the private local mode. Optional hosted AI uses configured server-side providers.</td></tr>
+      <tr><td>Staff communications</td><td>Microsoft 365 / Microsoft Graph delegated access for configured mailboxes.</td></tr>
+      <tr><td>Other integrations</td><td>Brevo and optional webhook integrations; Better Stack and an in-product IT Hub support operations.</td></tr>
+      <tr><td>Source and release checks</td><td>GitHub Actions workflows cover CI, CodeQL, dependency security, legal-file checks, public trust checks, and Supabase migrations.</td></tr>
+    </tbody></table>
+    <p>Provider availability, region, retention, contract terms, service tier, and support entitlement depend on the operator's account configuration. See the <a href="https://www.q-ai.online/legal/PROCESSORS">Processor Register</a> and <a href="https://www.q-ai.online/legal/dpa">Data Processing Agreement</a>.</p>
+
+    <h2>Data protection and security</h2>
+    <ul>
+      <li>Authenticated records use Supabase row-level security and application authorization. Privileged operations are checked server-side; selected sensitive mutations require a recent, higher-assurance session.</li>
+      <li>The browser uses a public/anonymous Supabase key with database policies. Service-role keys and provider credentials are server-side secrets and must never be exposed in browser bundles.</li>
+      <li>Vercel response headers include HTTPS strict transport security, content security policy, frame restrictions, and MIME and referrer protections.</li>
+      <li>API requests are rate limited. Health checks cover API and basic Supabase availability; they do not test every workflow or third-party provider.</li>
+      <li>Local AI runs on the user's device after model assets are downloaded. Optional hosted AI sends selected input through server-controlled provider APIs; product documentation describes client-side PII masking.</li>
+      <li>Browser-stored journal data and user exports are not encrypted by Q. Device security and safe handling of downloaded exports remain important.</li>
+    </ul>
+
+    <h2>Availability, monitoring, and support</h2>
+    <p>The public <a href="https://q-intelligence.betteruptime.com/en">Q service status page</a> carries service notices. The repository documents Better Stack monitoring integration and recommended checks, but this page does not verify that every monitor, alert destination, or escalation policy is enabled.</p>
+    <p>Q does not publish a guaranteed uptime target or contractual restoration time. The public <a href="https://www.q-ai.online/legal/sla">SLA</a> lists support hours as Monday to Friday, 09:00–17:00 UK time, and response objectives by incident priority. These are support response objectives, not resolution guarantees.</p>
+    <p>Recommended read-only checks cover the website, <code>/api/health</code>, <code>/api/health/supabase</code>, AI provider configuration health, and public content/help endpoints. Test stateful actions, customer data, payments, email sends, and webhooks only through controlled staging or real operational telemetry.</p>
+
+    <h2>Resilience and recovery</h2>
+    <p>The repository describes continuity and operational processes but does not publish Recovery Time Objectives (RTOs) or Recovery Point Objectives (RPOs). Confirm database backup schedules, point-in-time recovery entitlement, retention, restore steps, and file-storage recovery in provider settings before relying on a recovery commitment.</p>
+    <p>For a major incident, check Vercel deployment and function logs, Supabase health and database logs, provider status pages, and the Q status page. Preserve timestamps, deployment identifiers, request IDs, and sanitized errors. Do not put customer prompts, journal content, access tokens, or raw sensitive payloads in incident notes.</p>
+
+    <h2>Change and release management</h2>
+    <p>The repository is the source of truth for application code and database migrations. GitHub Actions runs automated checks, while actual Vercel deployment behavior depends on project and Git integration settings. Apply ordered migrations under <code>supabase/migrations/</code> through the configured release process.</p>
+    <p>Before a production release, confirm the commit and target environment, review successful checks, apply required migrations, and verify public and authenticated critical journeys. Rolling back application code does not automatically reverse database migrations or external provider changes.</p>
+
+    <h2>Readiness items to confirm</h2>
+    <ol>
+      <li>Confirm this hostname is attached to the intended Vercel project and DNS is active.</li>
+      <li>Confirm production and preview environment separation, deployment protection, branch controls, and release access.</li>
+      <li>Confirm uptime monitors, alert recipients, escalation arrangements, and incident ownership.</li>
+      <li>Record Supabase backup/PITR settings, retention, restore steps, and latest restore exercise; agree RTO/RPO if required.</li>
+      <li>Confirm required database migrations and review Supabase Auth, database, storage, and row-level security configuration.</li>
+      <li>Confirm account ownership, billing, quotas, webhook settings, and recovery contacts for enabled external providers.</li>
+      <li>Review current processing agreements, subprocessors, transfer safeguards, and retention settings for enabled providers.</li>
+      <li>Agree customer-specific support and security incident contacts and any contractual availability requirements.</li>
+    </ol>
+
+    <h2>Related policies and references</h2>
+    <ul>
+      <li><a href="https://www.q-ai.online/legal/security">Security Policy</a></li>
+      <li><a href="https://www.q-ai.online/legal/privacy">Privacy Policy</a></li>
+      <li><a href="https://www.q-ai.online/legal/PROCESSORS">Processor Register</a></li>
+      <li><a href="https://www.q-ai.online/legal/dpa">Data Processing Agreement</a></li>
+      <li><a href="https://www.q-ai.online/legal/sla">Service Level Agreement</a></li>
+    </ul>
+    <p class="meta">This overview should be reviewed when the architecture, providers, operational ownership, or recovery arrangements materially change.</p>
+  </main>
+  <footer>Q Intelligence · IT Readiness</footer>
+</body>
+</html>

@@ -50,6 +50,11 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "it-docs.q-ai.online" }],
+      "destination": "/it-docs/index.html"
+    },
     { "source": "/about", "destination": "/api/index.ts" },
     { "source": "/contact", "destination": "/api/index.ts" },
     { "source": "/robots.txt", "destination": "/api/index.ts" },
