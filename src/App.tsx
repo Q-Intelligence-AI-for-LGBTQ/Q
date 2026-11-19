@@ -1,7 +1,7 @@
 import CrmWorkspace, {crmViews} from './components/CrmWorkspace';
 import { CrmDraftProvider, clearCrmDrafts } from './contexts/CrmDraftContext';
 import CrmNotifications from './components/CrmNotifications';
-import React, { Suspense, lazy, useCallback, useState, useEffect } from 'react';
+import React, { Suspense, lazy, useCallback, useState, useEffect, useRef } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Navbar, ActiveTab } from './components/Navbar';
 import { CrisisModal } from './components/CrisisModel';
@@ -13,7 +13,8 @@ import { AuthScreen } from './components/AuthScreen';
 import { SubscriptionModal } from './components/SubscriptionModal';
 import { LandingPage } from './components/LandingPage';
 import { CrmAccessPage } from './components/CrmAccessPage';
-import { getSyncStatus, getSecuritySettings, saveSecuritySettings } from './services/storage';
+import { getSecuritySettings, saveSecuritySettings } from './services/storage';
+import { getSyncStatus as readEncryptedSyncStatus } from './services/encryptedAppStorage';
 import { crmMicrosoftSsoDeniedKey, crmMicrosoftSsoPendingKey, getSupabaseClient, mapSupabaseUser } from './services/supabase';
 import { SyncStatusState, SecuritySettings, AuthUser } from './types';
 import { FakeNotesApp } from './components/FakeNotesApp';
@@ -24,6 +25,31 @@ import { PremiumProvider } from './contexts/PremiumContext';
 import { ContinuityProvider, ContinuitySettings } from './contexts/ContinuityContext';
 import { setStorageUser } from './services/storage';
 import { LegalFooter } from './components/LegalFooter';
+import { AccountVaultGate } from './contexts/AccountVaultContext';
+import { AccountVault } from './services/accountVault';
+import { observeAccountIdentity } from './services/accountIdentity';
+import { useLaunchAvailability } from './hooks/useLaunchAvailability';
+import { LaunchAvailabilityNotice } from './components/LaunchAvailabilityNotice';
+import { deactivatePrivateVault, privateVaultOwner } from './services/privatePersistence';
+
+function getSyncStatus():SyncStatusState {
+  const fallback:SyncStatusState={isOnline:navigator.onLine,lastSyncedAt:null,pendingSyncCount:0,syncMode:'auto',cloudConnected:false};
+  const owner=privateVaultOwner();if(!owner)return fallback;
+  try{const value=readEncryptedSyncStatus(owner);return {...fallback,...value,isOnline:navigator.onLine};}catch{return fallback;}
+}
+
+function selectStorageAccount(owner?: string) {
+  if (privateVaultOwner() !== owner) deactivatePrivateVault();
+  setStorageUser(owner);
+}
+async function preparePersonalVault(vault: AccountVault) {
+  await vault.migratePlaintextOnce(localStorage, [
+    'q_journal_entries_v1', 'q_daily_mood_logs_v1', 'q_user_profile_v1',
+    'q_life_guides_v1', 'q_lived_experiences_v1', 'q_chat_history_v1',
+    'q_programmes_v1', 'q_premium_workspace_v1', 'q_sync_state_v1',
+    'q_continuity_v1', 'q_continuity_recovery', 'q_continuity_recovery_v1'
+  ].map(key => `${key}:${vault.owner}`));
+}
 
 const QAssistantView = lazy(() => import('./components/QAssistantView').then(({ QAssistantView }) => ({ default: QAssistantView })));
 const LifeGuidesView = lazy(() => import('./components/LifeGuidesView').then(({ LifeGuidesView }) => ({ default: LifeGuidesView })));
@@ -105,7 +131,7 @@ export default function App() {
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
   const [crmAccessChecked, setCrmAccessChecked] = useState(false);
   const [isProgrammeCourseOpen, setIsProgrammeCourseOpen] = useState(false);
-  const [launchEnabled, setLaunchEnabled] = useState(false);
+  const { enabled: launchEnabled, setEnabled: setLaunchEnabled, resolved: launchResolved, error: launchError, retry: retryLaunch } = useLaunchAvailability();
   const [previewUserId, setPreviewUserId] = useState<string | null>(null);
   const [previewSignInUserId, setPreviewSignInUserId] = useState<string | null>(() => {
     try { return window.sessionStorage.getItem(previewSignInUserIdKey); }
@@ -115,6 +141,7 @@ export default function App() {
 
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'signup'>('login');
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const identityObserver = useRef<ReturnType<typeof observeAccountIdentity> | null>(null);
   const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
   const previewActive = !!currentUser && previewUserId === currentUser.id;
   const isAppRoute = previewActive || (launchEnabled && isViewAppRequest());
@@ -127,23 +154,6 @@ export default function App() {
   const isChatRoute = typeof window !== 'undefined' && ['/crm/chat', '/admin/crm/chat'].includes(window.location.pathname);
   const isOnlineUsersRoute = typeof window !== 'undefined' && ['/crm/online', '/admin/crm/online'].includes(window.location.pathname);
   const isDeveloperRoute = typeof window !== 'undefined' && window.location.pathname === '/developer';
-
-  useEffect(() => {
-    let cancelled = false;
-    const refreshLaunch = async () => {
-      try {
-        const response = await fetch('/api/v1/admin/site-settings/launch', { cache: 'no-store' });
-        const data = response.ok ? await response.json() : null;
-        if (!cancelled) setLaunchEnabled(data?.enabled === true);
-      } catch {
-        if (!cancelled) setLaunchEnabled(false);
-      }
-    };
-    void refreshLaunch();
-    const timer = window.setInterval(refreshLaunch, 15_000);
-    window.addEventListener('focus', refreshLaunch);
-    return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener('focus', refreshLaunch); };
-  }, []);
 
   const startPreview = async () => {
     const supabase = getSupabaseClient();
@@ -173,7 +183,7 @@ export default function App() {
       const staff = response.ok ? await response.json() : null;
       if (!['staff', 'partner_admin'].includes(staff?.role) || staff.user.id !== previewSignInUserId) throw new Error('Only your CRM Staff or Admin account can enter this preview.');
       window.sessionStorage.removeItem(previewSignInUserIdKey);
-      setStorageUser(user.id);
+      selectStorageAccount(user.id);
       setCurrentUser(user);
       setPreviewUserId(user.id);
       setPreviewSignInUserId(null);
@@ -295,7 +305,7 @@ export default function App() {
     if (!supabase) return;
 
     const applySession = (session: { user?: any; expires_at?: number } | null) => {
-      setStorageUser(session?.user?.id);
+      selectStorageAccount(session?.user?.id);
       if (session?.user) {
         setCurrentUser(mapSupabaseUser(session.user));
         setSessionExpiresAt(session.expires_at ? session.expires_at * 1000 : null);
@@ -307,17 +317,12 @@ export default function App() {
       }
     };
 
-    // Get current session
-    supabase.auth.getSession().then(({ data }) => {
-      applySession(data.session);
-    });
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      applySession(session);
-    });
+    const observer = observeAccountIdentity(supabase, applySession, user => setCurrentUser(mapSupabaseUser(user)));
+    identityObserver.current = observer;
 
     return () => {
-      authListener.subscription.unsubscribe();
+      observer.unsubscribe();
+      if (identityObserver.current === observer) identityObserver.current = null;
     };
   }, []);
 
@@ -346,12 +351,11 @@ export default function App() {
       setSyncStatus(getSyncStatus());
     };
 
-    window.addEventListener('online', updateOnlineStatus);
-    window.addEventListener('offline', updateOnlineStatus);
+    const events=['online','offline','q-local-change','q-private-storage-changed','q-backup-imported','q-local-cleared'];
+    for(const event of events)window.addEventListener(event,updateOnlineStatus);
 
     return () => {
-      window.removeEventListener('online', updateOnlineStatus);
-      window.removeEventListener('offline', updateOnlineStatus);
+      for(const event of events)window.removeEventListener(event,updateOnlineStatus);
     };
   }, []);
 
@@ -419,6 +423,7 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    deactivatePrivateVault();
     if (currentUser) clearCrmDrafts(currentUser.id);
     setPreviewUserId(null);
     setPreviewSignInUserId(null);
@@ -469,13 +474,13 @@ export default function App() {
 
   if (isCrmRoute && !previewActive) {
     if (!currentUser) {
-      return <><StatusPageButton /><CrmAccessPage onUserSignedIn={(user) => { setStorageUser(user.id); setCurrentUser(user); }} /></>;
+      return <><StatusPageButton /><CrmAccessPage onUserSignedIn={(user) => { selectStorageAccount(user.id); setCurrentUser(user); }} /></>;
     }
     if (!crmAccessChecked) {
       return <><StatusPageButton /><main className="q-scroll-page flex items-center justify-center bg-slate-950 p-6 text-sm font-semibold text-slate-200">Checking CRM access...</main></>;
     }
     if (!canAccessCrm) {
-      return <><StatusPageButton /><CrmAccessPage onUserSignedIn={(user) => { setStorageUser(user.id); setCurrentUser(user); }} /></>;
+      return <><StatusPageButton /><CrmAccessPage onUserSignedIn={(user) => { selectStorageAccount(user.id); setCurrentUser(user); }} /></>;
     }
     return (
       <div className="q-scroll-page bg-slate-950 text-slate-100">
@@ -487,6 +492,7 @@ export default function App() {
     );
   }
 
+  if (!launchResolved && !previewActive) return <><StatusPageButton /><LaunchAvailabilityNotice error={launchError} retry={retryLaunch} /></>;
   if (!isAppRoute) return <><StatusPageButton /><div className="fixed right-4 top-4 z-50"><LanguageSelector compact /></div><LandingPage launchEnabled={launchEnabled} /><button onClick={enableCamouflage} className="fixed left-4 top-20 z-[110] min-h-11 rounded-lg bg-slate-800 px-3 py-2 text-xs text-white shadow-md">{t('disguise')} <span className="q-fixed-label">(Alt+M)</span></button></>;
 
   if (!currentUser) {
@@ -495,16 +501,18 @@ export default function App() {
         <StatusPageButton />
         <div className="fixed right-4 top-4 z-50"><LanguageSelector compact /></div>
         <AuthScreen
-          onUserSignedIn={(user) => { setStorageUser(user.id); setCurrentUser(user); }}
+          onUserSignedIn={(user) => { selectStorageAccount(user.id); setCurrentUser(user); }}
           onOpenCrisis={() => setIsCrisisOpen(true)}
         />
         <CrisisModal isOpen={isCrisisOpen} onClose={() => { setIsCrisisOpen(false); setCrisisCountry(undefined); }} initialCountry={crisisCountry} />
-        <button onClick={enableCamouflage} className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-[110] min-h-11 rounded-lg bg-slate-800 px-3 py-2 text-xs text-white shadow-md">{t('disguise')} <span className="q-fixed-label">(Alt+M)</span></button>
+        <button onClick={enableCamouflage} className="fixed left-4 top-20 z-[110] min-h-11 rounded-lg bg-slate-800 px-3 py-2 text-xs text-white shadow-md">{t('disguise')} <span className="q-fixed-label">(Alt+M)</span></button>
       </>
     );
   }
 
   return (
+    <>
+    <AccountVaultGate owner={currentUser.id} prepare={preparePersonalVault} onSignOut={handleSignOut} onOpenCrisis={() => setIsCrisisOpen(true)}>
     <PremiumProvider key={currentUser.id} userId={currentUser.id} upgrade={() => setIsSubscriptionOpen(true)}><ContinuityProvider>
     <div className="q-app-shell q-scroll-page relative flex flex-col bg-gradient-to-br from-rose-50 via-violet-50 to-sky-50 font-sans text-slate-900 antialiased selection:bg-fuchsia-600 selection:text-white">
       <StatusPageButton />
@@ -541,7 +549,7 @@ export default function App() {
             {isAdminPanelOpen && canAccessCrm && <CrmDraftProvider key={currentUser.id} userId={currentUser.id}><CrmNotifications /><CrmWorkspace onPreview={startPreview} onSignOut={handleSignOut} onBack={()=>setIsAdminPanelOpen(false)}><AdminPanel onPreview={startPreview} enabled={launchEnabled} onToggle={setLaunchEnabled} onClose={() => setIsAdminPanelOpen(false)} onSignOut={handleSignOut} /></CrmWorkspace></CrmDraftProvider>}
             {!isAdminPanelOpen && activeTab === 'chat' && <QAssistantView userId={currentUser.id} onOpenReflection={() => setActiveTab('journal')} onOpenCrisis={(country) => { setCrisisCountry(country); setIsCrisisOpen(true); }} onOpenSubscription={() => setIsSubscriptionOpen(true)} />}
             {!isAdminPanelOpen && activeTab === 'guides' && <><GuidedProgrammes onCourseOpenChange={handleProgrammeCourseOpenChange} />{!isProgrammeCourseOpen && <LifeGuidesView />}</>}
-            {!isAdminPanelOpen && activeTab === 'stories' && <LivedExperiencesView />}
+            {!isAdminPanelOpen && activeTab === 'stories' && <LivedExperiencesView userId={currentUser.id} />}
             {!isAdminPanelOpen && activeTab === 'premium' && <PremiumWorkspace key={currentUser.id} />}
             {!isAdminPanelOpen && activeTab === 'journal' && (
               <JournalView
@@ -555,7 +563,7 @@ export default function App() {
             {!isAdminPanelOpen && activeTab === 'profile' && (
               <ProfileView
                 currentUser={currentUser}
-                onUserChanged={(user) => setCurrentUser(user)}
+                onUserChanged={(user) => { if (identityObserver.current?.invalidate(user.id)) setCurrentUser(user); }}
                 onOpenAccount={() => {
                   setAuthInitialMode('login');
                   setIsAuthOpen(true);
@@ -593,8 +601,6 @@ export default function App() {
       )}
 
       {/* Modals */}
-      <CrisisModal isOpen={isCrisisOpen} onClose={() => { setIsCrisisOpen(false); setCrisisCountry(undefined); }} initialCountry={crisisCountry} />
-      <button onClick={enableCamouflage} className="fixed bottom-[calc(env(safe-area-inset-bottom)+6rem)] right-4 z-[110] rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 shadow-md hover:bg-slate-700 sm:bottom-4">{t('disguise')} (Alt+M)</button>
       <BackupModal
         isOpen={isBackupOpen}
         userId={currentUser?.id}
@@ -618,5 +624,9 @@ export default function App() {
       <LegalFooter />
     </div>
     </ContinuityProvider></PremiumProvider>
+    </AccountVaultGate>
+    <CrisisModal isOpen={isCrisisOpen} onClose={() => { setIsCrisisOpen(false); setCrisisCountry(undefined); }} initialCountry={crisisCountry} />
+    <button onClick={enableCamouflage} className="fixed bottom-[calc(env(safe-area-inset-bottom)+6rem)] right-4 z-[110] rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 shadow-md hover:bg-slate-700 sm:bottom-4">{t('disguise')} (Alt+M)</button>
+    </>
   );
 }

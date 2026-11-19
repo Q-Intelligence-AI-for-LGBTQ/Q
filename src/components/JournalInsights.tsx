@@ -1,16 +1,21 @@
 import React, { useState } from 'react';
 import { PremiumGate, usePremium } from '../contexts/PremiumContext';
-import { getDailyMoodLogs, getJournalEntries } from '../services/storage';
+import { useEncryptedStorage } from '../contexts/AccountVaultContext';
 import { premiumRequest } from '../services/premium';
+import { localDate } from '../services/premiumWorkspace';
 type Result = {count:number;daysRecorded:number;average:number|null;daily:Array<{date:string;average:number}>;tags:Array<{tag:string;count:number;average:number}>};
 export function JournalInsights() {
+  const { getDailyMoodLogs, getJournalEntries } = useEncryptedStorage();
   const {userId} = usePremium(); const [days,setDays]=useState(30);const [result,setResult]=useState<Result|null>(null); const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const calculate = async () => {
     setBusy(true);setError('');setResult(null);
-    const moods=getDailyMoodLogs(userId); const dates=new Set(moods.map(m=>m.date));
-    const records=[...moods.map(m=>({date:m.date,rating:m.rating,tags:m.tags||[]})),...getJournalEntries(userId).filter(j=>!dates.has(j.date)).map(j=>({date:j.date,rating:j.moodRating,tags:j.moodTags||[]}))];
-    const end=new Date().toISOString().slice(0,10);const startDate=new Date(`${end}T00:00:00Z`);startDate.setUTCDate(startDate.getUTCDate()-days+1);const start=startDate.toISOString().slice(0,10);
-    try{setResult(await premiumRequest('insights','POST',{records:records.filter(r=>r.date>=start&&r.date<=end),days},userId));}catch(e){setError((e as Error).message);}finally{setBusy(false);}
+    try {
+      const moods=getDailyMoodLogs(); const dates=new Set(moods.map(m=>m.date));
+      const records=[...moods.map(m=>({date:m.date,rating:m.rating,tags:m.tags||[]})),...getJournalEntries().filter(j=>!dates.has(j.date)).map(j=>({date:j.date,rating:j.moodRating,tags:j.moodTags||[]}))];
+      const end=localDate(); const startDate=new Date(); startDate.setDate(startDate.getDate()-days+1); const start=localDate(startDate);
+      setResult(await premiumRequest('insights','POST',{records:records.filter(r=>r.date>=start&&r.date<=end),days},userId));
+    } catch { setError('Insights could not be calculated. Check your connection and unlock this account again before retrying.'); }
+    finally { setBusy(false); }
   };
   return <PremiumGate title="Advanced journal insights" description="Explore your recorded mood patterns over 30 days, 90 days or a year.">
     <p className="mb-3 text-sm text-slate-600">Generate insights sends only dates, ratings and tags to Q for calculation. Journal text is not sent, and no AI provider is used. Daily check-ins take priority over journal ratings on the same date.</p>

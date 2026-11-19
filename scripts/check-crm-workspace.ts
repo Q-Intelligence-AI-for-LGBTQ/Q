@@ -1,3 +1,4 @@
+import { appFetch } from './helpers/appFetch';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
@@ -30,6 +31,7 @@ await db.exec(`create schema storage;create table storage.buckets(id text primar
 await db.exec(await readFile('supabase/migrations/20261008125504_help_centre_support_attachments.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261008131436_crm_ticket_workspace.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261019154343_allow_slashes_in_microsoft_mail_ids.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261117160000_all_email_tickets.sql','utf8'));
 const userA: string = randomUUID(), userB: string = randomUUID(), staffId: string = randomUUID(), noAccessStaff: string = randomUUID();
 for (const id of [userA,userB,staffId,noAccessStaff]) await db.query('insert into auth.users(id) values($1)',[id]);
 await db.query(`insert into profiles(id,role,staff_permissions) values($1,'staff',array['support.read','support.write']),($2,'staff',array['crm.read'])`,[staffId,noAccessStaff]);
@@ -119,6 +121,7 @@ app.use('/api/support',createSupportRouter({ db:()=>service,
 }));
 app.use('/api/help-centre',createHelpCentreRouter(()=>service as any,async(req,res)=>{const actor=req.headers.authorization?.replace('Bearer ','');if(actor!==staffId){res.status(actor?403:401).json({error:'Staff required'});return null;}return{identity:{user:{id:staffId}},role:'staff',permissions:['support.read','support.write'],serviceSupabase:service} as any;}));
 app.use((err:any,_req:any,res:any,_next:any)=>res.status(err.status || 500).json({error:err.message}));
+const fetch = appFetch(app);
 const server=app.listen(0,'127.0.0.1');await new Promise<void>(resolve=>server.once('listening',resolve));
 const origin=`http://127.0.0.1:${(server.address() as {port:number}).port}`;
 async function request(path:string,options:{actor?:string;method?:string;body?:unknown;cookie?:string;origin?:string}={}) {
@@ -269,7 +272,14 @@ try {
   assert.equal((await db.query("select * from crm_communications where external_id='10001:80002' and direction='outbound'")).rows.length,1);
   const fakeDb={...service,auth:{admin:{listUsers:async()=>({data:{users:[{...user,email_confirmed_at:'2026-01-01'},{id:userB,email:'unknown@example.test',email_confirmed_at:null}]}})}}};
   const fakeClient={json:async(path:string)=>path.endsWith('/folders')?[{folderId:'20001',folderType:'Inbox',folderName:'Inbox'},{folderId:'20002',folderType:'Drafts',folderName:'Drafts'}]:[inbound,{...inbound,messageId:'80003',fromAddress:'unknown@example.test'}]} as any;
-  const synced=await syncOfficeEmailTickets(fakeDb,fakeClient,'10001');assert.equal(synced.logged,1);assert.equal(synced.hasMore,false);assert.equal((await db.query("select * from contact_requests where email_key='10001:80003'")).rows.length,0);
+  const synced=await syncOfficeEmailTickets(fakeDb,fakeClient,'10001');assert.equal(synced.logged,2);assert.equal(synced.hasMore,false);
+  const external = (await db.query<any>("select * from contact_requests where email_key='10001:80003'")).rows;
+  assert.equal(external.length,1);assert.equal(external[0].user_id,null);assert.equal(external[0].guest_access,false);assert.ok(external[0].email_contact_id);
+  await syncOfficeEmailTickets(fakeDb,fakeClient,'10001');
+  assert.equal((await db.query("select * from crm_communications where external_id='10001:80003'")).rows.length,1);
+  assert.equal((await db.query("select * from crm_email_contacts where email='unknown@example.test'")).rows.length,1);
+  assert.equal((await request(`/staff/requests/${external[0].id}/messages`,{actor:staffId,method:'POST',body:{id:randomUUID(),body:'An email reply',internal:false}})).status,409);
+  assert.equal((await request(`/requests/${external[0].id}`,{actor:userB})).status,404);
   await json(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'due',dueAt:null}});assert.equal((await json(`/staff/requests/${id}`,{actor:staffId})).request.due_at,null);
   for(const role of ['anon','authenticated']){await db.exec(`set role ${role}`);await assert.rejects(db.query('select public.schedule_support_ticket($1,$2,\'due\',null,null)',[id,staffId]),/permission denied/);await assert.rejects(db.query('select public.log_office_customer_email($1,$2,true,\'10001\',\'20001\',\'80001\',\'Question\',now())',[userA,user.email]),/permission denied/);await db.exec('reset role');}
   console.log('PASS CRM: due dates/clear dates; priority; capability checks; real SQL email logging; idempotent tickets/ledger; outbound without duplicate tickets; verified customer matching; private body exclusions; service-only RPCs. Support and Release 3 checks also passed.');

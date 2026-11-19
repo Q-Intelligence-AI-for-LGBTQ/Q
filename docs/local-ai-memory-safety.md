@@ -53,7 +53,13 @@ Browser history predating the current entry, operating-system logs, DNS/network 
 
 ## Local deletion
 
-`Wipe Local Cache & Logs` deletes local profile memory, journals, chat history, mood logs, and session storage after confirmation. It preserves device security settings and does not delete cloud records from Supabase. Cloud memory entries can be removed through the memory controls.
+`Wipe Local Cache & Logs` deletes local profile memory, saved lived experiences, journals, chat history, mood logs, sync metadata and session storage after confirmation. It preserves device security settings and does not delete cloud records from Supabase. Cloud memory entries can be removed through the memory controls.
+
+Local profile memory and saved lived experiences are separated by signed-in
+account, alongside account-scoped journals and chat. Older unscoped device
+records are preserved and are not automatically assigned to a signed-in
+account. Account-scoped browser records remain plaintext; account separation
+does not provide encryption at rest.
 
 ## Deployment checklist
 

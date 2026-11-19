@@ -1,5 +1,37 @@
 # Supabase migration history recovery
 
+## 14 November 2026 Shopify operation history repair
+
+Q already had the `crm_shopify_operations` table and
+`crm_finish_shopify_operation(uuid,text,jsonb,text)` function, but migration
+`20261110213240_shopify_crm_order_management` was absent from history.
+Inspected all ten columns, five constraints, four indexes, RLS, role grants,
+the function body and its service-only ACL against the repository migration.
+Recorded the missing version/name in `supabase_migrations.schema_migrations`
+without replaying DDL or changing customer records. Verified the history entry
+afterward. The table retains existing service-role default privileges; browser
+roles have no direct grants. This repair alone is not evidence of live Shopify
+payment or fulfilment acceptance.
+
+## 12 November 2026 merchandise identity lookup
+
+The CRM returned "Customer identity lookup is unavailable" because the
+`crm_merchandise_identity_matches(text)` function had not been deployed.
+The migration initially failed on its optional index: the hosted `postgres`
+role does not own Supabase's managed `auth.users` table. Removed that index
+creation from `20261111235000_merchandise_identity_lookup.sql` and applied
+the service-role-only function to Q (`brnhalxydcakutxiregp`). Email
+normalization and the two-match ambiguity limit remain unchanged.
+
+Aligned the plugin-generated migration version `20261112010018` with the
+repository version `20261111235000` without rerunning SQL, then requested a
+PostgREST schema-cache reload. Live queries verified an existing account
+match, empty and unknown email results, and execution restricted to
+`service_role` (denied to `anon` and `authenticated`). On 14 November,
+installed the project dependencies, including `tsx`, and ran
+`npm run check:shopify-crm`: all 22 tests passed. The HTTP tests required
+execution outside the sandbox to connect to their localhost test server.
+
 On 1 October 2026, `supabase db push` failed because `premium_continuity`
 already existed. The linked project was `brnhalxydcakutxiregp` (Q).
 Its migration history stopped at `20260904000003`, although later schema

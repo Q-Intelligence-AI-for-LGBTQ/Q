@@ -29,7 +29,7 @@ const KEYS = {
 
 let storageUser: string | undefined;
 export function setStorageUser(userId?: string) { storageUser = userId; }
-const scopedGlobals = new Set([KEYS.GUIDES, KEYS.CHAT]);
+const scopedGlobals = new Set([KEYS.PROFILE, KEYS.GUIDES, KEYS.EXPERIENCES, KEYS.CHAT, KEYS.SYNC_STATE]);
 function scoped(key: string) { return storageUser && scopedGlobals.has(key) ? `${key}:${storageUser}` : key; }
 
 function userScopedKey(key: string, userId?: string): string {
@@ -57,16 +57,16 @@ function setItem<T>(key: string, value: T): void {
 }
 
 // User Profile Memory
-export function getMemoryProfile(): UserMemoryProfile {
+export function getMemoryProfile(userId?: string): UserMemoryProfile {
   return {
     ...DEFAULT_USER_PROFILE,
-    ...getItem<Partial<UserMemoryProfile>>(KEYS.PROFILE, DEFAULT_USER_PROFILE)
+    ...getItem<Partial<UserMemoryProfile>>(userScopedKey(KEYS.PROFILE, userId), DEFAULT_USER_PROFILE)
   };
 }
 
-export function saveMemoryProfile(profile: UserMemoryProfile): UserMemoryProfile {
-  setItem(KEYS.PROFILE, profile);
-  recordPendingSync();
+export function saveMemoryProfile(profile: UserMemoryProfile, userId?: string): UserMemoryProfile {
+  setItem(userScopedKey(KEYS.PROFILE, userId), profile);
+  recordPendingSync(userId);
   return profile;
 }
 
@@ -94,7 +94,7 @@ export function saveLifeGuide(guide: LifeGuide, userId?: string): LifeGuide[] {
     updated = [{ ...guide, updatedAt: new Date().toISOString() }, ...current];
   }
   setItem(userScopedKey(KEYS.GUIDES, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -103,7 +103,7 @@ export function deleteGeneratedLifeGuide(guideId: string, userId?: string): Life
   const updated = current.filter((guide) => guide.id !== guideId || !guide.aiGenerated);
   if (updated.length === current.length) return current;
   setItem(userScopedKey(KEYS.GUIDES, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -125,7 +125,7 @@ export function toggleGuideStep(guideId: string, stepId: string, userId?: string
     return g;
   });
   setItem(userScopedKey(KEYS.GUIDES, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -147,7 +147,7 @@ export function bookmarkGuideProgress(guideId: string, stepId?: string, userId?:
     return g;
   });
   setItem(userScopedKey(KEYS.GUIDES, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -166,13 +166,13 @@ export function toggleGuideBookmark(guideId: string, userId?: string): LifeGuide
     return g;
   });
   setItem(userScopedKey(KEYS.GUIDES, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
 // Lived Experiences
-export function getLivedExperiences(): LivedExperienceStory[] {
-  const stored = getItem<LivedExperienceStory[] | null>(KEYS.EXPERIENCES, null);
+export function getLivedExperiences(userId?: string): LivedExperienceStory[] {
+  const stored = getItem<LivedExperienceStory[] | null>(userScopedKey(KEYS.EXPERIENCES, userId), null);
   if (!stored) return INITIAL_LIVED_EXPERIENCES;
 
   // Add newly shipped seed stories to existing local installs without
@@ -182,23 +182,23 @@ export function getLivedExperiences(): LivedExperienceStory[] {
   if (missingSeedStories.length === 0) return stored;
 
   const merged = [...stored, ...missingSeedStories];
-  setItem(KEYS.EXPERIENCES, merged);
+  setItem(userScopedKey(KEYS.EXPERIENCES, userId), merged);
   return merged;
 }
 
-export function addLivedExperience(exp: LivedExperienceStory): LivedExperienceStory[] {
-  const current = getLivedExperiences();
+export function addLivedExperience(exp: LivedExperienceStory, userId: string): LivedExperienceStory[] {
+  const current = getLivedExperiences(userId);
   const updated = [exp, ...current];
-  setItem(KEYS.EXPERIENCES, updated);
-  recordPendingSync();
+  setItem(userScopedKey(KEYS.EXPERIENCES, userId), updated);
+  recordPendingSync(userId);
   return updated;
 }
 
-export function toggleSaveLivedExperience(id: string): LivedExperienceStory[] {
-  const current = getLivedExperiences();
+export function toggleSaveLivedExperience(id: string, userId: string): LivedExperienceStory[] {
+  const current = getLivedExperiences(userId);
   const updated = current.map((e) => (e.id === id ? { ...e, savedOffline: !e.savedOffline } : e));
-  setItem(KEYS.EXPERIENCES, updated);
-  recordPendingSync();
+  setItem(userScopedKey(KEYS.EXPERIENCES, userId), updated);
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -218,7 +218,7 @@ export function saveJournalEntry(entry: JournalEntry, userId?: string): JournalE
     updated = [{ ...entry, updatedAt: new Date().toISOString() }, ...current];
   }
   setItem(userScopedKey(KEYS.JOURNAL, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -226,7 +226,7 @@ export function deleteJournalEntry(id: string, userId?: string): JournalEntry[] 
   const current = getJournalEntries(userId);
   const updated = current.filter((j) => j.id !== id);
   setItem(userScopedKey(KEYS.JOURNAL, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -246,7 +246,7 @@ export function saveDailyMoodLog(log: DailyMoodLog, userId?: string): DailyMoodL
     updated = [log, ...current];
   }
   setItem(userScopedKey(KEYS.MOOD_LOGS, userId), updated);
-  recordPendingSync();
+  recordPendingSync(userId);
   return updated;
 }
 
@@ -290,7 +290,7 @@ export function clearChatHistory(userId?: string): void {
 /** Removes locally stored personal content while preserving device security settings. */
 export function clearSensitiveLocalData(): void {
   window.dispatchEvent(new Event('q-local-cleared'));
-  const sensitivePrefixes = [KEYS.PROFILE, KEYS.JOURNAL, KEYS.CHAT, KEYS.MOOD_LOGS, KEYS.GUIDES, 'q_memory_', 'q_programmes_v1', 'q_premium_workspace_v1', 'q_continuity_v1', 'q_continuity_recovery'];
+  const sensitivePrefixes = [KEYS.PROFILE, KEYS.EXPERIENCES, KEYS.JOURNAL, KEYS.CHAT, KEYS.MOOD_LOGS, KEYS.GUIDES, KEYS.SYNC_STATE, 'q_memory_', 'q_programmes_v1', 'q_premium_workspace_v1', 'q_continuity_v1', 'q_continuity_recovery'];
   for (let index = localStorage.length - 1; index >= 0; index--) {
     const key = localStorage.key(index);
     if (key && sensitivePrefixes.some(prefix => key === prefix || key.startsWith(`${prefix}:`))) localStorage.removeItem(key);
@@ -299,18 +299,18 @@ export function clearSensitiveLocalData(): void {
 }
 
 // Sync Metadata
-function recordPendingSync(): void {
-  const current = getSyncStatus();
-  setItem<SyncStatusState>(KEYS.SYNC_STATE, {
+function recordPendingSync(userId?: string): void {
+  const current = getSyncStatus(userId);
+  setItem<SyncStatusState>(userScopedKey(KEYS.SYNC_STATE, userId), {
     ...current,
     pendingSyncCount: current.pendingSyncCount + 1,
     lastSyncedAt: new Date().toLocaleTimeString()
   });
 }
 
-export function getSyncStatus(): SyncStatusState {
+export function getSyncStatus(userId?: string): SyncStatusState {
   const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
-  return getItem<SyncStatusState>(KEYS.SYNC_STATE, {
+  return getItem<SyncStatusState>(userScopedKey(KEYS.SYNC_STATE, userId), {
     isOnline,
     lastSyncedAt: new Date().toLocaleTimeString(),
     pendingSyncCount: 0,
@@ -319,7 +319,7 @@ export function getSyncStatus(): SyncStatusState {
   });
 }
 
-export function markSynced(): SyncStatusState {
+export function markSynced(userId?: string): SyncStatusState {
   const updated: SyncStatusState = {
     isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
     lastSyncedAt: new Date().toLocaleTimeString(),
@@ -327,7 +327,7 @@ export function markSynced(): SyncStatusState {
     syncMode: 'auto',
     cloudConnected: false
   };
-  setItem(KEYS.SYNC_STATE, updated);
+  setItem(userScopedKey(KEYS.SYNC_STATE, userId), updated);
   return updated;
 }
 
@@ -355,12 +355,12 @@ export function exportAppDataJSON(userId?: string): string {
     version: '2.0.0',
     exportedAt: new Date().toISOString(),
     accountScope: userId ?? null,
-    profile: getMemoryProfile(),
-    guides: getLifeGuides(),
-    experiences: getLivedExperiences(),
+    profile: getMemoryProfile(userId),
+    guides: getLifeGuides(userId),
+    experiences: getLivedExperiences(userId),
     journal: getJournalEntries(userId),
     moodLogs: getDailyMoodLogs(userId),
-    chat: getChatHistory(),
+    chat: getChatHistory(userId),
     programmes: getItem<unknown[]>(`q_programmes_v1:${userId}`, []),
     ...(userId ? {premiumWorkspace: getItem<unknown>(workspaceKey(userId), null)} : {})
   };
@@ -379,15 +379,15 @@ export function importAppDataJSON(jsonData: string, userId?: string): boolean {
     const arrays = ['guides', 'experiences', 'journal', 'moodLogs', 'chat', 'programmes'] as const;
     if (arrays.some((key) => parsed[key] !== undefined && (!Array.isArray(parsed[key]) || parsed[key].length > 10000))) return false;
     if (parsed.profile !== undefined && (!parsed.profile || typeof parsed.profile !== 'object' || Array.isArray(parsed.profile))) return false;
-    if (parsed.profile) setItem(KEYS.PROFILE, parsed.profile);
-    if (parsed.guides) setItem(KEYS.GUIDES, parsed.guides);
-    if (parsed.experiences) setItem(KEYS.EXPERIENCES, parsed.experiences);
+    if (parsed.profile) setItem(userScopedKey(KEYS.PROFILE, userId), parsed.profile);
+    if (parsed.guides) setItem(userScopedKey(KEYS.GUIDES, userId), parsed.guides);
+    if (parsed.experiences) setItem(userScopedKey(KEYS.EXPERIENCES, userId), parsed.experiences);
     if (parsed.journal) setItem(userScopedKey(KEYS.JOURNAL, userId), parsed.journal);
     if (parsed.moodLogs) setItem(userScopedKey(KEYS.MOOD_LOGS, userId), parsed.moodLogs);
-    if (parsed.chat) setItem(KEYS.CHAT, parsed.chat);
+    if (parsed.chat) setItem(userScopedKey(KEYS.CHAT, userId), parsed.chat);
     if (parsed.programmes && userId) setItem(`q_programmes_v1:${userId}`, parsed.programmes);
     if (parsed.premiumWorkspace && userId) setItem(workspaceKey(userId), parsed.premiumWorkspace);
-    markSynced();
+    markSynced(userId);
     window.dispatchEvent(new Event('q-backup-imported'));
     return true;
   } catch (err) {

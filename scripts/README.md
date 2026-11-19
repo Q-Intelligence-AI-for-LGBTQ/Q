@@ -6,6 +6,25 @@ Run application checks from the repository root using the commands in
 
 ## Checks
 
+- `npm run check:release`: fail-fast root release gate: types, all isolated
+  feature regressions and production build. It does not send live mail, charge
+  payments, call a live AI provider or mutate hosted databases. Install and
+  build the standalone IT Hub separately. Production acceptance and recovery
+  evidence remain required in `docs/production-readiness.md`.
+- `npm run check:secure-storage`: encrypted-record authentication, commit/abort,
+  quota, revision conflicts and legacy ciphertext migration checks. This tests
+  the persistence primitive; it does not prove application data is encrypted.
+- `npm run check:account-vault`: account ownership, immutable session handles,
+  locking, serialized writes, stale-tab conflicts and verified plaintext copies.
+- `npm run check:encrypted-app-storage`: typed private app records, immutable
+  save inputs, atomic backup restore, concurrency, quota and validation. It
+  verifies the encrypted API; normal-screen migration is tracked separately.
+- `npm run check:vault-browser`: isolated setup/unlock/lock/reload and account
+  switching tests. Uses installed Chrome on Windows and Playwright Chromium on
+  CI (`npx playwright install --with-deps chromium`); `PLAYWRIGHT_CHANNEL` can
+  override the browser channel. It runs a Vite-only fixture with synthetic data,
+  not the deployed application's signed-in journeys.
+
 - `npm run lint` and `npm run typecheck`: root TypeScript checks.
 - `npm run build`: frontend and Node server production build.
 - `npm run check:local-ai`: local AI regression checks.

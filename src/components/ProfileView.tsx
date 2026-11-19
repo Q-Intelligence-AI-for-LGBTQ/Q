@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   Bell,
   CreditCard,
@@ -18,8 +18,10 @@ import {
   Trash2
 } from 'lucide-react';
 import { AuthUser, UserMemoryProfile } from '../types';
-import { getMemoryProfile, saveMemoryProfile } from '../services/storage';
+import { useEncryptedStorage } from '../contexts/AccountVaultContext';
 import { getSupabaseClient, mapSupabaseUser } from '../services/supabase';
+import { accountAuthHeaders, updateAccountUser, upsertAccountProfile } from '../services/accountRequests';
+import { privateVaultOwner } from '../services/privatePersistence';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface ProfileViewProps {
@@ -81,7 +83,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onSignOut
 }) => {
   const { locale } = useLanguage();
-  const [profile, setProfile] = useState<UserMemoryProfile>(getMemoryProfile());
+  const { getMemoryProfile, saveMemoryProfile } = useEncryptedStorage();
+  const active = useRef(true);
+  const requestController = useRef<AbortController | null>(null);
+  useEffect(() => {
+    active.current = true;
+    const controller = new AbortController(); requestController.current = controller;
+    const onLock = () => { if (privateVaultOwner() !== currentUser.id) controller.abort(); };
+    window.addEventListener('q-private-storage-changed', onLock);
+    return () => { active.current = false; controller.abort(); window.removeEventListener('q-private-storage-changed', onLock); };
+  }, [currentUser.id]);
+  const [profile, setProfile] = useState<UserMemoryProfile>(() => getMemoryProfile());
   const [identityTagsText, setIdentityTagsText] = useState(arrayToLines(profile.identityTags));
   const [savedGoalsText, setSavedGoalsText] = useState(arrayToLines(profile.savedGoals));
   const [status, setStatus] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
@@ -95,6 +107,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [referralStatus, setReferralStatus] = useState<string | null>(null);
   const [privacyAction, setPrivacyAction] = useState<string | null>(null);
   const [isFreeStuffOpen, setIsFreeStuffOpen] = useState(false);
+  const editVersion = useRef(0);
+  const editProfile = (next: UserMemoryProfile) => { editVersion.current++; setProfile(next); };
 
   useEffect(() => {
     if (!isFreeStuffOpen) return;
@@ -105,55 +119,56 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [isFreeStuffOpen]);
 
-  const authHeaders = async () => {
-    const supabase = getSupabaseClient();
-    const { data } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
-    if (!data.session?.access_token) throw new Error('Please sign in again.');
-    return { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}` };
-  };
+  const signalForRequest = () => requestController.current?.signal ?? AbortSignal.abort();
 
   const exportAccountData = async () => {
+    const signal = signalForRequest();
     setPrivacyAction('Preparing your account export…');
     try {
-      const response = await fetch('/api/privacy/export', { method: 'POST', headers: await authHeaders(), body: '{}' });
+      const response = await fetch('/api/privacy/export', { method: 'POST', headers: await accountAuthHeaders(currentUser.id, { signal }), signal, redirect: 'error', body: '{}' });
       const data = await response.json();
+      if (signal.aborted || !active.current) return;
       if (!response.ok) throw new Error(data.error || 'Unable to export account data.');
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
       anchor.download = `Q_Account_Export_${new Date().toISOString().slice(0, 10)}.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      document.body.append(anchor); anchor.click(); anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
       setPrivacyAction(`Export completed. Receipt: ${data.receiptId}`);
     } catch (error: any) {
-      setPrivacyAction(error.message || 'Unable to export account data.');
+      if (!signal.aborted && active.current) setPrivacyAction(error.message || 'Unable to export account data.');
     }
   };
 
   const requestAccountDeletion = async () => {
+    const signal = signalForRequest();
     const confirmation = window.prompt('This permanently deletes your Q account and account-scoped content. Type DELETE MY Q ACCOUNT to continue.');
     if (confirmation !== 'DELETE MY Q ACCOUNT') return;
     setPrivacyAction('Checking and processing your deletion request…');
     try {
-      const response = await fetch('/api/privacy/deletion-requests', { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ confirmation }) });
+      const response = await fetch('/api/privacy/deletion-requests', { method: 'POST', headers: await accountAuthHeaders(currentUser.id, { signal }), signal, redirect: 'error', body: JSON.stringify({ confirmation }) });
       const data = await response.json();
+      if (signal.aborted || !active.current) return;
       if (!response.ok) throw new Error(data.error || data.reason || 'Unable to delete the account.');
       setPrivacyAction(`Account deletion completed. Receipt: ${data.receiptId}`);
       onSignOut();
     } catch (error: any) {
-      setPrivacyAction(error.message || 'Unable to delete the account.');
+      if (!signal.aborted && active.current) setPrivacyAction(error.message || 'Unable to delete the account.');
     }
   };
 
   const loadReferrals = async () => {
+    const signal = signalForRequest();
     try {
-      const response = await fetch('/api/referrals/me', { headers: await authHeaders() });
+      const response = await fetch('/api/referrals/me', { headers: await accountAuthHeaders(currentUser.id, { signal }), signal, redirect: 'error' });
       const data = await response.json();
+      if (signal.aborted || !active.current) return;
       if (!response.ok) throw new Error(data.error || 'Unable to load referrals.');
       setReferral(data);
     } catch (error:any) {
-      setReferralStatus(error.message || 'Unable to load referrals.');
+      if (!signal.aborted && active.current) setReferralStatus(error.message || 'Unable to load referrals.');
     }
   };
 
@@ -161,15 +176,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const inviteReferral = async (event: React.FormEvent) => {
     event.preventDefault();
+    const signal = signalForRequest();
     setReferralStatus(null);
     try {
-      const response = await fetch('/api/referrals/invite', { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ email: referralEmail }) });
+      const response = await fetch('/api/referrals/invite', { method: 'POST', headers: await accountAuthHeaders(currentUser.id, { signal }), signal, redirect: 'error', body: JSON.stringify({ email: referralEmail }) });
       const data = await response.json();
+      if (signal.aborted || !active.current) return;
       if (!response.ok) throw new Error(data.error || 'Unable to create referral.');
       setReferralEmail('');
       setReferralStatus('Referral created. Copy your link and send it to this person.');
       await loadReferrals();
-    } catch (error:any) { setReferralStatus(error.message || 'Unable to create referral.'); }
+    } catch (error:any) { if (!signal.aborted && active.current) setReferralStatus(error.message || 'Unable to create referral.'); }
   };
 
   useEffect(() => {
@@ -182,6 +199,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (!supabase) return;
 
     let cancelled = false;
+    const initialVersion = editVersion.current;
 
     supabase
       .from('profiles')
@@ -189,7 +207,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       .eq('id', currentUser.id)
       .maybeSingle()
       .then(({ data, error }) => {
-        if (cancelled || error || !data) return;
+        if (cancelled || editVersion.current !== initialVersion || error || !data) return;
 
         setProfile((storedProfile) => ({
           ...storedProfile,
@@ -200,7 +218,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           lifeStage: data.life_stage ?? storedProfile.lifeStage,
           optInMemory: typeof data.opt_in_memory === 'boolean' ? data.opt_in_memory : storedProfile.optInMemory,
           crmSyncConsent: typeof data.crm_sync_consent === 'boolean' ? data.crm_sync_consent : storedProfile.crmSyncConsent,
-          privacyLevel: data.privacy_level === 'standard' ? 'standard' : storedProfile.privacyLevel
+          privacyLevel: data.privacy_level === 'standard' || data.privacy_level === 'high' ? data.privacy_level : storedProfile.privacyLevel
         }));
       });
 
@@ -222,6 +240,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   }, [profile]);
 
   const handleSave = async () => {
+    if (isSaving) return;
+    editVersion.current++;
+    const signal = signalForRequest();
     setIsSaving(true);
     setStatus(null);
 
@@ -235,9 +256,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       savedGoals: linesToArray(savedGoalsText)
     };
 
+    try {
+      await saveMemoryProfile(updatedProfile);
+      if (!active.current || signal.aborted) return;
+      setProfile(updatedProfile);
+    } catch {
+      if (active.current && !signal.aborted) { setStatus({ tone:'error', message:'Your profile could not be saved. Your entered fields are still here. Unlock this account again or free browser storage, then retry.' }); setIsSaving(false); }
+      return;
+    }
     const supabase = getSupabaseClient();
-    let remoteSaveFailed = false;
 
+    try {
     if (supabase) {
       const profileRow = {
         id: currentUser.id,
@@ -252,36 +281,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         updated_at: new Date().toISOString()
       };
 
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .upsert(profileRow, { onConflict: 'id' });
-
-      const { data, error: authError } = await supabase.auth.updateUser({
+      await upsertAccountProfile(currentUser.id, profileRow, { signal });
+      if (!active.current || signal.aborted) return;
+      const user = await updateAccountUser(currentUser.id, {
         data: buildAuthMetadata(updatedProfile)
-      });
-
-      if (profileError || authError) {
-        remoteSaveFailed = true;
-        setStatus({
-          tone: 'error',
-          message: 'Profile saved locally. Your account profile could not be updated.'
-        });
-      }
-
-      const mappedUser = mapSupabaseUser(data.user);
-      if (mappedUser) onUserChanged(mappedUser);
+      }, { signal });
+      if (!active.current || signal.aborted) return;
+      const mappedUser = mapSupabaseUser(user);
+      if (mappedUser?.id === currentUser.id) onUserChanged(mappedUser);
     }
 
-    saveMemoryProfile(updatedProfile);
-    setProfile(updatedProfile);
-
-    if (!remoteSaveFailed) {
-      setStatus({ tone: 'success', message: supabase ? 'Profile saved securely.' : 'Profile saved locally.' });
-    }
-    setIsSaving(false);
+    if (active.current && !signal.aborted) setStatus({ tone: 'success', message: supabase ? 'Profile saved securely.' : 'Profile saved locally.' });
+    } catch { if (active.current && !signal.aborted) setStatus({ tone:'error', message:'Profile saved in your encrypted browser vault. Your account profile could not be updated.' }); }
+    finally { if (active.current && !signal.aborted) setIsSaving(false); }
   };
 
   const handleResetDraft = () => {
+    editVersion.current++;
     const stored = getMemoryProfile();
     setProfile(stored);
     setIdentityTagsText(arrayToLines(stored.identityTags));
@@ -291,6 +307,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handlePasswordChange = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (isPasswordSaving) return;
+    const signal = signalForRequest();
     setPasswordStatus(null);
 
     if (newPassword.length < 8) {
@@ -310,17 +328,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
 
     setIsPasswordSaving(true);
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    setIsPasswordSaving(false);
-
-    if (error) {
-      setPasswordStatus({ tone: 'error', message: error.message || 'Password could not be changed.' });
-      return;
-    }
-
-    setNewPassword('');
-    setConfirmPassword('');
-    setPasswordStatus({ tone: 'success', message: 'Password changed.' });
+    try {
+      await updateAccountUser(currentUser.id, { password: newPassword }, { signal });
+      if (signal.aborted || !active.current) return;
+      setNewPassword(''); setConfirmPassword('');
+      setPasswordStatus({ tone: 'success', message: 'Password changed.' });
+    } catch (error) {
+      if (!signal.aborted && active.current) setPasswordStatus({ tone: 'error', message: error instanceof Error ? error.message : 'Password could not be changed. Please try again.' });
+    } finally { if (!signal.aborted && active.current) setIsPasswordSaving(false); }
   };
 
   return (
@@ -426,6 +441,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {status && (
         <div
+          role={status.tone === 'error' ? 'alert' : 'status'}
           className={`rounded-xl border p-3 text-xs font-semibold ${
             status.tone === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
@@ -438,12 +454,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       <div className="grid gap-4 lg:grid-cols-[1.4fr_0.8fr]">
         <form
+          aria-busy={isSaving}
           className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
           onSubmit={(event) => {
             event.preventDefault();
             void handleSave();
           }}
         >
+          <fieldset disabled={isSaving} aria-label="Personal context" className="min-w-0">
           <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
             <div>
               <h2 className="flex items-center gap-2 text-sm font-black text-slate-950">
@@ -469,7 +487,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <input
                 type="text"
                 value={profile.name}
-                onChange={(event) => setProfile({ ...profile, name: event.target.value })}
+                onChange={(event) => editProfile({ ...profile, name: event.target.value })}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-900 outline-none transition focus:border-purple-500 focus:bg-white"
               />
             </label>
@@ -479,7 +497,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <input
                 type="text"
                 value={profile.pronouns}
-                onChange={(event) => setProfile({ ...profile, pronouns: event.target.value })}
+                onChange={(event) => editProfile({ ...profile, pronouns: event.target.value })}
                 placeholder="she/her, he/him, they/them"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-900 outline-none transition focus:border-purple-500 focus:bg-white"
               />
@@ -490,7 +508,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <input
                 type="text"
                 value={profile.locationRegion}
-                onChange={(event) => setProfile({ ...profile, locationRegion: event.target.value })}
+                onChange={(event) => editProfile({ ...profile, locationRegion: event.target.value })}
                 placeholder="City, county, state, or country"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-900 outline-none transition focus:border-purple-500 focus:bg-white"
               />
@@ -500,7 +518,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span>Life stage</span>
               <select
                 value={profile.lifeStage}
-                onChange={(event) => setProfile({ ...profile, lifeStage: event.target.value })}
+                onChange={(event) => editProfile({ ...profile, lifeStage: event.target.value })}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-900 outline-none transition focus:border-purple-500 focus:bg-white"
               >
                 <option value="">Prefer not to say</option>
@@ -519,7 +537,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <textarea
                 rows={5}
                 value={identityTagsText}
-                onChange={(event) => setIdentityTagsText(event.target.value)}
+                onChange={(event) => { editVersion.current++; setIdentityTagsText(event.target.value); }}
                 placeholder="One note per line"
                 className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-900 outline-none transition focus:border-purple-500 focus:bg-white"
               />
@@ -530,7 +548,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <textarea
                 rows={5}
                 value={savedGoalsText}
-                onChange={(event) => setSavedGoalsText(event.target.value)}
+                onChange={(event) => { editVersion.current++; setSavedGoalsText(event.target.value); }}
                 placeholder="One goal per line"
                 className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-900 outline-none transition focus:border-purple-500 focus:bg-white"
               />
@@ -543,7 +561,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <input
                 type="checkbox"
                 checked={profile.optInMemory}
-                onChange={(event) => setProfile({ ...profile, optInMemory: event.target.checked })}
+                onChange={(event) => editProfile({ ...profile, optInMemory: event.target.checked })}
                 className="h-4 w-4 accent-purple-600"
               />
             </label>
@@ -553,7 +571,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <input
                 type="checkbox"
                 checked={profile.crmSyncConsent}
-                onChange={(event) => setProfile({ ...profile, crmSyncConsent: event.target.checked })}
+                onChange={(event) => editProfile({ ...profile, crmSyncConsent: event.target.checked })}
                 className="h-4 w-4 accent-purple-600"
               />
             </label>
@@ -567,10 +585,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span>{isSaving ? 'Saving...' : 'Save profile'}</span>
             </button>
           </div>
+          </fieldset>
         </form>
 
         <aside className="space-y-4">
           <form
+            aria-busy={isPasswordSaving}
             className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
             onSubmit={handlePasswordChange}
           >
@@ -581,6 +601,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="mt-3 space-y-3">
               {passwordStatus && (
                 <div
+                  role={passwordStatus.tone === 'error' ? 'alert' : 'status'}
                   className={`rounded-xl border p-3 text-xs font-semibold ${
                     passwordStatus.tone === 'success'
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
@@ -595,6 +616,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <input
                   type="password"
                   value={newPassword}
+                  required
+                  disabled={isPasswordSaving}
                   onChange={(event) => setNewPassword(event.target.value)}
                   minLength={8}
                   autoComplete="new-password"
@@ -606,6 +629,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <input
                   type="password"
                   value={confirmPassword}
+                  required
+                  disabled={isPasswordSaving}
                   onChange={(event) => setConfirmPassword(event.target.value)}
                   minLength={8}
                   autoComplete="new-password"
@@ -633,7 +658,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   key={level}
                   type="button"
-                  onClick={() => setProfile({ ...profile, privacyLevel: level })}
+                  aria-pressed={profile.privacyLevel === level}
+                  disabled={isSaving}
+                  onClick={() => editProfile({ ...profile, privacyLevel: level })}
                   className={`rounded-xl border px-3 py-2 text-xs font-bold capitalize transition ${
                     profile.privacyLevel === level
                       ? 'border-purple-600 bg-purple-50 text-purple-800'
