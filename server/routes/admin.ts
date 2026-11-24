@@ -76,7 +76,13 @@ registerShopifyCrmRoutes(adminRouter, requireStaff);
 adminRouter.get('/community-competition', asyncHandler(async (req, res) => {
   const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
   const { data, error } = await adminCtx.serviceSupabase.from('community_newsletters').select('id,award_month,status,payload,created_at,awarded_at,delivered_at,delivery_error').order('award_month', { ascending: false }).limit(24);
-  if (error) return res.status(503).json({ error: 'Unable to load competition history.' });
+  if (error) {
+    const missingSchema = ['42P01', 'PGRST205'].includes(error.code);
+    console.error('[Admin] Community competition history query failed:', error.code || 'unknown database error');
+    return res.status(503).json({ error: missingSchema
+      ? 'Community competition storage is not configured yet. Apply the community newsletter Supabase migration.'
+      : 'Unable to load competition history. Check Supabase connectivity and try again.' });
+  }
   return res.json({ competitions: data ?? [] });
 }));
 
