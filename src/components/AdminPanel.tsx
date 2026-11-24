@@ -105,8 +105,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
   const [taskForm, setTaskForm] = useCrmDraftState(`customer:${customerId}:taskForm`, { title: '', description: '', status: 'open', priority: 'normal', startAt: '', dueAt: '', assignedTo: '' });
   const [entitlementProduct, setEntitlementProduct] = useCrmDraftState(`customer:${customerId}:entitlementProduct`, '');
   const [payment, setPayment] = useCrmDraftState(`customer:${customerId}:payment`, { amount: '', currency: 'GBP', transactionId: '', description: '' });
-  const [staffRole, setStaffRole] = useState<'staff' | 'partner_admin' | null>(null);
+  const [staffRole, setStaffRole] = useState<'staff' | 'partner_admin' | 'social_media_manager' | null>(null);
   const showAdminFunctions = staffRole === 'partner_admin';
+  const showPublishing = showAdminFunctions || staffRole === 'social_media_manager';
   const [staffAccounts, setStaffAccounts] = useState<any[]>([]);
   const [staffMessage, setStaffMessage] = useState<string | null>(null);
   const [paypalApprovalUrl, setPaypalApprovalUrl] = useState<string | null>(null);
@@ -691,11 +692,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
 
   useEffect(() => { if (staffRole === 'partner_admin') void loadStaff(); }, [staffRole]);
   useEffect(() => {
-    if (showAdminFunctions && view === 'publishing') {
+    if (showPublishing && view === 'publishing') {
       void loadContentPosts();
       void loadApiClients();
     }
-  }, [showAdminFunctions, view]);
+  }, [showPublishing, view]);
 
   const displayedContentPosts = (showArchivedContent ? archivedContentPosts : contentPosts)
     .filter((post) => showArchivedContent ? post.status === 'archived' : post.status === 'draft' || post.status === 'published');
@@ -749,12 +750,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
           Current status: {enabled ? 'Live site enabled' : 'Maintenance page enabled'}
         </div>}</>}
 
-        {view === "publishing" && <>{showAdminFunctions && <HelpVideoAdmin />}</>}
+        {view === "publishing" && <>{showPublishing && <HelpVideoAdmin />}</>}
         {view === "integrations" && <>{showAdminFunctions && <BrevoWebhookAdmin />}</>}
         {view === "it-hub" && <>{showAdminFunctions && <ItHubAdmin />}</>}
         {view === "vercel-logs" && <>{showAdminFunctions && <VercelLogsPanel />}</>}
         {view === "competition" && <>{showAdminFunctions && <CommunityCompetitionAdmin />}</>}
-        {view === "publishing" && <>{showAdminFunctions && <section className="mt-6 rounded-3xl border border-white/10 bg-white/5 p-5">
+        {view === "publishing" && <>{showPublishing && <section className="mt-6 rounded-3xl border border-white/10 bg-white/5 p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <div className="flex items-center gap-2 text-white"><Newspaper className="h-4 w-4 text-fuchsia-300" /><p className="text-sm font-semibold">News &amp; Updates</p></div>

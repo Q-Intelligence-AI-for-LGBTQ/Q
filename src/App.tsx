@@ -262,7 +262,7 @@ export default function App() {
         }
         if (!response.ok) throw new Error('Not authorised for CRM access.');
         const staff = await response.json();
-        const allowed = staff.role === 'staff' || staff.role === 'partner_admin';
+        const allowed = staff.role === 'staff' || staff.role === 'partner_admin' || staff.role === 'social_media_manager';
         if (cancelled) return;
         if (previewSignInUserId) {
           if (!allowed || currentUser.id !== previewSignInUserId || staff.user?.id !== previewSignInUserId) {

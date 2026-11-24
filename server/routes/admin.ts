@@ -475,9 +475,19 @@ export async function requireStaff(req: express.Request, res: express.Response) 
         profile = refreshed.data;
       }
     }
-    if (!profile || (profile.role !== 'staff' && profile.role !== 'partner_admin')) { res.status(403).json({ error: 'Staff access required.' }); return null; }
-    return { identity, serviceSupabase, role: profile.role as 'staff' | 'partner_admin', permissions: profile.staff_permissions ?? [] };
+    if (!profile || !['staff', 'partner_admin', 'social_media_manager'].includes(profile.role)) { res.status(403).json({ error: 'Staff access required.' }); return null; }
+    return { identity, serviceSupabase, role: profile.role as 'staff' | 'partner_admin' | 'social_media_manager', permissions: profile.staff_permissions ?? [] };
   } catch { res.status(401).json({ error: 'Authentication check failed.' }); return null; }
+}
+
+async function requirePublisher(req: express.Request, res: express.Response) {
+  const context = await requireStaff(req, res);
+  if (!context) return null;
+  if (!['partner_admin', 'social_media_manager'].includes(context.role)) {
+    res.status(403).json({ error: 'Publishing access required.' });
+    return null;
+  }
+  return context;
 }
 
 adminRouter.get('/me', asyncHandler(async (req, res) => {
@@ -533,7 +543,7 @@ adminRouter.get('/content', asyncHandler(async (req, res) => {
 }));
 
 adminRouter.post('/content', asyncHandler(async (req, res) => {
-  const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
+  const adminCtx = await requirePublisher(req, res); if (!adminCtx) return;
   const parsed = contentPostPayload(req.body, adminCtx.identity.user.id);
   if ('error' in parsed) return res.status(400).json({ error: parsed.error });
   const { data, error } = await adminCtx.serviceSupabase
@@ -551,7 +561,7 @@ adminRouter.post('/content', asyncHandler(async (req, res) => {
 }));
 
 adminRouter.patch('/content/:id', asyncHandler(async (req, res) => {
-  const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
+  const adminCtx = await requirePublisher(req, res); if (!adminCtx) return;
   const parsed = contentPostPayload(req.body, adminCtx.identity.user.id, true);
   if ('error' in parsed) return res.status(400).json({ error: parsed.error });
   if (Object.keys(parsed.payload).length <= 1) return res.status(400).json({ error: 'No valid content changes supplied.' });
@@ -572,7 +582,7 @@ adminRouter.patch('/content/:id', asyncHandler(async (req, res) => {
 }));
 
 adminRouter.post('/content/:id/publish', asyncHandler(async (req, res) => {
-  const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
+  const adminCtx = await requirePublisher(req, res); if (!adminCtx) return;
   if (!requireExactObject(req.body ?? {}, ['scheduledAt'])) return res.status(400).json({ error: 'Unexpected request fields.' });
   let publishedAt = new Date().toISOString();
   if (req.body?.scheduledAt !== undefined) {
@@ -596,7 +606,7 @@ adminRouter.post('/content/:id/publish', asyncHandler(async (req, res) => {
 }));
 
 adminRouter.post('/content/:id/unpublish', asyncHandler(async (req, res) => {
-  const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
+  const adminCtx = await requirePublisher(req, res); if (!adminCtx) return;
   if (!requireExactObject(req.body ?? {}, [])) return res.status(400).json({ error: 'Unexpected request fields.' });
   const { data, error } = await adminCtx.serviceSupabase
     .from('content_posts')
@@ -614,7 +624,7 @@ adminRouter.post('/content/:id/unpublish', asyncHandler(async (req, res) => {
 }));
 
 adminRouter.delete('/content/:id', asyncHandler(async (req, res) => {
-  const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
+  const adminCtx = await requirePublisher(req, res); if (!adminCtx) return;
   const { data, error } = await adminCtx.serviceSupabase
     .from('content_posts')
     .update({ status: 'archived', published_at: null, updated_by: adminCtx.identity.user.id })

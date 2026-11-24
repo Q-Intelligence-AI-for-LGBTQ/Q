@@ -4,7 +4,7 @@ import { getAuthenticatedUser, getRequestId } from './middleware.js';
 
 export type StaffCapability =
   | 'crm.read' | 'crm.sensitive' | 'crm.write' | 'billing.read' | 'billing.write'
-  | 'support.read' | 'support.write' | 'security.admin' | 'analytics.export' | 'merchandise.write';
+  | 'support.read' | 'support.write' | 'security.admin' | 'analytics.export' | 'merchandise.write' | 'publishing';
 
 const STAFF_DEFAULTS = new Set<StaffCapability>(['crm.read', 'crm.sensitive', 'crm.write', 'support.read', 'support.write', 'billing.read', 'merchandise.write']);
 const SENSITIVE_CAPABILITIES = new Set<StaffCapability>(['billing.write', 'security.admin', 'analytics.export']);
@@ -98,6 +98,7 @@ export function createRateLimitMiddleware(getServiceDb: () => any) {
 function permissionFor(request: Request): StaffCapability | null {
   const path = request.path;
   if (path === '/me') return null;
+  if (path.startsWith('/content')) return 'publishing' as StaffCapability;
   if (path === '/site-settings/launch' && request.method === 'GET') return null;
   if (path === '/contact-requests' && request.method === 'POST') return null;
   if (path === '/password-reset-requests' && request.method === 'POST') return null;
@@ -111,6 +112,7 @@ function permissionFor(request: Request): StaffCapability | null {
   if (path.startsWith('/crm/products')) return request.method === 'GET' ? 'billing.read' : 'billing.write';
   if (path.startsWith('/contact-requests')) return request.method === 'GET' ? 'support.read' : 'support.write';
   if (path.startsWith('/peer-knowledge')) return request.method === 'GET' ? 'support.read' : 'support.write';
+  if (/^\/crm\/users\/[^/]+\/notes$/.test(path) && request.method === 'POST') return 'crm.write';
   if (/^\/crm\/users\/[^/]+$/.test(path) && request.method === 'GET') return 'crm.sensitive';
   if (path.startsWith('/crm/')) return request.method === 'GET' ? 'crm.read' : 'crm.write';
   if (path.startsWith('/provider-insights')) return 'analytics.export';
@@ -127,8 +129,10 @@ export function createAdminSecurityMiddleware(getServiceDb: () => any) {
     const db = getServiceDb();
     if (!db) return response.status(503).json({ error: 'Administrative access is temporarily unavailable.' });
     const { data: profile, error } = await db.from('profiles').select('role,staff_permissions').eq('id', identity.user.id).maybeSingle();
-    const permissions = new Set<StaffCapability>(profile?.staff_permissions ?? []);
-    const allowed = !error && (profile?.role === 'partner_admin' || (profile?.role === 'staff' && (permissions.size ? permissions.has(capability) : STAFF_DEFAULTS.has(capability))));
+    const permissions = new Set<string>(profile?.staff_permissions ?? []);
+    const socialDefaults = new Set<string>(['crm.read', 'crm.sensitive', 'publishing']);
+    const socialNoteWrite = profile?.role === 'social_media_manager' && request.method === 'POST' && /^\/crm\/users\/[^/]+\/notes$/.test(request.path);
+    const allowed = !error && (profile?.role === 'partner_admin' || (profile?.role === 'staff' && (permissions.size ? permissions.has(capability) : STAFF_DEFAULTS.has(capability))) || (profile?.role === 'social_media_manager' && (socialDefaults.has(capability) || socialNoteWrite)));
     if (!allowed) {
       await writeSecurityEvent(db, request, { actorId: identity.user.id, action: capability, outcome: 'denied' });
       return response.status(403).json({ error: 'This staff permission is required.' });
