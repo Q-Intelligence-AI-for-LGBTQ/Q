@@ -83,26 +83,46 @@ itHubAdminRouter.get('/supabase-diagnostics', asyncHandler(async (req, res) => {
   const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
   const signal = AbortSignal.timeout(9000);
   try {
-    const [logsResponse, metricsResponse] = await Promise.all([
+    const [logsResult, metricsResult] = await Promise.allSettled([
       fetch(`${base}/logs?sql=${encodeURIComponent(sql)}&iso_timestamp_start=${encodeURIComponent(start.toISOString())}&iso_timestamp_end=${encodeURIComponent(end.toISOString())}`, { headers, cache: 'no-store', signal }),
       fetch(`${base}/metrics`, { headers, cache: 'no-store', signal })
     ]);
-    if (!logsResponse.ok || !metricsResponse.ok) {
-      const status = !logsResponse.ok ? logsResponse.status : metricsResponse.status;
-      return res.status(status === 401 || status === 403 ? 503 : 502).json({ error: status === 401 || status === 403
+    let logs: Record<string, unknown>[] = [];
+    let metrics = '';
+    let logsError: string | undefined;
+    let metricsError: string | undefined;
+    if (logsResult.status === 'rejected') {
+      logsError = signal.aborted ? 'Supabase project logs took too long to load.' : 'Supabase project logs are temporarily unavailable.';
+    } else if (!logsResult.value.ok) {
+      const status = logsResult.value.status;
+      logsError = status === 401 || status === 403
         ? 'Supabase rejected the diagnostics token. Check its analytics log read permission and project access.'
-        : `Supabase diagnostics are temporarily unavailable (${status}).` });
+        : `Supabase project logs are temporarily unavailable (HTTP ${status}).`;
+    } else {
+      const logsContentType = logsResult.value.headers.get('content-type') ?? '';
+      if (!logsContentType.toLowerCase().includes('application/json')) {
+        console.error('[IT Hub] Supabase logs endpoint returned an unexpected content type:', logsContentType || 'missing');
+        logsError = 'Supabase returned an unexpected response for project logs. Check the Management API endpoint and token permissions.';
+      } else {
+        const logsPayload = await logsResult.value.json().catch(() => null);
+        if (logsPayload?.error) logsError = 'Supabase could not run the recent log query.';
+        else logs = Array.isArray(logsPayload?.result) ? logsPayload.result.slice(0, 50) : [];
+      }
     }
-    const logsContentType = logsResponse.headers.get('content-type') ?? '';
-    if (!logsContentType.toLowerCase().includes('application/json')) {
-      console.error('[IT Hub] Supabase logs endpoint returned an unexpected content type:', logsContentType || 'missing');
-      return res.status(502).json({ error: 'Supabase returned an unexpected response for project logs. Check the Management API endpoint and token permissions.' });
+    if (metricsResult.status === 'rejected') {
+      metricsError = signal.aborted ? 'Supabase metrics took too long to load.' : 'Supabase metrics are temporarily unavailable.';
+    } else if (!metricsResult.value.ok) {
+      const status = metricsResult.value.status;
+      metricsError = status === 401 || status === 403
+        ? 'Supabase rejected the diagnostics token for metrics. Check its analytics permission and project access.'
+        : `Supabase metrics are temporarily unavailable (HTTP ${status}).`;
+    } else {
+      metrics = (await metricsResult.value.text().catch(() => '')).slice(0, 120000);
     }
-    const [logsPayload, metricsText] = await Promise.all([logsResponse.json(), metricsResponse.text()]);
-    if (logsPayload?.error) return res.status(502).json({ error: 'Supabase could not run the recent log query.' });
-    return res.json({ logs: Array.isArray(logsPayload?.result) ? logsPayload.result.slice(0, 50) : [], metrics: metricsText.slice(0, 120000), checkedAt: Date.now() });
+    return res.json({ logs, metrics, ...(logsError ? { logsError } : {}), ...(metricsError ? { metricsError } : {}), checkedAt: Date.now() });
   } catch (error) {
     const timeout = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+    console.error('[IT Hub] Supabase diagnostics response could not be assembled:', error instanceof Error ? error.name : 'UnknownError');
     return res.status(timeout ? 504 : 502).json({ error: timeout ? 'Supabase diagnostics took too long to load. Try again shortly.' : 'Supabase diagnostics are temporarily unavailable.' });
   }
 }));

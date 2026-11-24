@@ -3,6 +3,13 @@ import { getServiceSupabase } from './routes/admin.js';
 
 type Post = { id: string; user_id: string | null; title: string; author_alias: string; upvotes: number; published_at: string; };
 
+export class NoEligibleCommunityPostsError extends Error {
+  constructor(month: string) {
+    super(`No eligible approved community posts found for ${month}.`);
+    this.name = 'NoEligibleCommunityPostsError';
+  }
+}
+
 function monthBounds(month?: string) {
   const value = month && /^\d{4}-\d{2}$/.test(month) ? `${month}-01` : new Date(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1).toISOString().slice(0, 10);
   const start = new Date(`${value}T00:00:00.000Z`);
@@ -36,7 +43,7 @@ export async function buildCommunityNewsletter(month?: string, options: { award?
   const excluded = new Set((recent.data ?? []).map((row: any) => row.user_id));
   const eligible = posts.filter(post => !post.user_id || !excluded.has(post.user_id));
   const topFive = eligible.slice(0, 5);
-  if (!topFive.length) throw new Error(`No eligible approved community posts found for ${bounds.month}.`);
+  if (!topFive.length) throw new NoEligibleCommunityPostsError(bounds.month);
   const randomWinner = topFive[randomInt(topFive.length)];
   const mostLiked = topFive[0];
   const payload = {

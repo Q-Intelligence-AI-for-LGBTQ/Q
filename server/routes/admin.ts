@@ -10,7 +10,7 @@ import { syncPayPalProductStatus } from '../paypalProductStatus.js';
 import { sendEmailChangeConfirmations } from '../supportMail.js';
 import { registerShopifyCrmRoutes } from './shopifyCrm.js';
 import { normalizeCrmEmailSignature } from '../../src/services/crmEmailSignature.js';
-import { buildCommunityNewsletter, deliverCommunityNewsletter } from '../communityNewsletter.js';
+import { buildCommunityNewsletter, deliverCommunityNewsletter, NoEligibleCommunityPostsError } from '../communityNewsletter.js';
 import { createLaunchAvailabilityHandler } from '../launchAvailability.js';
 import { assertPasswordResetEligible, SsoPasswordResetError } from '../passwordResetEligibility.js';
 
@@ -93,7 +93,15 @@ adminRouter.post('/community-competition', asyncHandler(async (req, res) => {
   const { data: existing, error: existingError } = await adminCtx.serviceSupabase.from('community_newsletters').select('id,status').eq('award_month', month).maybeSingle();
   if (existingError) return res.status(503).json({ error: 'Unable to check the competition status.' });
   if (req.body.action === 'award' && existing && existing.status === 'delivered') return res.status(409).json({ error: 'This competition has already been awarded and delivered.' });
-  const payload = await buildCommunityNewsletter(req.body.month, { award: req.body.action === 'award' });
+  let payload;
+  try {
+    payload = await buildCommunityNewsletter(req.body.month, { award: req.body.action === 'award' });
+  } catch (error) {
+    if (error instanceof NoEligibleCommunityPostsError) {
+      return res.status(409).json({ error: `There are no eligible approved community posts for ${req.body.month}. Approve posts for this month before generating a preview or awarding winners.` });
+    }
+    throw error;
+  }
   if (req.body.action === 'preview') return res.json({ success: true, preview: true, payload });
   try {
     await deliverCommunityNewsletter(payload);
@@ -216,16 +224,37 @@ async function syncProductToPayPal(serviceSupabase: any, product: any) {
     const productDescription = paypalText(product.description, 256, productName);
     const planDescription = paypalText(product.description, 127, productName);
     let paypalProductId = product.paypal_product_id;
+    let paypalPlanId = product.paypal_plan_id;
+    let paypalFounderPlanId = product.paypal_founder_plan_id;
     if (!paypalProductId) {
       const remoteProduct = await paypalRequest('/v1/catalogs/products', { method: 'POST', body: JSON.stringify({ name: productName, description: productDescription, type: 'SERVICE', category: 'SOFTWARE' }) });
       paypalProductId = remoteProduct.id;
       const { error } = await serviceSupabase.from('crm_products').update({ paypal_product_id: paypalProductId }).eq('id', product.id);
       if (error) throw error;
     } else {
-      await paypalRequest(`/v1/catalogs/products/${encodeURIComponent(paypalProductId)}`, { method: 'PATCH', body: JSON.stringify([{ op: 'replace', path: '/name', value: productName }, { op: 'replace', path: '/description', value: productDescription }]) });
+      try {
+        await paypalRequest(`/v1/catalogs/products/${encodeURIComponent(paypalProductId)}`, { method: 'PATCH', body: JSON.stringify([{ op: 'replace', path: '/name', value: productName }, { op: 'replace', path: '/description', value: productDescription }]) });
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes('INVALID_RESOURCE_ID')) throw error;
+        const linkedPlanIds = [paypalPlanId, paypalFounderPlanId].filter((id): id is string => typeof id === 'string' && id.length > 0);
+        if (linkedPlanIds.length) {
+          const { count, error: subscriptionsError } = await serviceSupabase.from('subscriptions').select('user_id', { count: 'exact', head: true }).in('paypal_plan_id', linkedPlanIds);
+          if (subscriptionsError) throw new Error('PayPal no longer recognizes this product, and existing subscriptions could not be checked. Refresh and contact support before retrying.');
+          if ((count ?? 0) > 0) throw new Error('PayPal no longer recognizes this product, but subscriptions still reference its plans. Contact support before retrying.');
+        }
+        const { data: reset, error: resetError } = await serviceSupabase.from('crm_products').update({ paypal_product_id: null, paypal_plan_id: null, paypal_founder_plan_id: null, paypal_founder_plan_active: false }).eq('id', product.id).eq('paypal_product_id', paypalProductId).select('id').maybeSingle();
+        if (resetError || !reset) throw new Error('PayPal no longer recognizes this product. Refresh the CRM product list and retry synchronization.');
+        paypalProductId = null;
+        paypalPlanId = null;
+        paypalFounderPlanId = null;
+      }
+      if (!paypalProductId) {
+        const remoteProduct = await paypalRequest('/v1/catalogs/products', { method: 'POST', body: JSON.stringify({ name: productName, description: productDescription, type: 'SERVICE', category: 'SOFTWARE' }) });
+        paypalProductId = remoteProduct.id;
+        const { error } = await serviceSupabase.from('crm_products').update({ paypal_product_id: paypalProductId }).eq('id', product.id);
+        if (error) throw error;
+      }
     }
-    let paypalPlanId = product.paypal_plan_id;
-    let paypalFounderPlanId = product.paypal_founder_plan_id;
     if (product.billing_interval !== 'one_time') {
       const price = (product.price_minor / 100).toFixed(2);
       if (!paypalPlanId) {
