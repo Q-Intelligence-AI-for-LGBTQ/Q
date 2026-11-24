@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MessageSquareText, RefreshCw, Send, ArrowLeft } from 'lucide-react';
+import { MessageSquareText, RefreshCw, Send, ArrowLeft, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { useCrmDraftState } from '../hooks/useCrmDraftState';
 import SupportAttachments from './SupportAttachments';
 import TicketEmail from './TicketEmail';
@@ -33,12 +34,39 @@ export default function SupportRequests({ staff = false, guest = false, initialR
   const generation = useRef(0);
   const detailGeneration = useRef(0);
   const mutation = useRef(false);
+  const ticketDialog = useRef<HTMLDialogElement>(null);
+  const ticketOpener = useRef<HTMLButtonElement | null>(null);
   const control = staff ? 'rounded-xl border border-white/20 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50' : 'rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:opacity-50';
   const muted = staff ? 'text-slate-400' : 'text-slate-600';
   const card = staff ? 'rounded-2xl border border-white/10 bg-slate-900 p-4' : 'rounded-2xl border border-violet-200 bg-white p-4';
   const savedReply = replies[selected] || { id: '', body: staff ? legacyReplies[selected] || '' : '', internal: false };
   const reply = staff && detail?.request.email_message_id ? { ...savedReply, internal: true } : savedReply;
   const report = (err: unknown) => setError(err instanceof Error ? err.message : 'Unable to complete this support request.');
+
+  useEffect(() => {
+    if (!staff || !selected) return;
+    const dialog = ticketDialog.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.show();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSelected('');
+        window.setTimeout(() => ticketOpener.current?.focus(), 0);
+      }
+    };
+    dialog.addEventListener('keydown', closeOnEscape);
+    dialog.querySelector<HTMLButtonElement>('[data-ticket-close]')?.focus();
+    return () => {
+      dialog.removeEventListener('keydown', closeOnEscape);
+      if (dialog.open) dialog.close();
+    };
+  }, [staff, selected]);
+
+  const closeTicket = () => {
+    setSelected('');
+    window.setTimeout(() => ticketOpener.current?.focus(), 0);
+  };
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const version = ++generation.current; setLoading(true);
@@ -110,6 +138,36 @@ export default function SupportRequests({ staff = false, guest = false, initialR
     } catch(err) { report(err); } finally {mutation.current=false;setBusy(false);}
   }
 
+  const ticketContent = <>
+    {selected && !detail && !error && <p role="status">Loading conversation…</p>}
+    {!selected && !creating && <p className={`text-sm ${muted}`}>Select a ticket to read the conversation.</p>}
+    {detail && <article className={`${card} space-y-4`}>
+      <button type="button" disabled={busy} className={control} onClick={() => staff ? closeTicket() : setSelected('')}><ArrowLeft className="mr-1 inline h-4 w-4" />Back to requests</button>
+      <div><h3 className="break-words text-lg font-bold">{detail.request.subject}</h3><p className={`mt-1 text-xs ${muted}`}>{supportStatusLabels[detail.request.status]} · Reference {detail.request.id}</p>{staff && <p className={`mt-1 break-words text-xs ${muted}`}>{detail.request.name || 'No name'} · {detail.request.email}</p>}</div>
+      <fieldset disabled={busy} className="flex flex-wrap gap-2">
+        {staff ? <><label className="text-xs">Status<select aria-label="Request status" className={`ml-2 ${control}`} value={detail.request.status} onChange={event => void change({ action: 'status', status: event.target.value })}>{supportStatuses.map(status => <option key={status} value={status}>{status === 'waiting_for_user' ? 'Waiting for user' : supportStatusLabels[status]}</option>)}</select></label><label className="text-xs">Assigned to<select aria-label="Assign request" className={`ml-2 ${control}`} value={detail.request.assigned_to || ''} onChange={event => void change({ action: 'assignment', assignedTo: event.target.value || null })}><option value="">Unassigned</option>{assignees.map(person => <option key={person.id} value={person.id}>{person.label}</option>)}</select></label><label className="text-xs">Priority<select aria-label="Ticket priority" className={`ml-2 ${control}`} value={detail.request.priority||'normal'} onChange={e=>void change({action:'priority',priority:e.target.value})}>{['low','normal','high','urgent'].map(p=><option key={p}>{p}</option>)}</select></label><label className="text-xs">Due date<input aria-label="Ticket due date" key={`${detail.request.id}:${detail.request.due_at||''}`} type="datetime-local" className={`ml-2 ${control}`} defaultValue={detail.request.due_at?new Date(Date.parse(detail.request.due_at)-new Date(detail.request.due_at).getTimezoneOffset()*60000).toISOString().slice(0,16):''} onBlur={e=>{const value=e.target.value?new Date(e.target.value).toISOString():null;if(value!==(detail.request.due_at||null))void change({action:'due',dueAt:value});}}/></label><button type="button" className={control} onClick={() => void change({ action: detail.request.archived_at ? 'restore' : 'archive' })}>{detail.request.archived_at ? 'Restore' : 'Archive'}</button></> : <button type="button" className={control} onClick={() => void change({ status: ['resolved','closed'].includes(detail.request.status) ? 'in_progress' : 'closed' })}>{['resolved','closed'].includes(detail.request.status) ? 'Reopen request' : 'Close request'}</button>}
+      </fieldset>
+      <div className="space-y-3" aria-label="Conversation history" data-no-translate>
+        <div className={`rounded-xl p-3 ${staff ? 'bg-slate-800' : 'bg-slate-100'}`}><p className={`text-xs ${muted}`}>Original request · {new Date(detail.request.created_at).toLocaleString()}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm">{detail.request.message}</p></div>
+        {detail.messages.map(message => <div key={message.id} className={`rounded-xl p-3 ${message.internal ? 'border border-amber-400/40 bg-amber-500/10' : message.author_kind === 'staff' ? (staff ? 'bg-violet-950' : 'bg-violet-50') : (staff ? 'bg-slate-800' : 'bg-slate-100')}`}>
+          <p className={`text-xs ${muted}`}>{message.internal ? `${message.author_name || 'Team member'} · Internal note` : message.author_kind === 'staff' ? message.author_name || 'Team member' : staff ? 'Requester' : 'You'} · {new Date(message.created_at).toLocaleString()}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm">{message.body}</p>
+          {staff && message.author_kind === 'staff' && !message.internal && <p className={`mt-2 text-xs ${muted}`}>{message.notification_status === 'sent' ? 'Notification accepted by the email provider.' : message.notification_status === 'failed' ? 'Email notification failed or delivery is uncertain. The reply is saved in Q. Check the office Sent mailbox before contacting the user again.' : message.notification_status === 'unavailable' ? 'Email notification unavailable. Ask an admin to configure the office mailbox. The reply is saved in Q.' : message.notification_status ? 'Email notification pending or awaiting confirmation.' : 'Historical reply; email delivery was not verified.'}</p>}
+          {staff && message.notification_status && message.notification_status !== 'sent' && <button type="button" disabled={busy} className={`mt-2 ${control}`} onClick={() => void retryNotification(message.id)}>Retry email notification</button>}
+        </div>)}
+      </div>
+      {staff&&detail.request.user_id&&<a href={`/crm?customer=${detail.request.user_id}`} className="inline-block text-sm text-violet-300 underline">Open customer 360 record</a>}
+      {staff && detail.request.email_message_id && <TicketEmail key={detail.request.id} ticket={detail.request} onSent={() => { void loadDetail(selected); void load(); }} />}
+      <SupportAttachments key={detail.request.id} requestId={detail.request.id} staff={staff} guest={guest} disabled={busy} onBusy={setBusy} />
+      <form onSubmit={sendReply} className="space-y-3"><fieldset disabled={busy} className="space-y-3">
+        {staff && <><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reply.internal} disabled={!!detail.request.email_message_id} onChange={event => editReply({ internal: event.target.checked })} />Internal note (staff only)</label><label className="block text-xs">Response template<select aria-label="Response template" value="" onChange={event => { const template = templates[Number(event.target.value)]; if (template) editReply({ body: reply.body ? `${reply.body}\n\n${template.body}` : template.body }); }} className={`ml-2 ${control}`}><option value="">Add a template…</option>{templates.map((template,index) => <option key={template.label} value={index}>{template.label}</option>)}</select></label></>}
+        <label className="block text-sm">{reply.internal ? 'Internal note' : 'Reply'}<textarea required maxLength={5000} rows={4} value={reply.body} onChange={event => editReply({ body: event.target.value })} className={`mt-1 block w-full ${control}`} /></label>
+        <button type="submit" disabled={!reply.body.trim() || busy} className={control}><Send className="mr-2 inline h-4 w-4" />{busy ? 'Saving…' : reply.internal ? 'Save internal note' : 'Send reply'}</button>
+        <p className={`text-xs ${muted}`}>{staff ? 'Customer replies are saved in Q; a separate email notification contains only a link.' : 'Your reply is shared with Q support. Replying reopens a resolved or closed request.'}</p>
+      </fieldset></form>
+      {staff && !!detail.events.length && <details><summary className="cursor-pointer text-sm">Request activity</summary><ol className={`mt-2 space-y-1 text-xs ${muted}`}>{detail.events.map(event => <li key={event.id}>{new Date(event.created_at).toLocaleString()} · {event.action} · {event.status.replaceAll('_',' ')} · {event.actor_id ? `Account ${event.actor_id.slice(0,8)}` : 'Email access'}{event.action === 'assignment' ? ` → ${assignees.find(person => person.id === event.assigned_to)?.label || 'Unassigned'}` : ''}</li>)}</ol></details>}
+    </article>}
+  </>;
+
   return <section aria-labelledby="q-support-heading" className={`${staff ? 'text-slate-100' : 'text-slate-900'} space-y-4`}>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 id="q-support-heading" className="flex items-center gap-2 text-xl font-bold"><MessageSquareText className="h-5 w-5" />{staff ? 'Tickets' : 'My requests'}</h2><p className={`mt-1 text-sm ${muted}`}>{staff ? 'Assign tickets, set priorities and due dates, and follow customer conversations.' : 'Ask about Q and follow your conversations with the support team.'}</p></div>
@@ -139,41 +197,18 @@ export default function SupportRequests({ staff = false, guest = false, initialR
       <div className="min-w-0 space-y-2" aria-label="Support requests">
         {loading && <p role="status" className={`text-sm ${muted}`}>Loading requests…</p>}
         {!loading && !requests.length && <p className={`text-sm ${muted}`}>{staff ? 'No requests match this view.' : 'No requests yet. Questions submitted while signed out require an email access link.'}</p>}
-        {staff&&<div className="overflow-x-auto rounded-xl border border-slate-700"><table className="w-full min-w-[780px] text-left text-sm"><thead className="bg-slate-900 text-xs text-slate-400"><tr>{['Ticket / customer','Status','Assigned to','Priority','Due date',''].map((label,i)=><th key={i} className="p-3 font-medium">{label}</th>)}</tr></thead><tbody className="divide-y divide-slate-800">{requests.filter(r=>[r.subject,r.email,r.name,r.id].join(' ').toLowerCase().includes(ticketSearch.trim().toLowerCase())&&(dueFilter==='all'||dueFilter==='none'&&!r.due_at||dueFilter==='overdue'&&!!r.due_at&&Date.parse(r.due_at)<Date.now()&&!['resolved','closed'].includes(r.status)||dueFilter==='today'&&!!r.due_at&&new Date(r.due_at).toDateString()===new Date().toDateString())).map(r=><tr key={r.id} className={selected===r.id?'bg-violet-500/10':'hover:bg-slate-900/70'}><td className="max-w-xs p-3"><p className="break-words font-semibold text-white">{r.subject}</p><p className="mt-1 break-all text-xs text-slate-400">{r.email||r.name||r.id.slice(0,8)}</p></td><td className="p-3 text-xs">{r.status==='waiting_for_user'?'Waiting for customer':supportStatusLabels[r.status]}</td><td className="p-3 text-xs">{assignees.find(a=>a.id===r.assigned_to)?.label||'Unassigned'}</td><td className="p-3 text-xs capitalize">{r.priority||'normal'}</td><td className={`p-3 text-xs ${r.due_at&&Date.parse(r.due_at)<Date.now()&&!['resolved','closed'].includes(r.status)?'text-rose-300':'text-slate-400'}`}>{r.due_at?new Date(r.due_at).toLocaleString():'No due date'}</td><td className="p-3"><button disabled={busy} onClick={()=>setSelected(r.id)} className={control}>Open ticket</button></td></tr>)}</tbody></table></div>}
+        {staff&&<div className="overflow-x-auto rounded-xl border border-slate-700"><table className="w-full min-w-[780px] text-left text-sm"><thead className="bg-slate-900 text-xs text-slate-400"><tr>{['Ticket / customer','Status','Assigned to','Priority','Due date',''].map((label,i)=><th key={i} className="p-3 font-medium">{label}</th>)}</tr></thead><tbody className="divide-y divide-slate-800">{requests.filter(r=>[r.subject,r.email,r.name,r.id].join(' ').toLowerCase().includes(ticketSearch.trim().toLowerCase())&&(dueFilter==='all'||dueFilter==='none'&&!r.due_at||dueFilter==='overdue'&&!!r.due_at&&Date.parse(r.due_at)<Date.now()&&!['resolved','closed'].includes(r.status)||dueFilter==='today'&&!!r.due_at&&new Date(r.due_at).toDateString()===new Date().toDateString())).map(r=><tr key={r.id} className={selected===r.id?'bg-violet-500/10':'hover:bg-slate-900/70'}><td className="max-w-xs p-3"><p className="break-words font-semibold text-white">{r.subject}</p><p className="mt-1 break-all text-xs text-slate-400">{r.email||r.name||r.id.slice(0,8)}</p></td><td className="p-3 text-xs">{r.status==='waiting_for_user'?'Waiting for customer':supportStatusLabels[r.status]}</td><td className="p-3 text-xs">{assignees.find(a=>a.id===r.assigned_to)?.label||'Unassigned'}</td><td className="p-3 text-xs capitalize">{r.priority||'normal'}</td><td className={`p-3 text-xs ${r.due_at&&Date.parse(r.due_at)<Date.now()&&!['resolved','closed'].includes(r.status)?'text-rose-300':'text-slate-400'}`}>{r.due_at?new Date(r.due_at).toLocaleString():'No due date'}</td><td className="p-3"><button disabled={busy} onClick={event=>{ticketOpener.current=event.currentTarget;setSelected(r.id);}} className={control}>Open ticket</button></td></tr>)}</tbody></table></div>}
         {!staff&&requests.map(request => <button key={request.id} type="button" disabled={busy} aria-pressed={selected === request.id} onClick={() => { setSelected(request.id); setCreating(false); }} className={`${card} w-full text-left ${selected === request.id ? 'ring-2 ring-violet-500' : ''} disabled:opacity-50`}>
           <span className="block break-words text-sm font-bold">{request.subject}</span><span className={`mt-1 block text-xs ${muted}`}>{supportStatusLabels[request.status]} · {request.category}</span><time className={`mt-2 block text-xs ${muted}`} dateTime={request.updated_at}>Last activity {new Date(request.updated_at).toLocaleString()}</time>
         </button>)}
         {requests.length === 200 && <p className={`text-xs ${muted}`}>Showing the 200 most recently updated requests.{staff ? ' Use filters to narrow the list.' : ''}</p>}
       </div>
-      <div className="min-w-0">
-        {selected && !detail && !error && <p role="status">Loading conversation…</p>}
-        {!selected && !creating && <p className={`text-sm ${muted}`}>Select a ticket to read the conversation.</p>}
-        {detail && <article className={`${card} space-y-4`}>
-          <button type="button" disabled={busy} className={control} onClick={() => setSelected('')}><ArrowLeft className="mr-1 inline h-4 w-4" />Back to requests</button>
-          <div><h3 className="break-words text-lg font-bold">{detail.request.subject}</h3><p className={`mt-1 text-xs ${muted}`}>{supportStatusLabels[detail.request.status]} · Reference {detail.request.id}</p>{staff && <p className={`mt-1 break-words text-xs ${muted}`}>{detail.request.name || 'No name'} · {detail.request.email}</p>}</div>
-          <fieldset disabled={busy} className="flex flex-wrap gap-2">
-            {staff ? <><label className="text-xs">Status<select aria-label="Request status" className={`ml-2 ${control}`} value={detail.request.status} onChange={event => void change({ action: 'status', status: event.target.value })}>{supportStatuses.map(status => <option key={status} value={status}>{status === 'waiting_for_user' ? 'Waiting for user' : supportStatusLabels[status]}</option>)}</select></label><label className="text-xs">Assigned to<select aria-label="Assign request" className={`ml-2 ${control}`} value={detail.request.assigned_to || ''} onChange={event => void change({ action: 'assignment', assignedTo: event.target.value || null })}><option value="">Unassigned</option>{assignees.map(person => <option key={person.id} value={person.id}>{person.label}</option>)}</select></label><label className="text-xs">Priority<select aria-label="Ticket priority" className={`ml-2 ${control}`} value={detail.request.priority||'normal'} onChange={e=>void change({action:'priority',priority:e.target.value})}>{['low','normal','high','urgent'].map(p=><option key={p}>{p}</option>)}</select></label><label className="text-xs">Due date<input aria-label="Ticket due date" key={`${detail.request.id}:${detail.request.due_at||''}`} type="datetime-local" className={`ml-2 ${control}`} defaultValue={detail.request.due_at?new Date(Date.parse(detail.request.due_at)-new Date(detail.request.due_at).getTimezoneOffset()*60000).toISOString().slice(0,16):''} onBlur={e=>{const value=e.target.value?new Date(e.target.value).toISOString():null;if(value!==(detail.request.due_at||null))void change({action:'due',dueAt:value});}}/></label><button type="button" className={control} onClick={() => void change({ action: detail.request.archived_at ? 'restore' : 'archive' })}>{detail.request.archived_at ? 'Restore' : 'Archive'}</button></> : <button type="button" className={control} onClick={() => void change({ status: ['resolved','closed'].includes(detail.request.status) ? 'in_progress' : 'closed' })}>{['resolved','closed'].includes(detail.request.status) ? 'Reopen request' : 'Close request'}</button>}
-          </fieldset>
-          <div className="space-y-3" aria-label="Conversation history" data-no-translate>
-            <div className={`rounded-xl p-3 ${staff ? 'bg-slate-800' : 'bg-slate-100'}`}><p className={`text-xs ${muted}`}>Original request · {new Date(detail.request.created_at).toLocaleString()}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm">{detail.request.message}</p></div>
-            {detail.messages.map(message => <div key={message.id} className={`rounded-xl p-3 ${message.internal ? 'border border-amber-400/40 bg-amber-500/10' : message.author_kind === 'staff' ? (staff ? 'bg-violet-950' : 'bg-violet-50') : (staff ? 'bg-slate-800' : 'bg-slate-100')}`}>
-              <p className={`text-xs ${muted}`}>{message.internal ? `${message.author_name || 'Team member'} · Internal note` : message.author_kind === 'staff' ? message.author_name || 'Team member' : staff ? 'Requester' : 'You'} · {new Date(message.created_at).toLocaleString()}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm">{message.body}</p>
-              {staff && message.author_kind === 'staff' && !message.internal && <p className={`mt-2 text-xs ${muted}`}>{message.notification_status === 'sent' ? 'Notification accepted by the email provider.' : message.notification_status === 'failed' ? 'Email notification failed or delivery is uncertain. The reply is saved in Q. Check the office Sent mailbox before contacting the user again.' : message.notification_status === 'unavailable' ? 'Email notification unavailable. Ask an admin to configure the office mailbox. The reply is saved in Q.' : message.notification_status ? 'Email notification pending or awaiting confirmation.' : 'Historical reply; email delivery was not verified.'}</p>}
-              {staff && message.notification_status && message.notification_status !== 'sent' && <button type="button" disabled={busy} className={`mt-2 ${control}`} onClick={() => void retryNotification(message.id)}>Retry email notification</button>}
-            </div>)}
-          </div>
-          {staff&&detail.request.user_id&&<a href={`/crm?customer=${detail.request.user_id}`} className="inline-block text-sm text-violet-300 underline">Open customer 360 record</a>}
-          {staff && detail.request.email_message_id && <TicketEmail key={detail.request.id} ticket={detail.request} onSent={() => { void loadDetail(selected); void load(); }} />}
-          <SupportAttachments key={detail.request.id} requestId={detail.request.id} staff={staff} guest={guest} disabled={busy} onBusy={setBusy} />
-          <form onSubmit={sendReply} className="space-y-3"><fieldset disabled={busy} className="space-y-3">
-            {staff && <><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reply.internal} disabled={!!detail.request.email_message_id} onChange={event => editReply({ internal: event.target.checked })} />Internal note (staff only)</label><label className="block text-xs">Response template<select aria-label="Response template" value="" onChange={event => { const template = templates[Number(event.target.value)]; if (template) editReply({ body: reply.body ? `${reply.body}\n\n${template.body}` : template.body }); }} className={`ml-2 ${control}`}><option value="">Add a template…</option>{templates.map((template,index) => <option key={template.label} value={index}>{template.label}</option>)}</select></label></>}
-            <label className="block text-sm">{reply.internal ? 'Internal note' : 'Reply'}<textarea required maxLength={5000} rows={4} value={reply.body} onChange={event => editReply({ body: event.target.value })} className={`mt-1 block w-full ${control}`} /></label>
-            <button type="submit" disabled={!reply.body.trim() || busy} className={control}><Send className="mr-2 inline h-4 w-4" />{busy ? 'Saving…' : reply.internal ? 'Save internal note' : 'Send reply'}</button>
-            <p className={`text-xs ${muted}`}>{staff ? 'Customer replies are saved in Q; a separate email notification contains only a link.' : 'Your reply is shared with Q support. Replying reopens a resolved or closed request.'}</p>
-          </fieldset></form>
-          {staff && !!detail.events.length && <details><summary className="cursor-pointer text-sm">Request activity</summary><ol className={`mt-2 space-y-1 text-xs ${muted}`}>{detail.events.map(event => <li key={event.id}>{new Date(event.created_at).toLocaleString()} · {event.action} · {event.status.replaceAll('_',' ')} · {event.actor_id ? `Account ${event.actor_id.slice(0,8)}` : 'Email access'}{event.action === 'assignment' ? ` → ${assignees.find(person => person.id === event.assigned_to)?.label || 'Unassigned'}` : ''}</li>)}</ol></details>}
-        </article>}
-      </div>
+      {!staff && <div className="min-w-0">{ticketContent}</div>}
     </div>
+    {staff && selected && createPortal(<dialog ref={ticketDialog} aria-labelledby="support-ticket-dialog-title" className="fixed inset-x-3 bottom-3 z-[100] m-0 max-h-[calc(100dvh-1.5rem)] w-auto max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-950 p-4 text-slate-100 shadow-2xl md:inset-x-auto md:right-6 md:bottom-6 md:w-[min(42rem,calc(100vw-3rem))]">
+      <div className="mb-3 flex items-start justify-between gap-3"><h2 id="support-ticket-dialog-title" className="break-words text-lg font-bold">{detail?.request.subject || 'Ticket details'}</h2><button type="button" data-ticket-close aria-label="Close ticket" className={`${control} min-h-11 min-w-11`} onClick={closeTicket}><X className="mx-auto h-4 w-4" /></button></div>
+      {error && <p role="alert" className="mb-3 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
+      {ticketContent}
+    </dialog>, document.body)}
   </section>;
 }
