@@ -21,12 +21,13 @@ await db.exec(await readFile('supabase/migrations/20261001103919_support_inbox_a
 const legacy = randomUUID();
 await db.query(`insert into contact_requests(id,email,subject,message,status,response_text) values($1,'legacy@example.test','Legacy question','Legacy question content','answered','Historical staff reply')`,[legacy]);
 await db.exec(await readFile('supabase/migrations/20261008001518_support_conversations.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261125030253_support_ticket_assignment_workflow.sql','utf8'));
 assert.equal((await db.query<{ status:string }>('select status from contact_requests where id=$1',[legacy])).rows[0].status,'resolved');
 assert.equal((await db.query('select * from support_messages where request_id=$1',[legacy])).rows.length,1);
 assert.equal((await db.query('select * from support_notifications')).rows.length,0);
-const userA: string = randomUUID(), userB: string = randomUUID(), staffId: string = randomUUID(), noAccessStaff: string = randomUUID();
-for (const id of [userA,userB,staffId,noAccessStaff]) await db.query('insert into auth.users(id) values($1)',[id]);
-await db.query(`insert into profiles(id,role,staff_permissions) values($1,'staff',array['support.read','support.write']),($2,'staff',array['crm.read'])`,[staffId,noAccessStaff]);
+const userA: string = randomUUID(), userB: string = randomUUID(), staffId: string = randomUUID(), otherStaff: string = randomUUID(), noAccessStaff: string = randomUUID();
+for (const id of [userA,userB,staffId,otherStaff,noAccessStaff]) await db.query('insert into auth.users(id) values($1)',[id]);
+await db.query(`insert into profiles(id,role,staff_permissions) values($1,'staff',array['support.read','support.write']),($2,'staff',array['crm.read']),($3,'staff',array['support.read','support.write'])`,[staffId,noAccessStaff,otherStaff]);
 
 // A small query adapter executes actual PostgreSQL against the migration while
 // the production Express router performs all ownership/capability checks.
@@ -101,8 +102,8 @@ app.use('/api/support',createSupportRouter({ db:()=>service,
   staff:async(req,res)=>{
     const id=req.headers.authorization?.replace('Bearer ','');
     if(!id){res.status(401).json({error:'Authentication required.'});return null;}
-    if(![staffId,noAccessStaff].includes(id)){res.status(403).json({error:'Staff required.'});return null;}
-    return {identity:{user:{id}},serviceSupabase:service,role:'staff',permissions:id===staffId?['support.read','support.write']:['crm.read']} as any;
+    if(![staffId,otherStaff,noAccessStaff].includes(id)){res.status(403).json({error:'Staff required.'});return null;}
+    return {identity:{user:{id}},serviceSupabase:service,role:'staff',permissions:id===noAccessStaff?['crm.read']:['support.read','support.write']} as any;
   }, email:async(email,link)=>{if(emailFailure)throw new Error('provider timeout');deliveries.push({email,link});},origin:()=>origin
 }));
 app.use((err:any,_req:any,res:any,_next:any)=>res.status(err.status || 500).json({error:err.message}));
@@ -134,16 +135,32 @@ try {
   const message=randomUUID();const reply={id:message,body:'Customer-facing staff reply',internal:false};
   await json(`/staff/requests/${id}/messages`,{actor:staffId,method:'POST',body:reply},201);
   await json(`/staff/requests/${id}/messages`,{actor:staffId,method:'POST',body:reply},201);
+  assert.equal((await request(`/staff/requests/${id}/messages/${message}`,{actor:staffId,method:'PATCH',body:{body:'Edited after sending'}})).status,404);
+  assert.equal((await request(`/staff/requests/${id}/messages`,{actor:staffId,method:'POST',body:{...reply,body:'Edited after sending'}})).status,409);
   assert.equal(deliveries.length,1);assert.equal(deliveries[0].email,'user-a@example.test');assert.match(deliveries[0].link,/\/app\?tab=help&request=/);
   let conversation=await json(`/requests/${id}`,{actor:userA});assert.equal(conversation.messages.length,1);assert.equal(conversation.request.status,'waiting_for_user');assert.equal(conversation.request.email,undefined);assert.equal(conversation.request.user_id,undefined);
+  assert.equal(conversation.messages[0].body,reply.body);
   assert.equal((await request(`/requests/${id}/messages`,{actor:userA,method:'POST',body:{id:randomUUID(),body:'Attempted internal note',internal:true}})).status,400);
+  await json(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'assignment',assignedTo:otherStaff}});
+  conversation=await json(`/staff/requests/${id}`,{actor:staffId});
+  assert.equal(conversation.request.assigned_to,otherStaff);
+  assert.equal(conversation.request.status,'waiting_for_user');
   await json(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'assignment',assignedTo:staffId}});
   assert.equal((await json('/staff/requests?assigned=me',{actor:staffId})).length,1);
+  conversation=await json(`/staff/requests/${id}`,{actor:staffId});
+  assert.equal(conversation.request.status,'in_progress');
   assert.equal((await request(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'assignment',assignedTo:userB}})).status,400);
-  await json(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'status',status:'resolved'}});
+  await json(`/staff/requests/${id}`,{actor:otherStaff,method:'PATCH',body:{action:'status',status:'in_progress'}});
+  assert.equal((await json(`/staff/requests/${id}`,{actor:staffId})).request.assigned_to,staffId);
+  await json(`/staff/requests/${id}`,{actor:otherStaff,method:'PATCH',body:{action:'status',status:'resolved'}});
+  conversation=await json(`/staff/requests/${id}`,{actor:staffId});
+  assert.equal(conversation.request.status,'resolved');
+  assert.equal(conversation.request.assigned_to,otherStaff);
+  assert.ok(conversation.events.some((event:any)=>event.action==='status' && event.actor_id===otherStaff && event.assigned_to===otherStaff && event.status==='resolved'));
   await json(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'archive'}});
   const userMessage=randomUUID();await json(`/requests/${id}/messages`,{actor:userA,method:'POST',body:{id:userMessage,body:'Please reopen this request.'}},201);
   conversation=await json(`/staff/requests/${id}`,{actor:staffId});assert.equal(conversation.request.status,'in_progress');assert.equal(conversation.request.archived_at,null);assert.equal(conversation.messages.length,3);
+  assert.equal(conversation.request.assigned_to,otherStaff);
   assert.ok(conversation.events.some((event:any)=>event.action==='assignment' && event.actor_id===staffId && event.assigned_to===staffId));
   await json(`/requests/${id}`,{actor:userA,method:'PATCH',body:{status:'closed'}});
   await json(`/requests/${id}`,{actor:userA,method:'PATCH',body:{status:'in_progress'}});
