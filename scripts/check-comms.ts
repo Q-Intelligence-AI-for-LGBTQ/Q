@@ -44,10 +44,38 @@ const fetcher = (async (input: any, init: RequestInit = {}) => {
   throw new Error(`Unexpected Graph fixture request: ${init.method||'GET'} ${url.pathname}`);
 }) as typeof fetch;
 
+const contactRows = [
+  { id: owner, email: 'guest@example.test', user_id: null, last_email_at: '2026-11-15T12:00:00Z', inbound: [{ name: 'Guest', created_at: '2026-11-14T12:00:00Z' }] },
+  { id: target, email: 'visitor@example.test', user_id: null, last_email_at: '2026-11-15T12:00:00Z', inbound: [{ name: null, created_at: '2026-11-14T12:00:00Z' }] },
+  { id: 'outbound-only', email: 'outbound@example.test', user_id: null, last_email_at: '2026-11-15T12:00:00Z', inbound: [] },
+];
+const contactHistory = [
+  { id: 'sent', direction: 'outbound', subject: 'Re: Help' },
+  { id: 'received', direction: 'inbound', subject: 'Help' },
+];
+function contactQuery(table: string) {
+  let rows = table === 'crm_email_contacts' ? contactRows : contactHistory;
+  const chain = {
+    select: () => chain,
+    order: () => chain,
+    limit: () => chain,
+    not: () => { rows = contactRows.filter(row => row.inbound.length); return chain; },
+    is: () => chain,
+    eq: (_column: string, id: string) => {
+      if (table === 'crm_email_contacts') rows = contactRows.filter(row => row.id === id && row.inbound.length);
+      else assert.equal(id, owner);
+      return chain;
+    },
+    range: async (start: number, end: number) => ({ data: rows.slice(start, end + 1), error: null }),
+    maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
+  };
+  return chain;
+}
+
 const authoriseStaff = (async (req:any,res:any) => {
   if(!req.headers.authorization) {res.status(401).json({error:'Authentication required'});return null;}
   if(!['Bearer staff','Bearer admin','Bearer limited'].includes(req.headers.authorization)) {res.status(403).json({error:'Staff required'});return null;}
-  return {identity:{user:{id:owner,user_metadata:{crm_email_signature:hasSignature?signature:null}}},role:'staff',permissions:req.headers.authorization==='Bearer limited'?['support.read']:[],serviceSupabase:{rpc:async()=>({error:null}),auth:{admin:{getUserById:async(id:string)=>({data:{user:id===target?{id:target,email:'visitor@example.test'}:null}})}}}};
+  return {identity:{user:{id:owner,user_metadata:{crm_email_signature:hasSignature?signature:null}}},role:'staff',permissions:req.headers.authorization==='Bearer limited'?['support.read']:[],serviceSupabase:{from:contactQuery,rpc:async()=>({error:null}),auth:{admin:{listUsers:async()=>({data:{users:[{id:target,email:'Visitor@example.test'}]},error:null}),getUserById:async(id:string)=>({data:{user:id===target?{id:target,email:'visitor@example.test'}:null}})}}}};
 }) as any;
 const app=express(); app.use(express.json({limit:'256kb'}));
 app.use('/api/comms',createCommsRouter({authoriseStaff,config:()=>configured?config:null,fetcher,reviewEmail:async()=>{
@@ -68,6 +96,14 @@ const mutations=()=>calls.filter(c=>['POST','PATCH','DELETE'].includes(c.init.me
 try {
   assert.equal((await fetch(`${origin}/api/comms/status`)).status,401);
   assert.equal((await request('/accounts',{},'customer')).status,403);
+  assert.equal((await request('/support-contacts', {}, 'customer')).status, 403);
+  const directory = await (await request('/support-contacts', {}, 'limited')).json();
+  assert.deepEqual(directory.contacts.map((contact: { email: string }) => contact.email), ['guest@example.test']);
+  assert.deepEqual((await (await request('/support-contacts?search=missing')).json()).contacts, []);
+  assert.equal((await request('/support-contacts/' + target)).status, 404);
+  const record = await (await request('/support-contacts/' + owner)).json();
+  assert.equal(record.contact.name, 'Guest');
+  assert.deepEqual(record.communications, contactHistory);
   configured=false;assert.equal((await(await request('/status')).json()).configured,false);assert.equal((await request('/accounts')).status,503);configured=true;
   const status=await(await request('/status')).json();assert.equal(status.connected,true);assert.equal(status.mailbox,'cs@q-ai.online');assert(!JSON.stringify(status).includes('fixture-refresh'));
   assert.equal((await request('/oauth/start',{method:'POST'})).status,404);

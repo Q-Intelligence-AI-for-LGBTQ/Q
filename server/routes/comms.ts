@@ -53,6 +53,68 @@ export function createCommsRouter(dependencies: Dependencies) {
     const config: MailConfig | null = res.locals.mailConfig;
     return res.json({ configured: Boolean(config), connected: Boolean(config), shared: true, mailbox, staffEmail: res.locals.mailStaff?.identity?.user?.email || null, mailUrl: 'https://outlook.office.com/mail/', storage: 'microsoft365' });
   });
+  router.get(['/support-contacts', '/support-contacts/:id'], asyncHandler(async (req, res) => {
+    const staff: NonNullable<Awaited<ReturnType<typeof requireStaff>>> = res.locals.mailStaff;
+    if (staff.role === 'social_media_manager' || (staff.role !== 'partner_admin' && staff.permissions.length && !staff.permissions.includes('support.read'))) {
+      throw new MailError(403, 'Support read access is required.');
+    }
+    const id = req.params.id;
+    const offset = Number(req.query.offset ?? 0);
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+    if ((id && !isUuid(id)) || !Number.isSafeInteger(offset) || offset < 0 || search.length > 320) {
+      throw new MailError(400, 'Invalid contact or page.');
+    }
+
+    const registered = new Set<string>();
+    for (let page = 1; ; page++) {
+      const { data, error } = await staff.serviceSupabase.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) throw new MailError(503, 'Unable to check which contacts have registered.');
+      for (const user of data.users) {
+        if (user.email) registered.add(user.email.trim().toLowerCase());
+      }
+      if (data.users.length < 1000) break;
+    }
+
+    const db = staff.serviceSupabase;
+    const findContacts = () => db.from('crm_email_contacts')
+      .select('id,email,user_id,last_email_at,inbound:contact_requests!inner(name,created_at)')
+      .not('inbound.email_key', 'is', null)
+      .order('created_at', { referencedTable: 'inbound', ascending: true })
+      .limit(1, { referencedTable: 'inbound' });
+    const contactDetails = (row: { id: string; email: string; last_email_at: string; inbound: { name: string | null; created_at: string }[] }) => ({
+      id: row.id, email: row.email, last_email_at: row.last_email_at,
+      name: row.inbound[0]?.name, first_email_at: row.inbound[0]?.created_at,
+    });
+    const pageSize = 50;
+    if (id) {
+      const { data: contact, error } = await findContacts().eq('id', id).maybeSingle();
+      if (error) throw new MailError(503, 'Contact records are temporarily unavailable.');
+      if (!contact || contact.user_id || registered.has(contact.email)) throw new MailError(404, 'Contact not found.');
+      const history = await db.from('crm_communications')
+        .select('id,direction,channel,status,subject,created_at,contact_request_id,metadata')
+        .eq('email_contact_id', id)
+        .order('created_at', { ascending: false }).order('id')
+        .range(offset, offset + pageSize);
+      if (history.error) throw new MailError(503, 'Communication history is temporarily unavailable.');
+      return res.json({ contact: contactDetails(contact), communications: history.data.slice(0, pageSize), nextOffset: history.data.length > pageSize ? offset + pageSize : null });
+    }
+
+    const contacts: ReturnType<typeof contactDetails>[] = [];
+    const batchSize = 100;
+    for (let start = offset; ; start += batchSize) {
+      const query = findContacts().is('user_id', null)
+        .order('last_email_at', { ascending: false }).order('id')
+        .range(start, start + batchSize - 1);
+      const { data, error } = await query;
+      if (error) throw new MailError(503, 'Contact records are temporarily unavailable.');
+      for (const [index, contact] of data.entries()) {
+        if (registered.has(contact.email) || !contact.email.includes(search)) continue;
+        if (contacts.length === pageSize) return res.json({ contacts, nextOffset: start + index });
+        contacts.push(contactDetails(contact));
+      }
+      if (data.length < batchSize) return res.json({ contacts, nextOffset: null });
+    }
+  }));
   router.use(asyncHandler(async (req, res, next) => {
     const config: MailConfig | null = res.locals.mailConfig;
     if (!config?.refreshToken) return res.status(503).json({ error: `An admin needs to configure the ${mailbox} Microsoft 365 connection in Q hosting settings.` });

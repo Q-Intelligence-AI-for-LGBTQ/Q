@@ -31,7 +31,7 @@ await db.exec(`create schema storage;create table storage.buckets(id text primar
 await db.exec(await readFile('supabase/migrations/20261008125504_help_centre_support_attachments.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261008131436_crm_ticket_workspace.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261019154343_allow_slashes_in_microsoft_mail_ids.sql','utf8'));
-await db.exec(await readFile('supabase/migrations/20261117160000_all_email_tickets.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261124210735_all_email_tickets.sql','utf8'));
 const userA: string = randomUUID(), userB: string = randomUUID(), staffId: string = randomUUID(), noAccessStaff: string = randomUUID();
 for (const id of [userA,userB,staffId,noAccessStaff]) await db.query('insert into auth.users(id) values($1)',[id]);
 await db.query(`insert into profiles(id,role,staff_permissions) values($1,'staff',array['support.read','support.write']),($2,'staff',array['crm.read'])`,[staffId,noAccessStaff]);

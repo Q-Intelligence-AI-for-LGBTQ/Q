@@ -1,12 +1,13 @@
 import { CrmEmailSyncProvider } from '../contexts/CrmEmailSyncContext';
 import React, { useEffect, useState } from 'react';
-import { Users, Mail, MessageCircle, Radio, FileText, BookOpen, Package, Settings, Link as LinkIcon, UserCog, ArrowLeft, LogOut, Newspaper, KeyRound, Eye, ScrollText, Archive, ClipboardList, PenLine, Activity, Trophy } from 'lucide-react';
+import { Users, ContactRound, Mail, MessageCircle, Radio, FileText, BookOpen, Package, Settings, Link as LinkIcon, UserCog, ArrowLeft, LogOut, Newspaper, KeyRound, Eye, ScrollText, Archive, ClipboardList, PenLine, Activity, Trophy } from 'lucide-react';
 import { getSupabaseClient } from '../services/supabase';
 import { type CrmEmailSignature } from '../services/crmEmailSignature';
 import CrmEmailSignatureSetup from './CrmEmailSignatureSetup';
 
 export const crmViews: Record<string, { title: string; description: string; admin?: boolean }> = {
   customers: { title: 'Customers', description: 'Customer records, account access and communication history.' },
+  contacts: { title: 'Contacts', description: 'People who emailed Customer Service and have yet to sign up for Q Intelligence.' },
   review: { title: 'Content review', description: 'Review customer contributions before publication.' },
   guides: { title: 'Life Guides', description: 'Manage the shared guidance catalogue.' },
   access: { title: 'Account support', description: 'Review password requests and help customers regain access.' },
@@ -56,6 +57,7 @@ export default function CrmWorkspace({ children, view = 'customers', onSignOut, 
   const publisher = admin || role === 'social_media_manager';
   const allowed = role === 'staff' || publisher;
   const info = crmViews[view];
+  const canReadContacts = admin || (role === 'staff' && (!permissions.length || permissions.includes('support.read')));
   const links = [['customers', 'Customers', Users, '/crm'], ['communications', 'Communications', Mail, '/crm/comms'], ['chat', 'Team chat', MessageCircle, '/crm/chat'], ['online', 'Online users', Radio, '/crm/online'], ['review', 'Content review', FileText, '/crm?view=review'], ['guides', 'Life Guides', BookOpen, '/crm?view=guides'], ['access', 'Account support', KeyRound, '/crm?view=access']] as const;
   const adminLinks = [['publishing', 'Publishing', Newspaper], ['competition', 'Competition', Trophy], ['products', 'Products', Package], ['team', 'Team access', UserCog], ['customer-archive', 'Customer archive', Archive], ['audit-log', 'Audit log', ClipboardList], ['integrations', 'Integrations', LinkIcon], ['it-hub', 'IT Hub', Activity], ['vercel-logs', 'Vercel logs', ScrollText], ['settings', 'Site settings', Settings]] as const;
   const nav = (id: string, label: string, Icon: typeof Users, href: string) => <a key={id} href={href} aria-current={view === id ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-lg border-l-2 px-3 py-3 text-sm ${view === id ? 'border-violet-500 bg-violet-500/15 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'}`}><Icon className="h-5 w-5 shrink-0" />{label}</a>;
@@ -66,7 +68,9 @@ export default function CrmWorkspace({ children, view = 'customers', onSignOut, 
   return <div className="crm-workspace min-h-screen bg-slate-950 text-slate-100 lg:grid lg:grid-cols-[220px_minmax(0,1fr)]">
     <aside className="border-b border-slate-800 bg-slate-900/70 p-4 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r">
       <a href="/crm" className="mb-6 flex items-center gap-3 text-sm font-semibold"><span className="text-4xl font-black text-violet-500">Q</span><span>Customer<br />Operations</span></a>
-      <nav aria-label="CRM workspace" className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:block lg:space-y-1">{(role === 'social_media_manager' ? links.slice(0, 1) : links).map(([id, label, Icon, href]) => nav(id, label, Icon, href))}</nav>
+      <nav aria-label="CRM workspace" className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:block lg:space-y-1">{(role === 'social_media_manager' ? links.slice(0, 1) : links).map(([id, label, Icon, href]) => id === 'customers' && canReadContacts
+        ? <React.Fragment key={id}>{nav(id, label, Icon, href)}{nav('contacts', 'Contacts', ContactRound, '/crm?view=contacts')}</React.Fragment>
+        : nav(id, label, Icon, href))}</nav>
       {(admin || publisher) && <nav aria-label="Administration" className="mt-6 grid grid-cols-2 gap-1 border-t border-slate-700 pt-4 sm:grid-cols-3 lg:block lg:space-y-1"><p className="col-span-full mb-2 px-3 text-xs text-slate-400">Administration</p>{(admin ? adminLinks : adminLinks.slice(0, 1)).map(([id, label, Icon]) => nav(id, label, Icon, '/crm?view=' + id))}</nav>}
       <div className="mt-6 flex flex-wrap gap-3 border-t border-slate-800 pt-4 lg:mt-auto lg:flex-col">
         <button type="button" onClick={() => setSignatureEditorOpen(true)} className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/5"><PenLine className="h-5 w-5" />Email signature</button>
