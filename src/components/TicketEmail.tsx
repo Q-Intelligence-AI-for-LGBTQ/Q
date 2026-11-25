@@ -3,7 +3,7 @@ import { crmMail } from '../services/crmMail';
 import { renderMailHtml } from '../services/mailHtml';
 import type { SupportRequest } from '../shared/support';
 import CustomerEmailComposer from './CustomerEmailComposer';
-export default function TicketEmail({ ticket, onSent }: { ticket: SupportRequest; onSent: () => void }) {
+export default function TicketEmail({ ticket, replyTemplates, onSent }: { ticket: SupportRequest; replyTemplates: readonly { label: string; body: string }[]; onSent: () => void }) {
   const [detail, setDetail] = useState<any>(null), [error, setError] = useState('');
   const [history, setHistory] = useState<any[]>([]), [revision, setRevision] = useState(0);
   useEffect(() => { const controller = new AbortController(); crmMail(`/tickets/${ticket.id}/history`, undefined, controller.signal).then(data => setHistory(data.communications)).catch(e => { if (!controller.signal.aborted) setError(e.message); }); return () => controller.abort(); }, [ticket.id, revision]);
@@ -21,9 +21,18 @@ export default function TicketEmail({ ticket, onSent }: { ticket: SupportRequest
   return <div className="space-y-4">
     <p className="text-sm text-slate-300">From: {ticket.email} · {ticket.user_id ? 'Registered customer' : 'Email contact — no Q account'}</p>
     {error && <p role="alert">{error}</p>}
-    {!detail && !error && <p role="status">Loading original email…</p>}
-    {detail && <><div className="rounded-xl bg-white p-4 text-slate-900" dangerouslySetInnerHTML={{ __html: renderMailHtml(detail.content, detail.images) }} />{detail.attachments.map((file: any) => <button type="button" key={file.id} onClick={() => void download(file)} className="mr-2 rounded-lg border p-2 text-sm">Download {file.name}</button>)}</>}
-    {!!history.length && <div aria-label="Ticket email history" className="space-y-2 text-xs">{history.map(item => <p key={item.id} className="rounded-lg border border-slate-700 p-2">{item.direction === 'outbound' ? 'Email reply sent' : 'Email received'} · {new Date(item.created_at).toLocaleString('en-GB')} · {item.subject}</p>)}</div>}
-    <CustomerEmailComposer ticketId={ticket.id} to={ticket.email} subject={/^re:/i.test(ticket.subject.replace(/^Email: /,'')) ? ticket.subject.replace(/^Email: /,'') : `Re: ${ticket.subject.replace(/^Email: /,'')}`} replyTo={ticket.email_message_id} onSent={() => { setRevision(value => value + 1); onSent(); }} />
+    <details className="rounded-xl border border-slate-700 p-3">
+      <summary className="cursor-pointer text-sm font-semibold">Original email</summary>
+      {!detail && !error && <p role="status" className="mt-3">Loading original email…</p>}
+      {detail && <div className="mt-3 space-y-2">
+        <div className="rounded-xl bg-white p-4 text-slate-900" dangerouslySetInnerHTML={{ __html: renderMailHtml(detail.content, detail.images) }} />
+        {detail.attachments.map((file: any) => <button type="button" key={file.id} onClick={() => void download(file)} className="mr-2 rounded-lg border p-2 text-sm">Download {file.name}</button>)}
+      </div>}
+    </details>
+    {!!history.length && <details className="rounded-xl border border-slate-700 p-3">
+      <summary className="cursor-pointer text-sm font-semibold">Email history ({history.length})</summary>
+      <ol className="mt-3 space-y-2 text-xs">{history.map(item => <li key={item.id} className="break-words rounded-lg border border-slate-700 p-2">{item.direction === 'outbound' ? 'Email reply sent' : 'Email received'} · {new Date(item.created_at).toLocaleString('en-GB')} · {item.subject}</li>)}</ol>
+    </details>}
+    <CustomerEmailComposer ticketId={ticket.id} to={ticket.email} subject={/^re:/i.test(ticket.subject.replace(/^Email: /,'')) ? ticket.subject.replace(/^Email: /,'') : `Re: ${ticket.subject.replace(/^Email: /,'')}`} replyTo={ticket.email_message_id} replyTemplates={replyTemplates} onSent={() => { setRevision(value => value + 1); onSent(); }} />
   </div>;
 }
