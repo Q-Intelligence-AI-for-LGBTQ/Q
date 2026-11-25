@@ -7,6 +7,7 @@ last_updated: 29/09/2026
 website: https://q-ai.online
 operator: Scott Harvey-Whittle trading as SHW Digital Services
 jurisdiction: Worldwide
+last_reviewed: 25/11/2026
 ---
 
 # Community Guidelines

@@ -1,9 +1,10 @@
 ---
 title: Refund & Cancellation Policy
 description: Cancellation, refunds and consumer rights for Q Intelligence
-version: 1.1.1
-last_updated: 08/11/2026
+version: 1.1.2
+last_updated: 25/11/2026
 operator: Scott Harvey-Whittle trading as SHW Digital Services
+last_reviewed: 25/11/2026
 ---
 
 # Refund & Cancellation Policy
@@ -24,8 +25,8 @@ requests, contact **[office@q-ai.online](mailto:office@q-ai.online)**.
 ## 1. Cancelling a subscription
 
 Subscriptions renew automatically unless cancelled before the next renewal.
-You can cancel through Q's subscription controls or your PayPal automatic-payment
-settings. Contact us if you cannot access either route. Keep the cancellation
+You can stop future renewals in your PayPal automatic-payment settings. You can
+also email [office@q-ai.online](mailto:office@q-ai.online) for help cancelling. Keep the cancellation
 confirmation and check that the billing agreement is cancelled.
 
 Cancellation stops future renewals. Access normally continues until the end of
@@ -60,7 +61,10 @@ by law. Nothing in this policy restricts your mandatory local consumer rights.
 
 ## 4. How to request a refund or cancellation
 
-Email **office@q-ai.online** with the subject **Q refund or cancellation** and:
+Email [office@q-ai.online](mailto:office@q-ai.online) to request a refund or
+tell us you are cancelling. To exercise a statutory cancellation right, send
+a clear statement that you are cancelling within the applicable period. The
+following details help us find your payment if you have them:
 
 - your account email;
 - the payment date and amount;
@@ -86,6 +90,8 @@ payment provider. This policy does not remove those rights. Contacting us first
 can help resolve a billing issue, but is not a condition that removes legal rights.
 
 ## 6. Related policies and legal information
+
+Version 1.1.2 (25/11/2026). Clarified PayPal cancellation and direct statutory cancellation notices.
 
 Version 1.1.1 (08/11/2026) added direct links and the support contact for merchandise orders.
 

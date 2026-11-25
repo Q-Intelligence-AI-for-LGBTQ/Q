@@ -7,6 +7,7 @@ effective_date: 21/10/2026
 last_updated: 21/10/2026
 owner: Q Intelligence (SHW Digital Services)
 product: Q Intelligence
+last_reviewed: 25/11/2026
 ---
 
 # Q Intelligence Service Level Agreement (SLA)

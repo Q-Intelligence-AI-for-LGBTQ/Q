@@ -2,6 +2,7 @@
 title: Accessibility
 last_updated: 01/10/2026
 operator: Scott Harvey-Whittle trading as SHW Digital Services
+last_reviewed: 25/11/2026
 ---
 
 # Accessibility

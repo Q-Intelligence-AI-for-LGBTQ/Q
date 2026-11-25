@@ -1,15 +1,26 @@
 ---
 title: Security Policy
 description: Security Policy for Q Intelligence
-version: 1.2.5
+version: 1.2.6
 effective_date: 26/08/2026
-last_updated: 19/10/2026
+last_updated: 25/11/2026
 applies_to: https://q-ai.online
 owner: Scott Harvey-Whittle trading as SHW Digital Services
 product: Q Intelligence
+last_reviewed: 25/11/2026
 ---
 
 # Security Policy
+
+## Staff email review
+
+CRM Communications applies pattern-based masking to an outbound email subject
+and formatted body before sending them to the configured hosted AI reviewer.
+Masking can miss personal information. Staff should remove unnecessary customer
+details from drafts. Recipient fields and attachments are outside that review
+payload. Draft saves and unchanged approved built-in templates bypass review.
+For other sends, an unavailable reviewer or a failed check stops dispatch and
+returns feedback or an error to the staff member.
 
 ## CRM communications, receiving and deletion
 
@@ -307,6 +318,7 @@ Privacy enquiries: office@q-ai.online
 
 | Version | Date | Summary |
 | --- | --- | --- |
+| 1.2.6 | 25/11/2026 | Documented email review controls and the limits of masking. |
 | 1.2.5 | 19/10/2026 | Documented CRM training isolation from authenticated and production CRM operations. |
 | 1.2.4 | 14/10/2026 | Updated CRM mailbox authorization and token revocation controls for Microsoft 365. |
 | 1.0.0 | 26/08/2026 | Initial Security Policy. |

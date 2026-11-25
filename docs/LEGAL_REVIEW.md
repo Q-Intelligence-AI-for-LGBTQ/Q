@@ -1,5 +1,45 @@
 Use this file to record legal reviews and approvals for the policies in docs/.
 
+## 25 November 2026 — Q Intelligence platform policy review
+
+Status: repository review completed. Formal legal approval is pending.
+
+Reviewed the 14 documents served under Q's public legal routes and recorded
+the review date in each file. The documents with substantive edits have new
+versions. The review covered the current repository and published regulator
+guidance. Production settings, provider agreements and merchant administration
+require separate evidence.
+
+| Area | Review outcome |
+| --- | --- |
+| [Terms](terms.md), [Subscription Terms](subscription_terms.md), [Refunds](refund.md) | Aligned cancellation instructions with the verifiable PayPal and email routes, clarified statutory notices, and clarified advance notice for pricing changes. |
+| [Privacy](privacy.md), [Processors](PROCESSORS.md), [Security](security.md) | Disclosed guest email ticketing and the hosted AI review of outbound email, including masking limits and the template exception. |
+| [Cookies](cookie.md), [DPA](dpa.md), [AI Disclaimer](ai_disclaimer.md), [Third-Party Notices](third_party_notices.md) | Reviewed consent, processing terms, AI scope and provider/licence disclosures against the repository. The DPA now has a standalone text and processing schedules, superseding the content issue noted in September. |
+| [Accessibility](accessibility.md), [Acceptable Use](acceptable_use_policy.md), [Community](community.md), [SLA](sla.md) | Reviewed published scope, commitments and support routes. The accessibility statement is standalone and identifies limitations. |
+
+### Open items for sign-off
+
+- Confirm and publish the applicable trader address and other required contact
+  details in the purchase journey. The repository leaves the public address
+  unset. Verify the PayPal checkout, pre-contract information, cancellation
+  and refunds, and a contract confirmation the customer can keep. Review the
+  forthcoming UK subscription requirements against the live journey.
+  [Online and distance selling](https://www.gov.uk/online-and-distance-selling-for-businesses) · [Subscription contracts guidance](https://www.gov.uk/government/publications/subscription-contracts)
+- Verify the lawful-basis assessment and provider terms for hosted email
+  review, including transfer safeguards and retention. Confirm the CRM ticket
+  retention schedule, live purge jobs and how privacy requests are completed
+  across Q and the providers. Confirm provider agreements and the DPA's
+  customer-specific schedules before relying on its commitments.
+  [ICO transparency guidance](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-be-informed/) · [ICO processor contract guidance](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/accountability-and-governance/guide-to-accountability-and-governance/contracts/)
+- Verify production browser storage and tracking before consent, after
+  refusal and after withdrawal, and confirm the marketing consent, tracking
+  and suppression settings in Brevo.
+- Verify public accessibility with keyboard and assistive technologies and
+  confirm operational evidence for the SLA and security commitments.
+- Verify the Shopify storefront policies, checkout and Printify fulfilment
+  settings against the November storefront sign-off. That sign-off covered
+  draft text and its publication status requires confirmation.
+
 ## 8 November 2026 — Q platform and Shopify storefront policy sign-off
 
 The user signed off on both sets of policy changes in this chat on 8 November 2026.

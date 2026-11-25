@@ -2,6 +2,7 @@
 title: Third-Party Notices
 description: Licences and attribution notices for AI components used by Q Intelligence
 last_updated: 08/11/2026
+last_reviewed: 25/11/2026
 ---
 
 # Third-Party Notices

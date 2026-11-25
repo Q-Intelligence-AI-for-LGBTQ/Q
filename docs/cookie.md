@@ -6,6 +6,7 @@ effective_date: 02/08/2026
 last_updated: 08/11/2026
 website: https://q-ai.online
 operator: Scott Harvey-Whittle trading as SHW Digital Services
+last_reviewed: 25/11/2026
 ---
 
 # Cookie Policy

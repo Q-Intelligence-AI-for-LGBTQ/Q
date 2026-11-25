@@ -1,12 +1,13 @@
 ---
 title: Privacy Policy
 description: Privacy Policy for Q Intelligence
-version: 1.5.7
+version: 1.5.8
 effective_date: 02/08/2026
-last_updated: 08/11/2026
+last_updated: 25/11/2026
 applies_to: https://q-ai.online
 owner: Scott Harvey-Whittle trading as SHW Digital Services
 product: Q Intelligence
+last_reviewed: 25/11/2026
 ---
 
 # Privacy Policy
@@ -31,6 +32,24 @@ about those services.
 Authorised Staff and Admins can access the shared cs@q-ai.online Microsoft 365 mailbox. Microsoft 365 holds the mailbox data. Q temporarily relays email content, addresses, folders and attachments between the browser and Microsoft Graph to display mail and perform the operator's selected action. This portal does not save mailbox content or attachments to Supabase or application logs. Composer text is temporarily recoverable in account-scoped browser session storage. Uploaded attachment bytes are held temporarily in server memory until sent or expired; they are not persisted. An explicit draft-save action writes a draft to Microsoft 365. Downloaded attachments are saved on the operator's device.
 
 The shared office and private Scott mailboxes use separate Microsoft refresh tokens held only in server hosting secrets and access tokens cached in server memory. Mail operations recheck each Q user's Staff/Admin role, verify the configured Microsoft mailbox, and reject other mailbox IDs. Only Scott can access his private mailbox. Logging out does not disconnect other operators. The platform connection is revoked in Microsoft Entra/Exchange and by removing the hosting token. Mailbox content and attachments are not stored in Supabase; HTML is sanitised and attachments are served as downloads.
+
+Q can create a support ticket and an email contact record from mail received in
+the office mailbox, including when the sender has no Q account. Q gets this
+information from Microsoft 365 and uses contact details, message metadata,
+ticket history, assignments and staff notes to handle enquiries and avoid
+duplicate work. For these support operations Q relies on its legitimate
+interests in responding to correspondence and managing support.
+
+When staff send email through CRM Communications, Q may send the outbound
+subject and formatted body, including the signature, to Groq or OpenAI for a
+brand and safety check. Q attempts to mask recognised personal information
+before sending it. Details included in the subject or body can still reach the
+provider. Q does not separately send recipient fields, attachment contents,
+CRM records or the original incoming message for this check. Saving a draft
+and using an unchanged approved built-in template bypass this review. Q relies
+on its legitimate interests in checking the quality and safety of outbound
+support communications. The check can require staff to revise a message before
+sending. See the [Processor Register](/legal/PROCESSORS) for provider details.
 
 The customer's 360° communication history can display matching sent and received Microsoft 365 emails using the customer's current registered email address. This matching and display happens on demand for authorised Staff/Admins, with periodic refresh while the history is visible. Limited email metadata (including sender/recipient, subject, date and provider identifiers) is logged in protected Supabase CRM records for customer support and ticket deduplication. Message bodies and attachments remain in Microsoft 365. Existing website support requests and manually recorded CRM communications retain their separate storage arrangements.
 

@@ -1,12 +1,13 @@
 ---
 title: Processor Register
 description: Sub-processor and Processor Register for Q Intelligence
-version: 1.6.5
+version: 1.6.6
 effective_date: 02/08/2026
-last_updated: 08/11/2026
+last_updated: 25/11/2026
 website: https://q-ai.online
 operator: Scott Harvey-Whittle trading as SHW Digital Services
 jurisdiction: Worldwide
+last_reviewed: 25/11/2026
 ---
 
 # Processor Register
@@ -49,6 +50,14 @@ This register supports transparency under applicable data protection legislation
 WebLLM performs inference on the user's device and is not used by Q as a processor of prompts on Q's behalf. A user's browser contacts model-distribution infrastructure to download the WebLLM runtime and model assets; those services may process ordinary network metadata under their own policies.
 
 For Microsoft 365, the applicable Microsoft Products and Services Data Protection Addendum and tenant agreement govern the provider processing. The precise contracting entity, tenant geography, retention configuration and transfer terms depend on the operator's Microsoft 365 subscription and configuration. This register does not assert a particular data centre or exclusive in-country processing. Review the [Microsoft DPA](https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA?lang=1) and the tenant's own service terms before relying on the integration.
+
+For CRM Communications email review, Q sends the subject and formatted
+outbound body, including the staff signature, through its masking step to
+Groq when configured or otherwise to OpenAI. The same provider retention and
+transfer considerations apply to this workflow. Draft saves and unchanged
+approved built-in templates bypass this review. Microsoft 365 remains the mail
+provider. Supabase holds email contact and support ticket records, including
+for correspondents without a Q account.
 
 For hosted AI generation, Q uses Groq when `GROQ_API_KEY` is configured and otherwise uses OpenAI when `OPENAI_API_KEY` is configured. If an OpenAI key is configured, Q may separately send the PII-masked user message to OpenAI to create an embedding for optional vetted-knowledge retrieval, even when Groq generates the response. Groq states that inference requests are not retained by default but may be temporarily logged for reliability troubleshooting or abuse investigations for up to 30 days; Groq offers an organisation-level Zero Data Retention control, which is not enabled by Q unless separately configured. Groq states that retained customer data is stored in US Google Cloud Platform buckets. Review the Groq terms and transfer safeguards before use. OpenAI's API processing terms and retention disclosures apply when OpenAI is selected for generation or embeddings. OpenAI states that API inputs and outputs are not used to train its models by default unless the API customer explicitly opts in; standard API abuse-monitoring logs may retain customer content and associated metadata for up to 30 days unless a different approved retention control applies or law requires longer retention.
 
@@ -203,6 +212,7 @@ This Register should be read together with:
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 1.6.6 | 25/11/2026 | Disclosed the hosted AI email review and CRM records for email correspondents. |
 | 1.6.5 | 08/11/2026 | Documented Shopify and Printify separately from the platform processor list. |
 | 1.6.4 | 06/11/2026 | Clarified that this register covers Q's platform, not separate Shopify merchandise orders. |
 | 1.6.3 | 14/10/2026 | Replaced the CRM mailbox processor disclosure with Microsoft 365 and documented delegated access and unresolved tenant-specific contract/location details. |

@@ -1,11 +1,12 @@
 ---
 title: Subscription Terms
 description: Subscription Terms for Q Intelligence
-version: 1.0.2
+version: 1.0.3
 effective_date: 02/08/2026
-last_updated: 08/11/2026
+last_updated: 25/11/2026
 website: https://q-ai.online
 operator: Scott Harvey-Whittle trading as SHW Digital Services
+last_reviewed: 25/11/2026
 ---
 
 # Subscription Terms
@@ -43,7 +44,6 @@ Subscriptions are billed through **PayPal**.
 Depending on the selected plan, billing may occur:
 
 - Monthly
-- Quarterly
 - Annually
 
 All prices are displayed before purchase.
@@ -115,7 +115,7 @@ Access may be restored once payment has been successfully received.
 
 # 8. Cancellation
 
-You may cancel your subscription at any time through your account settings or PayPal subscription management.
+You may stop future renewals through PayPal subscription management or contact [office@q-ai.online](mailto:office@q-ai.online) for help. The [Refund & Cancellation Policy](/legal/refund) explains how to exercise statutory cancellation rights.
 
 Unless otherwise required by law:
 
@@ -131,9 +131,7 @@ Refund eligibility is governed by the Refund & Cancellation Policy.
 
 We may revise subscription pricing from time to time.
 
-Where reasonably practicable, existing subscribers will receive advance notice before revised pricing takes effect.
-
-Continued use of the Service after the effective date constitutes acceptance of the updated pricing.
+We will give existing subscribers advance notice of a price change, including the new amount, the date it will apply and how to cancel before the first charge at the new price. Where the law or your payment agreement requires consent, we will obtain it before charging the new price.
 
 ---
 
@@ -225,6 +223,7 @@ These Subscription Terms should be read together with:
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 1.0.3 | 25/11/2026 | Clarified billing periods, cancellation and notice of price changes. |
 | 1.0.2 | 08/11/2026 | Clarified the scope of digital subscriptions and linked the merchandise store terms. |
 | 1.0.0 | 02/08/2026 | Initial release. |
 

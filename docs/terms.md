@@ -1,11 +1,12 @@
 ---
 title: Terms of Service
 description: Terms of Service for Q Intelligence
-version: 1.5.7
+version: 1.5.8
 effective_date: 02/08/2026
-last_updated: 08/11/2026
+last_updated: 25/11/2026
 website: https://q-ai.online
 operator: Scott Harvey-Whittle trading as SHW Digital Services
+last_reviewed: 25/11/2026
 ---
 
 # Terms of Service
@@ -27,6 +28,10 @@ Your mandatory consumer rights apply to your purchase.
 ## CRM communications and administration
 
 Staff and Admins may access the shared cs@q-ai.online Microsoft 365 mailbox through the CRM. Actions operate under the mailbox's delegated permissions and Microsoft's service limits. Q temporarily relays message content and attachments; it does not save them in Supabase. Draft text may be recovered in the current browser session until explicitly saved to Microsoft 365 or sent. Operators should verify recipients, placeholders, facts and links before sending, and check Outlook Sent Items before repeating an uncertain send. Generic templates do not authorise marketing or replace required consent.
+Outbound CRM email may be checked by a hosted AI provider before sending. Staff
+must review suggestions and verify the final message. Keep unnecessary personal
+or sensitive information out of the draft and signature. See the
+[Privacy Policy](/legal/privacy) for the processing involved.
 
 Admin webhook integrations retain provider event records for review. Generated address-shaped identifiers are not mailboxes. Admin user deletion is irreversible through the CRM and does not cancel external payments or erase Microsoft 365 mail; existing constraints and retained operational records may apply. Staff cannot delete users or change public launch status.
 
@@ -237,7 +242,7 @@ Unless otherwise stated, subscriptions automatically renew at the end of each bi
 
 Renewal occurs using the payment method managed through PayPal.
 
-You are responsible for cancelling your subscription before renewal if you do not wish it to continue.
+To stop future renewals, cancel before the next charge in PayPal's subscription settings or contact [office@q-ai.online](mailto:office@q-ai.online) for help. See the [Refund & Cancellation Policy](/legal/refund) for statutory cancellation rights.
 
 ---
 
@@ -623,6 +628,7 @@ Where there is any conflict between these Terms and a mandatory provision of app
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 1.5.8 | 25/11/2026 | Updated staff email obligations and the subscription cancellation route. |
 | 1.5.7 | 08/11/2026 | Identified Printify's role and linked the applicable merchandise policies. |
 | 1.5.6 | 06/11/2026 | Clarified the separate merchandise storefront and applicable store policies. |
 | 1.5.5 | 19/10/2026 | Described the fictional, client-side CRM training environment and its operational boundaries. |
@@ -645,7 +651,7 @@ Where there is any conflict between these Terms and a mandatory provision of app
 **Operator:** Scott Harvey-Whittle trading as SHW Digital Services  
 **Availability:** Worldwide  
 **Governing Law:** England & Wales  
-**Current Version:** 1.5.7
+**Current Version:** 1.5.8
 
 ---
 
