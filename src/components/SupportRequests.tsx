@@ -9,10 +9,28 @@ import { supportCategories, supportStatuses, supportStatusLabels, type SupportCo
 
 const emptyRequest = { id: '', name: '', category: 'general', subject: '', message: '' };
 type ReplyDraft = { id: string; body: string; internal: boolean };
-const templates = [
+type ReplyTemplate = { label: string; body: string };
+const defaultTemplates: ReplyTemplate[] = [
   { label: 'Acknowledgement', body: 'Thank you for contacting Q. We are reviewing your request and will reply here when we have an update.' },
   { label: 'More information', body: 'Could you share the steps you took and the error message you saw? Please remove passwords, payment details and private personal content.' },
-  { label: 'Resolution check', body: 'We have made an update to address this issue. Please try again and let us know whether it is working for you.' }
+  { label: 'Resolution check', body: 'We have made an update to address this issue. Please try again and let us know whether it is working for you.' },
+  { label: 'We are looking into this', body: 'Thanks for letting us know. We are looking into this and will update you here when we have more information.' },
+  { label: 'Troubleshooting steps', body: 'Please try signing out and back in, then repeat the steps that caused the issue. If it continues, let us know your device, browser and the approximate time it happened. Please do not send passwords or security codes.' },
+  { label: 'Issue resolved', body: 'This should now be resolved. Please try again when convenient and let us know if you still run into the issue.' },
+  { label: 'Known issue', body: 'We are aware of this issue and are investigating it. We do not have a confirmed resolution time yet, but we will share an update when we can.' },
+  { label: 'No confirmed timeline', body: 'We understand this is important. We do not have a confirmed timeline to share yet, and we will avoid guessing. We will update you when we have verified information.' },
+  { label: 'Billing enquiry received', body: 'Thanks for getting in touch about billing. We are checking the account details and will reply here with an update. For your security, please do not send full card numbers or security codes.' },
+  { label: 'Account access help', body: 'We can help with account access. Please tell us the email address on the account and describe what happens when you try to sign in. Never share your password or one-time sign-in code.' },
+  { label: 'Privacy concern', body: 'Thank you for raising this. We have routed your privacy concern to the appropriate team for review. Please avoid sending additional sensitive information in this ticket unless we ask for it through an approved secure channel.' },
+  { label: 'Feedback received', body: 'Thank you for taking the time to share this feedback. We have recorded it for the team to consider.' },
+  { label: 'Feature suggestion', body: 'Thanks for suggesting this feature. We have passed your idea to the product team for consideration. We cannot promise if or when it will be added.' },
+  { label: 'Duplicate request', body: 'We have received the same issue in another request and will continue the conversation there to keep the updates together. Thank you for understanding.' },
+  { label: 'Not currently supported', body: 'Thanks for asking. This is not something Q currently supports. We have shared your request with the team, but cannot promise a change or timeframe.' },
+  { label: 'Decline collaboration', body: 'Thank you for thinking of Q. We are not taking on collaboration or partnership opportunities at this time, so we will have to decline. We wish you all the best with your project.' },
+  { label: 'Decline unsolicited marketing', body: 'Thank you for reaching out. We are not accepting unsolicited marketing or promotional pitches. Please remove this address from future marketing messages.' },
+  { label: 'Decline results and trial pitch', body: 'Thank you for your message. We are not interested in marketing offers promising boosted results, including volunteer trials or short-term performance guarantees. Please do not send further promotional messages.' },
+  { label: 'Decline agency or sales pitch', body: 'Thank you for the introduction. We are not looking for agency, consulting or sales services at this time. Please remove us from your outreach list.' },
+  { label: 'Decline PR or guest post pitch', body: 'Thank you for reaching out. We are not accepting guest posts, SEO placements or unsolicited PR submissions. Please remove this address from future promotional outreach.' }
 ];
 
 export default function SupportRequests({ staff = false, guest = false, initialRequestId = '', refreshToken=0 }: { staff?: boolean; guest?: boolean; initialRequestId?: string;refreshToken?:number }) {
@@ -29,6 +47,9 @@ export default function SupportRequests({ staff = false, guest = false, initialR
   const [draft, setDraft] = useCrmDraftState('supportNewRequest', emptyRequest);
   const [replies, setReplies] = useCrmDraftState<Record<string, ReplyDraft>>('supportConversationReplies', {});
   const [legacyReplies, setLegacyReplies] = useCrmDraftState<Record<string,string>>('contactReplies', {});
+  const [customTemplates, setCustomTemplates] = useCrmDraftState<ReplyTemplate[]>('supportReplyTemplates', []);
+  const [templateLabel, setTemplateLabel] = useState('');
+  const [templateBody, setTemplateBody] = useState('');
   const [filters, setFilters] = useState({ status: '', category: '', assigned: '', archived: 'false' });
   const [assignees, setAssignees] = useState<{ id: string; label: string }[]>([]);
   const generation = useRef(0);
@@ -128,6 +149,15 @@ export default function SupportRequests({ staff = false, guest = false, initialR
     } catch (err) { report(err); } finally { mutation.current = false; setBusy(false); }
   }
   const editReply = (patch: Partial<ReplyDraft>) => setReplies(current => ({ ...current, [selected]: { ...(current[selected] || { id: '', body: staff ? legacyReplies[selected] || '' : '', internal: false }), ...patch, id: '' } }));
+  const addTemplate = (event: React.FormEvent) => {
+    event.preventDefault();
+    const label = templateLabel.trim();
+    const body = templateBody.trim();
+    if (!label || !body || [...defaultTemplates, ...customTemplates].some(template => template.label.toLowerCase() === label.toLowerCase())) return;
+    setCustomTemplates(current => [...current, { label, body }]);
+    setTemplateLabel('');
+    setTemplateBody('');
+  };
   const editNew = (patch: Partial<typeof emptyRequest>) => setDraft(current => ({ ...current, ...patch, id: '' }));
   async function retryNotification(messageId: string) {
     if (mutation.current || !window.confirm('Check the office Sent mailbox first. If this notification was already sent, retrying may send another email. Retry now?')) return;
@@ -159,7 +189,7 @@ export default function SupportRequests({ staff = false, guest = false, initialR
       {staff && detail.request.email_message_id && <TicketEmail key={detail.request.id} ticket={detail.request} onSent={() => { void loadDetail(selected); void load(); }} />}
       <SupportAttachments key={detail.request.id} requestId={detail.request.id} staff={staff} guest={guest} disabled={busy} onBusy={setBusy} />
       <form onSubmit={sendReply} className="space-y-3"><fieldset disabled={busy} className="space-y-3">
-        {staff && <><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reply.internal} disabled={!!detail.request.email_message_id} onChange={event => editReply({ internal: event.target.checked })} />Internal note (staff only)</label><label className="block text-xs">Response template<select aria-label="Response template" value="" onChange={event => { const template = templates[Number(event.target.value)]; if (template) editReply({ body: reply.body ? `${reply.body}\n\n${template.body}` : template.body }); }} className={`ml-2 ${control}`}><option value="">Add a template…</option>{templates.map((template,index) => <option key={template.label} value={index}>{template.label}</option>)}</select></label></>}
+        {staff && <><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reply.internal} disabled={!!detail.request.email_message_id} onChange={event => editReply({ internal: event.target.checked })} />Internal note (staff only)</label><details className="rounded-xl border border-white/10 bg-slate-950/60 p-3"><summary className="cursor-pointer text-sm font-semibold text-cyan-200">Reply templates ({defaultTemplates.length + customTemplates.length})</summary><label className="mt-3 block text-xs">Choose a template<select aria-label="Choose a reply template" value="" onChange={event => { const template = [...defaultTemplates, ...customTemplates][Number(event.target.value)]; if (template) editReply({ body: reply.body ? `${reply.body}\n\n${template.body}` : template.body }); }} className={`mt-1 block w-full ${control}`}><option value="">Select a template…</option>{defaultTemplates.map((template,index) => <option key={`default-${template.label}`} value={index}>{template.label}</option>)}{customTemplates.map((template,index) => <option key={`custom-${template.label}`} value={defaultTemplates.length + index}>{template.label} (custom)</option>)}</select></label><form onSubmit={addTemplate} className="mt-4 space-y-3 border-t border-white/10 pt-3"><h3 className="text-sm font-semibold">Add a template</h3><label className="block text-xs">Template name<input required minLength={2} maxLength={60} value={templateLabel} onChange={event => setTemplateLabel(event.target.value)} className={`mt-1 block w-full ${control}`} /></label><label className="block text-xs">Template reply<textarea required minLength={10} maxLength={2000} rows={3} value={templateBody} onChange={event => setTemplateBody(event.target.value)} className={`mt-1 block w-full ${control}`} /></label><button type="submit" className={control}>Save template</button>{customTemplates.length > 0 && <ul className="text-xs text-slate-400">{customTemplates.map(template => <li key={template.label}>{template.label}</li>)}</ul>}</form></details></>}
         <label className="block text-sm">{reply.internal ? 'Internal note' : 'Reply'}<textarea required maxLength={5000} rows={4} value={reply.body} onChange={event => editReply({ body: event.target.value })} className={`mt-1 block w-full ${control}`} /></label>
         <button type="submit" disabled={!reply.body.trim() || busy} className={control}><Send className="mr-2 inline h-4 w-4" />{busy ? 'Saving…' : reply.internal ? 'Save internal note' : 'Send reply'}</button>
         <p className={`text-xs ${muted}`}>{staff ? 'Customer replies are saved in Q; a separate email notification contains only a link.' : 'Your reply is shared with Q support. Replying reopens a resolved or closed request.'}</p>
