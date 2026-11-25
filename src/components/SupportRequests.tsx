@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MessageSquareText, RefreshCw, Send, ArrowLeft, X } from 'lucide-react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { MessageSquareText, RefreshCw, Send, ArrowLeft, X, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useCrmDraftState } from '../hooks/useCrmDraftState';
 import SupportAttachments from './SupportAttachments';
@@ -10,10 +10,28 @@ import { supportCategories, supportStatuses, supportStatusLabels, type SupportCo
 
 const emptyRequest = { id: '', name: '', category: 'general', subject: '', message: '' };
 type ReplyDraft = { id: string; body: string; internal: boolean };
+type TicketSortValue = string | number | null;
+type TicketSortDirection = 'ascending' | 'descending';
+type TicketColumn = {
+  label: string;
+  value: (request: SupportRequest) => TicketSortValue;
+};
+
+const ticketCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const priorityOrder = { low: 0, normal: 1, high: 2, urgent: 3 };
+const ticketStatusLabel = (request: SupportRequest) =>
+  request.status === 'waiting_for_user' ? 'Waiting for customer' : supportStatusLabels[request.status];
+
+function ticketTimestamp(value?: string | null) {
+  const timestamp = value ? Date.parse(value) : NaN;
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
 
 export default function SupportRequests({ staff = false, guest = false, canBulkEdit = false, initialRequestId = '', refreshToken=0 }: { staff?: boolean; guest?: boolean; canBulkEdit?: boolean; initialRequestId?: string;refreshToken?:number }) {
   const base = staff ? '/staff/requests' : '/requests';
   const [requests, setRequests] = useState<SupportRequest[]>([]);
+  const [ticketSort, setTicketSort] = useState<{ label: string; direction: TicketSortDirection } | null>(null);
+  const ticketTableCaption = useId();
   const [selected, setSelected] = useState(initialRequestId || (staff?new URLSearchParams(window.location.search).get('request')||'':''));
   const [ticketSearch,setTicketSearch]=useState('');const[dueFilter,setDueFilter]=useState('all');
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
@@ -48,6 +66,15 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
   const reply = emailTicket ? { ...savedReply, internal: true } : savedReply;
   const report = (err: unknown) => setError(err instanceof Error ? err.message : 'Unable to complete this support request.');
   const search = ticketSearch.trim().toLowerCase();
+  const assigneeLabel = (request: SupportRequest) => assignees.find(person => person.id === request.assigned_to)?.label || 'Unassigned';
+  const ticketColumns: TicketColumn[] = [
+    { label: 'Ticket / customer', value: request => request.subject },
+    { label: 'Status', value: ticketStatusLabel },
+    { label: 'Assigned to', value: assigneeLabel },
+    { label: 'Priority', value: request => priorityOrder[request.priority || 'normal'] },
+    { label: 'Received', value: request => ticketTimestamp(request.created_at) },
+    { label: 'Due date', value: request => ticketTimestamp(request.due_at) },
+  ];
   const visibleRequests = requests.filter(request => {
     if (search && ![request.subject, request.email, request.name, request.id].join(' ').toLowerCase().includes(search)) return false;
     if (dueFilter === 'none') return !request.due_at;
@@ -55,6 +82,19 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
     if (dueFilter === 'today') return !!request.due_at && new Date(request.due_at).toDateString() === new Date().toDateString();
     return true;
   });
+  const sortColumn = ticketSort && ticketColumns.find(column => column.label === ticketSort.label);
+  if (ticketSort && sortColumn) {
+    const direction = ticketSort.direction === 'ascending' ? 1 : -1;
+    const sortValues = new Map(visibleRequests.map(request => [request.id, sortColumn.value(request)]));
+    visibleRequests.sort((first, second) => {
+      const a = sortValues.get(first.id);
+      const b = sortValues.get(second.id);
+      if (a == null) return b == null ? 0 : 1;
+      if (b == null) return -1;
+      const order = typeof a === 'number' && typeof b === 'number' ? a - b : ticketCollator.compare(String(a), String(b));
+      return direction * order;
+    });
+  }
   const bulkIds = visibleRequests.filter(request => checkedIds.has(request.id)).map(request => request.id);
   const allChecked = bulkIds.length > 0 && bulkIds.length === visibleRequests.length;
   const bulkDisabled = busy || loading;
@@ -131,6 +171,7 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
     if (mutation.current) return; mutation.current = true; setBusy(true); setError(''); setNotice('');
     try {
       await supportApi(`${base}/${selected}`, { guest, method: 'PATCH', body });
+      if (staff) window.dispatchEvent(new Event('q-ticket-changed'));
       setNotice('Support request updated.');
       await Promise.all([loadDetail(selected), load()]);
     } catch (err) { report(err); } finally { mutation.current = false; setBusy(false); }
@@ -155,6 +196,7 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
         ...(bulkAction === 'priority' && { priority: bulkValue }),
       };
       const { count } = await supportApi<{ count: number }>(`${base}/bulk`, { method: 'PATCH', body });
+      window.dispatchEvent(new Event('q-ticket-changed'));
       setCheckedIds(new Set());
       setBulkAction('');
       setBulkValue('');
@@ -178,6 +220,7 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
     const submission = { ...reply, id: reply.id || crypto.randomUUID() }; setReplies(current => ({ ...current, [selected]: submission }));
     try {
       await supportApi(`${base}/${selected}/messages`, { guest, method: 'POST', body: { id: submission.id, body: submission.body, ...(staff ? { internal: submission.internal } : {}) } });
+      if (staff && !submission.internal) window.dispatchEvent(new Event('q-ticket-changed'));
       setReplies(current => { const next = { ...current }; delete next[selected]; return next; });
       if (staff) setLegacyReplies(current => { const next = { ...current }; delete next[selected]; return next; });
       setNotice(submission.internal ? 'Internal note saved. Only support staff can see it.' : 'Reply saved in Q.');
@@ -319,9 +362,10 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
       <div className="min-w-0 space-y-2" aria-label="Support requests">
         {loading && <p role="status" className={`text-sm ${muted}`}>Loading requests…</p>}
         {!loading && !(staff ? visibleRequests : requests).length && <p className={`text-sm ${muted}`}>{staff ? 'No requests match this view.' : 'No requests yet. Questions submitted while signed out require an email access link.'}</p>}
-        {staff && <div className="overflow-x-auto rounded-xl border border-slate-700">
+        {staff && <p role="status" className="sr-only">{ticketSort && `Sorted by ${ticketSort.label}, ${ticketSort.direction}.`}</p>}
+        {staff && <div role="region" aria-labelledby={ticketTableCaption} tabIndex={0} className="overflow-x-auto rounded-xl border border-slate-700">
           <table className="w-full min-w-[780px] text-left text-sm">
-            <caption className="sr-only">Support tickets</caption>
+            <caption id={ticketTableCaption} className="sr-only">Support tickets. Use the column heading buttons to sort.</caption>
             <thead className="bg-slate-900 text-xs text-slate-400">
               <tr>
                 {canBulkEdit && <th scope="col" className="px-2">
@@ -333,9 +377,20 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
                       onChange={event => setCheckedIds(new Set(event.target.checked ? visibleRequests.map(request => request.id) : []))} />
                   </label>
                 </th>}
-                {['Ticket / customer', 'Status', 'Assigned to', 'Priority', 'Due date', 'Actions'].map(label =>
-                  <th scope="col" key={label} className="p-3 font-medium">{label}</th>
-                )}
+                {ticketColumns.map(({ label }) => {
+                  const direction = ticketSort?.label === label ? ticketSort.direction : undefined;
+                  const SortIcon = direction === 'ascending' ? ArrowUp : direction === 'descending' ? ArrowDown : ArrowUpDown;
+                  return <th scope="col" key={label} aria-sort={direction} className="font-medium">
+                    <button type="button" className="flex w-full cursor-pointer items-center gap-1.5 whitespace-nowrap p-3 text-left hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-violet-400"
+                      onClick={() => setTicketSort(current => ({
+                        label,
+                        direction: current?.label === label && current.direction === 'ascending' ? 'descending' : 'ascending',
+                      }))}>
+                      {label}<SortIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                    </button>
+                  </th>;
+                })}
+                <th scope="col" className="p-3 font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
@@ -360,9 +415,12 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
                     <p className="break-words font-semibold text-white">{request.subject}</p>
                     <p className="mt-1 break-all text-xs text-slate-400">{request.email || request.name || request.id.slice(0, 8)}</p>
                   </th>
-                  <td className="p-3 text-xs">{request.status === 'waiting_for_user' ? 'Waiting for customer' : supportStatusLabels[request.status]}</td>
-                  <td className="p-3 text-xs">{assignees.find(person => person.id === request.assigned_to)?.label || 'Unassigned'}</td>
+                  <td className="p-3 text-xs">{ticketStatusLabel(request)}</td>
+                  <td className="p-3 text-xs">{assigneeLabel(request)}</td>
                   <td className="p-3 text-xs capitalize">{request.priority || 'normal'}</td>
+                  <td className="p-3 text-xs text-slate-400">
+                    {ticketTimestamp(request.created_at) === null ? 'Unknown' : <time dateTime={request.created_at}>{new Date(request.created_at).toLocaleString()}</time>}
+                  </td>
                   <td className={`p-3 text-xs ${request.due_at && Date.parse(request.due_at) < Date.now() && !['resolved', 'closed'].includes(request.status) ? 'text-rose-300' : 'text-slate-400'}`}>
                     {request.due_at ? new Date(request.due_at).toLocaleString() : 'No due date'}
                   </td>

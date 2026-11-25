@@ -174,7 +174,7 @@ export function createSupportRouter(deps: Dependencies) {
   }));
   router.use('/staff', asyncHandler(async (req, res, next) => { const staff = await staffAccess(req, res); if (staff) { res.locals.staff = staff; next(); } }));
   router.get('/staff/assignees', asyncHandler(async (_req, res) => {
-    const { data, error } = await res.locals.db.from('profiles').select('id,role,staff_permissions,preferred_name').in('role', ['staff','partner_admin']);
+    const { data, error } = await res.locals.db.from('profiles').select('id,role,staff_permissions,preferred_name').in('role', ['staff','partner_admin','social_media_manager']);
     if (error) return failure(res, error);
     // No private profile context or personal mailbox information is returned.
     const eligible = (data || []).filter((profile: any) => profile.role === 'partner_admin' || !profile.staff_permissions?.length || profile.staff_permissions.includes('support.read'));
@@ -258,7 +258,7 @@ export function createSupportRouter(deps: Dependencies) {
     if (req.body.action === 'assignment' && req.body.assignedTo) {
       const assignee = await res.locals.db.from('profiles').select('role,staff_permissions').eq('id',req.body.assignedTo).maybeSingle();
       if (assignee.error) return failure(res,assignee.error);
-      if (!assignee.data || !['staff','partner_admin'].includes(assignee.data.role) || (assignee.data.role !== 'partner_admin' && assignee.data.staff_permissions?.length && !assignee.data.staff_permissions.includes('support.read'))) return res.status(400).json({ error: 'Choose a staff member with support access.' });
+      if (!assignee.data || !['staff','partner_admin','social_media_manager'].includes(assignee.data.role) || (assignee.data.role !== 'partner_admin' && assignee.data.staff_permissions?.length && !assignee.data.staff_permissions.includes('support.read'))) return res.status(400).json({ error: 'Choose a staff member with support access.' });
     }
     const { error } = await res.locals.db.rpc('change_support_request', { p_request_id: found.request.id, p_actor_id: res.locals.staff.identity.user.id, p_staff: true, p_action: req.body.action, p_status: req.body.status || null, p_assignee: req.body.assignedTo || null });
     if (error) return failure(res,error); return res.json({ success: true });

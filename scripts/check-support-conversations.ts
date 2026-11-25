@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import express from 'express';
 import { PGlite } from '@electric-sql/pglite';
 import { createSupportRouter } from '../server/routes/support';
+import { createCrmNotificationsRouter } from '../server/routes/crmNotifications';
 import { sendSupportEmail } from '../server/supportMail';
 
 const db = new PGlite();
@@ -22,12 +23,13 @@ const legacy = randomUUID();
 await db.query(`insert into contact_requests(id,email,subject,message,status,response_text) values($1,'legacy@example.test','Legacy question','Legacy question content','answered','Historical staff reply')`,[legacy]);
 await db.exec(await readFile('supabase/migrations/20261008001518_support_conversations.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261125030253_support_ticket_assignment_workflow.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261125130724_crm_ticket_assignment_notifications.sql','utf8'));
 assert.equal((await db.query<{ status:string }>('select status from contact_requests where id=$1',[legacy])).rows[0].status,'resolved');
 assert.equal((await db.query('select * from support_messages where request_id=$1',[legacy])).rows.length,1);
 assert.equal((await db.query('select * from support_notifications')).rows.length,0);
 const userA: string = randomUUID(), userB: string = randomUUID(), staffId: string = randomUUID(), otherStaff: string = randomUUID(), noAccessStaff: string = randomUUID();
 for (const id of [userA,userB,staffId,otherStaff,noAccessStaff]) await db.query('insert into auth.users(id) values($1)',[id]);
-await db.query(`insert into profiles(id,role,staff_permissions) values($1,'staff',array['support.read','support.write']),($2,'staff',array['crm.read']),($3,'staff',array['support.read','support.write'])`,[staffId,noAccessStaff,otherStaff]);
+await db.query(`insert into profiles(id,role,staff_permissions) values($1,'staff',array['support.read','support.write']),($2,'staff',array['crm.read']),($3,'social_media_manager',array['support.read','support.write'])`,[staffId,noAccessStaff,otherStaff]);
 
 // A small query adapter executes actual PostgreSQL against the migration while
 // the production Express router performs all ownership/capability checks.
@@ -93,18 +95,20 @@ const service = {
 let emailFailure = false;
 const deliveries:{ email:string;link:string }[]=[];
 const app=express();app.use(express.json());
+const staffAccess: NonNullable<Parameters<typeof createCrmNotificationsRouter>[0]> = async(req,res)=>{
+  const id=req.headers.authorization?.replace('Bearer ','');
+  if(!id){res.status(401).json({error:'Authentication required.'});return null;}
+  if(![staffId,otherStaff,noAccessStaff].includes(id)){res.status(403).json({error:'Staff required.'});return null;}
+  return {identity:{user:{id}},serviceSupabase:service,role:id===otherStaff?'social_media_manager':'staff',permissions:id===noAccessStaff?['crm.read']:['support.read','support.write']} as any;
+};
+app.use('/api/crm/notifications',createCrmNotificationsRouter(staffAccess));
 app.use('/api/support',createSupportRouter({ db:()=>service,
   authenticate:async req=>{
     const id=req.headers.authorization?.replace('Bearer ','');
     if(!id || ![userA,userB,staffId,noAccessStaff].includes(id)) return null;
     return {user:{id,email:id===userA?'user-a@example.test':'user-b@example.test',email_confirmed_at:'2026-10-08T00:00:00Z',is_anonymous:false},authClient:null} as any;
   },
-  staff:async(req,res)=>{
-    const id=req.headers.authorization?.replace('Bearer ','');
-    if(!id){res.status(401).json({error:'Authentication required.'});return null;}
-    if(![staffId,otherStaff,noAccessStaff].includes(id)){res.status(403).json({error:'Staff required.'});return null;}
-    return {identity:{user:{id}},serviceSupabase:service,role:'staff',permissions:id===noAccessStaff?['crm.read']:['support.read','support.write']} as any;
-  }, email:async(email,link)=>{if(emailFailure)throw new Error('provider timeout');deliveries.push({email,link});},origin:()=>origin
+  staff:staffAccess, email:async(email,link)=>{if(emailFailure)throw new Error('provider timeout');deliveries.push({email,link});},origin:()=>origin
 }));
 app.use((err:any,_req:any,res:any,_next:any)=>res.status(err.status || 500).json({error:err.message}));
 const server=app.listen(0,'127.0.0.1');await new Promise<void>(resolve=>server.once('listening',resolve));
@@ -113,6 +117,11 @@ async function request(path:string,options:{actor?:string;method?:string;body?:u
   return fetch(`${origin}/api/support${path}`,{method:options.method||'GET',headers:{...(options.actor?{Authorization:`Bearer ${options.actor}`}:{ }),...(options.cookie?{Cookie:options.cookie}:{}),...(options.origin?{Origin:options.origin}:{}),...(options.body!==undefined?{'Content-Type':'application/json'}:{})},body:options.body!==undefined?JSON.stringify(options.body):undefined});
 }
 async function json(path:string,options:Parameters<typeof request>[1]={},status=200) {const response=await request(path,options);const data=await response.json();assert.equal(response.status,status,JSON.stringify(data));return data;}
+async function assignments(actor: string) {
+  const response = await fetch(`${origin}/api/crm/notifications/assignments`, {headers:{Authorization:`Bearer ${actor}`}});
+  assert.equal(response.status,200);
+  return (await response.json()).assignments;
+}
 try {
   assert.equal((await request('/requests')).status,401);
   assert.equal((await request('/staff/requests',{actor:userA})).status,403);
@@ -145,6 +154,12 @@ try {
   conversation=await json(`/staff/requests/${id}`,{actor:staffId});
   assert.equal(conversation.request.assigned_to,otherStaff);
   assert.equal(conversation.request.status,'waiting_for_user');
+  const [firstAssignment] = await assignments(otherStaff);
+  assert.deepEqual(Object.keys(firstAssignment).sort(), ['assignment_notification_id','id','status','subject']);
+  assert.equal(firstAssignment.id,id);
+  assert.ok(firstAssignment.assignment_notification_id);
+  assert.deepEqual(await assignments(staffId),[]);
+  assert.deepEqual(await assignments(noAccessStaff),[]);
   await json(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'assignment',assignedTo:staffId}});
   assert.equal((await json('/staff/requests?assigned=me',{actor:staffId})).length,1);
   conversation=await json(`/staff/requests/${id}`,{actor:staffId});
@@ -157,7 +172,14 @@ try {
   assert.equal(conversation.request.status,'resolved');
   assert.equal(conversation.request.assigned_to,otherStaff);
   assert.ok(conversation.events.some((event:any)=>event.action==='status' && event.actor_id===otherStaff && event.assigned_to===otherStaff && event.status==='resolved'));
+  const [reassignment] = await assignments(otherStaff);
+  assert.notEqual(reassignment.assignment_notification_id,firstAssignment.assignment_notification_id);
+  await json(`/staff/requests/${id}`,{actor:otherStaff,method:'PATCH',body:{action:'status',status:'new'}});
+  const [newTicket] = await assignments(otherStaff);
+  assert.equal(newTicket.status,'new');
+  assert.equal(newTicket.assignment_notification_id,reassignment.assignment_notification_id);
   await json(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'archive'}});
+  assert.deepEqual(await assignments(otherStaff),[]);
   const userMessage=randomUUID();await json(`/requests/${id}/messages`,{actor:userA,method:'POST',body:{id:userMessage,body:'Please reopen this request.'}},201);
   conversation=await json(`/staff/requests/${id}`,{actor:staffId});assert.equal(conversation.request.status,'in_progress');assert.equal(conversation.request.archived_at,null);assert.equal(conversation.messages.length,3);
   assert.equal(conversation.request.assigned_to,otherStaff);
