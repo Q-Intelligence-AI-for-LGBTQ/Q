@@ -36,6 +36,25 @@ export function parseEmailBrandReview(value: unknown): EmailBrandReview {
   if (!result || typeof result.compliant !== 'boolean' || !Array.isArray(result.feedback) || result.feedback.length > 10 || result.feedback.some(x => typeof x !== 'string' || !x.trim() || x.length > 1000) || !Array.isArray(result.suggestions) || result.suggestions.length > 5 || result.suggestions.some(x => !x || typeof x.original !== 'string' || typeof x.replacement !== 'string' || !x.replacement.trim() || x.original.length > 2000 || x.replacement.length > 2000) || (!result.compliant && (!result.feedback.length || !result.suggestions.length)) || (result.compliant && (result.feedback.length || result.suggestions.length))) throw Error('Invalid brand review');
   return result;
 }
+const emailBrandReviewSchema = {
+  type: 'object',
+  properties: {
+    compliant: { type: 'boolean' },
+    feedback: { type: 'array', items: { type: 'string' } },
+    suggestions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { original: { type: 'string' }, replacement: { type: 'string' } },
+        required: ['original', 'replacement'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['compliant', 'feedback', 'suggestions'],
+  additionalProperties: false,
+};
+
 export async function reviewCustomerEmail(subject: string, html: string): Promise<EmailBrandReview> {
   const groqKey = process.env.GROQ_API_KEY?.trim();
   const apiKey = groqKey || process.env.OPENAI_API_KEY?.trim() || process.env.OPEN_AI_KEY?.trim();
@@ -45,14 +64,30 @@ export async function reviewCustomerEmail(subject: string, html: string): Promis
   // Do not send recipients, CRM records, attachments or original incoming emails.
   const draft = redactPii(JSON.stringify({ subject, html }));
   const model = process.env.EMAIL_BRAND_REVIEW_MODEL?.trim() || (groqKey ? process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-20b' : 'gpt-5-mini');
-  const result = await client.chat.completions.create({ model, messages: [{ role: 'system', content: emailBrandRules }, { role: 'user', content: draft }], response_format: { type: 'json_object' }, max_completion_tokens: 3000 }).catch((error: unknown) => {
-    const detail = error instanceof OpenAI.APIConnectionTimeoutError ? 'timeout'
-      : error instanceof OpenAI.APIError && error.status ? `HTTP ${error.status}` : 'connection failure';
-    throw new EmailBrandReviewUnavailable(`${provider} brand review failed (${detail})`);
-  });
-  try {
-    return parseEmailBrandReview(JSON.parse(result.choices[0]?.message?.content || ''));
-  } catch {
-    throw new EmailBrandReviewUnavailable(`${provider} returned an invalid brand review`);
+  const groqStructuredReview = !!groqKey && /^openai\/gpt-oss-(?:20b|120b)$/.test(model);
+  const signal = AbortSignal.timeout(25_000);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await client.chat.completions.create({
+      model,
+      messages: [
+        { role: 'system', content: emailBrandRules + (attempt ? '\nCheck that the two arrays are both empty for approval or both populated for rejection.' : '') },
+        { role: 'user', content: draft },
+      ],
+      response_format: groqStructuredReview
+        ? { type: 'json_schema', json_schema: { name: 'email_brand_review', strict: true, schema: emailBrandReviewSchema } }
+        : { type: 'json_object' },
+      ...(groqStructuredReview ? { reasoning_effort: 'low' } : {}),
+      max_completion_tokens: 4096,
+    }, { signal }).catch((error: unknown) => {
+      const detail = signal.aborted || error instanceof OpenAI.APIConnectionTimeoutError ? 'timeout'
+        : error instanceof OpenAI.APIError && error.status ? `HTTP ${error.status}` : 'connection failure';
+      throw new EmailBrandReviewUnavailable(`${provider} brand review failed (${detail})`);
+    });
+    try {
+      return parseEmailBrandReview(JSON.parse(result.choices[0]?.message?.content || ''));
+    } catch {
+      if (signal.aborted) break;
+    }
   }
+  throw new EmailBrandReviewUnavailable(`${provider} returned an invalid brand review`);
 }

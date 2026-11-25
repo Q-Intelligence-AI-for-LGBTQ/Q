@@ -34,6 +34,7 @@ export default function SupportRequests({ staff = false, guest = false, initialR
   const detailGeneration = useRef(0);
   const mutation = useRef(false);
   const ticketDialog = useRef<HTMLDialogElement>(null);
+  const [emailActionsHost, setEmailActionsHost] = useState<HTMLDivElement | null>(null);
   const ticketOpener = useRef<HTMLButtonElement | null>(null);
   const control = staff ? 'rounded-xl border border-white/20 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50' : 'rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:opacity-50';
   const muted = staff ? 'text-slate-400' : 'text-slate-600';
@@ -181,8 +182,8 @@ export default function SupportRequests({ staff = false, guest = false, initialR
         </div>
       </ConversationHistory>
       {staff&&detail.request.user_id&&<a href={`/crm?customer=${detail.request.user_id}`} className="inline-block text-sm text-violet-300 underline">Open customer 360 record</a>}
-      {emailTicket && <TicketEmail key={detail.request.id} ticket={detail.request} replyTemplates={[...defaultTemplates, ...customTemplates]} internalNote={{ form: replyForm, busy }} onSent={() => { void loadDetail(selected); void load(); }} />}
-      <SupportAttachments key={detail.request.id} requestId={detail.request.id} staff={staff} guest={guest} disabled={busy} onBusy={setBusy} />
+      {emailTicket && <TicketEmail key={`email:${detail.request.id}`} ticket={detail.request} replyTemplates={[...defaultTemplates, ...customTemplates]} internalNote={{ form: replyForm, busy }} actionsHost={emailActionsHost} onSent={() => { void loadDetail(selected); void load(); }} />}
+      <SupportAttachments key={`attachments:${detail.request.id}`} requestId={detail.request.id} staff={staff} guest={guest} disabled={busy} onBusy={setBusy} />
       {!emailTicket && replyForm}
       {staff && !!detail.events.length && <details><summary className="cursor-pointer text-sm">Request activity</summary><ol className={`mt-2 space-y-1 text-xs ${muted}`}>{detail.events.map(event => <li key={event.id}>{new Date(event.created_at).toLocaleString()} · {event.action} · {event.status.replaceAll('_',' ')} · {event.actor_id ? `Account ${event.actor_id.slice(0,8)}` : 'Email access'}{event.action === 'assignment' ? ` → ${assignees.find(person => person.id === event.assigned_to)?.label || 'Unassigned'}` : ''}</li>)}</ol></details>}
     </article>}
@@ -225,10 +226,13 @@ export default function SupportRequests({ staff = false, guest = false, initialR
       </div>
       {!staff && <div className="min-w-0">{ticketContent}</div>}
     </div>
-    {staff && selected && createPortal(<dialog ref={ticketDialog} aria-labelledby="support-ticket-dialog-title" className="fixed inset-x-3 bottom-3 z-[100] m-0 max-h-[calc(100dvh-1.5rem)] w-auto max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-950 p-4 text-slate-100 shadow-2xl md:inset-x-auto md:right-6 md:bottom-6 md:w-[min(42rem,calc(100vw-3rem))]">
-      <div className="mb-3 flex items-start justify-between gap-3"><h2 id="support-ticket-dialog-title" className="break-words text-lg font-bold">{detail?.request.subject || 'Ticket details'}</h2><button type="button" data-ticket-close aria-label="Close ticket" className={`${control} min-h-11 min-w-11`} onClick={closeTicket}><X className="mx-auto h-4 w-4" /></button></div>
-      {error && <p role="alert" className="mb-3 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
-      {ticketContent}
+    {staff && selected && createPortal(<dialog ref={ticketDialog} aria-labelledby="support-ticket-dialog-title" className="fixed inset-x-3 bottom-3 z-[100] m-0 max-h-[calc(100dvh-1.5rem)] w-auto max-w-2xl flex-col rounded-2xl border border-slate-700 bg-slate-950 p-0 text-slate-100 shadow-2xl open:flex md:inset-x-auto md:right-6 md:bottom-6 md:w-[min(42rem,calc(100vw-3rem))]">
+      <div className="flex shrink-0 items-start justify-between gap-3 px-4 pb-3 pt-4"><h2 id="support-ticket-dialog-title" className="break-words text-lg font-bold">{detail?.request.subject || 'Ticket details'}</h2><button type="button" data-ticket-close aria-label="Close ticket" className={`${control} min-h-11 min-w-11`} onClick={closeTicket}><X className="mx-auto h-4 w-4" /></button></div>
+      <div key={selected} className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4">
+        {error && <p role="alert" className="mb-3 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
+        {ticketContent}
+      </div>
+      <div ref={setEmailActionsHost} className="shrink-0 border-t border-slate-700 px-4 py-3 empty:hidden" />
     </dialog>, document.body)}
   </section>;
 }

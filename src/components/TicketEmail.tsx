@@ -4,7 +4,7 @@ import { renderMailHtml } from '../services/mailHtml';
 import { ticketEmailSubject } from '../services/approvedEmailTemplate';
 import type { SupportRequest } from '../shared/support';
 import CustomerEmailComposer, { type InternalNoteMode } from './CustomerEmailComposer';
-export default function TicketEmail({ ticket, replyTemplates, internalNote, onSent }: { ticket: SupportRequest; replyTemplates: readonly { label: string; body: string }[]; internalNote: InternalNoteMode; onSent: () => void }) {
+export default function TicketEmail({ ticket, replyTemplates, internalNote, actionsHost, onSent }: { ticket: SupportRequest; replyTemplates: readonly { label: string; body: string }[]; internalNote: InternalNoteMode; actionsHost: HTMLDivElement | null; onSent: () => void }) {
   const [detail, setDetail] = useState<any>(null), [error, setError] = useState('');
   const [history, setHistory] = useState<any[]>([]), [revision, setRevision] = useState(0);
   useEffect(() => { const controller = new AbortController(); crmMail(`/tickets/${ticket.id}/history`, undefined, controller.signal).then(data => setHistory(data.communications)).catch(e => { if (!controller.signal.aborted) setError(e.message); }); return () => controller.abort(); }, [ticket.id, revision]);
@@ -34,6 +34,6 @@ export default function TicketEmail({ ticket, replyTemplates, internalNote, onSe
       <summary className="cursor-pointer text-sm font-semibold">Email history ({history.length})</summary>
       <ol className="mt-3 space-y-2 text-xs">{history.map(item => <li key={item.id} className="break-words rounded-lg border border-slate-700 p-2">{item.direction === 'outbound' ? 'Email reply sent' : 'Email received'} · {new Date(item.created_at).toLocaleString('en-GB')} · {item.subject}</li>)}</ol>
     </details>}
-    <CustomerEmailComposer ticketId={ticket.id} to={ticket.email} subject={ticketEmailSubject(ticket.subject)} replyTo={ticket.email_message_id} replyTemplates={replyTemplates} internalNote={internalNote} onSent={() => { setRevision(value => value + 1); onSent(); }} />
+    <CustomerEmailComposer ticketId={ticket.id} to={ticket.email} subject={ticketEmailSubject(ticket.subject)} replyTo={ticket.email_message_id} replyTemplates={replyTemplates} internalNote={internalNote} actionsHost={actionsHost} onSent={() => { setRevision(value => value + 1); onSent(); }} />
   </div>;
 }

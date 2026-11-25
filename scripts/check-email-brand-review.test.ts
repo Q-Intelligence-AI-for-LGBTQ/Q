@@ -24,21 +24,21 @@ test('brand review prefers configured Groq and falls back to OpenAI when Groq is
   delete process.env.GROQ_MODEL;
   delete process.env.OPENAI_BASE_URL;
   delete process.env.EMAIL_BRAND_REVIEW_MODEL;
-  const calls: { url: string; model: string }[] = [];
+  const calls: { url: string; model: string; format: string; strict?: boolean }[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
     const payload = JSON.parse(String(options.body));
-    calls.push({ url: String(url), model: payload.model });
-    if (calls.length === 3) return Response.json({ error: { message: 'Sensitive provider detail' } }, { status: 401 });
+    calls.push({ url: String(url), model: payload.model, format: payload.response_format.type, strict: payload.response_format.json_schema?.strict });
+    if (calls.length === 1) return Response.json({ choices: [{ message: { content: '{"compliant":true,"feedback":["Unexpected feedback"],"suggestions":[]}' } }] });
+    if (calls.length === 4) return Response.json({ error: { message: 'Sensitive provider detail' } }, { status: 401 });
     return Response.json({ choices: [{ message: { content: '{"compliant":true,"feedback":[],"suggestions":[]}' } }] });
   });
   assert.equal((await reviewCustomerEmail('Update', '<p>Thank you.</p>')).compliant, true);
   delete process.env.GROQ_API_KEY;
   assert.equal((await reviewCustomerEmail('Update', '<p>Thank you.</p>')).compliant, true);
   await assert.rejects(reviewCustomerEmail('Update', '<p>Thank you.</p>'), { message: 'OpenAI brand review failed (HTTP 401)' });
-  assert.deepEqual(calls.slice(0, 2), [
-    { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-20b' },
-    { url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-5-mini' },
-  ]);
+  const groq = { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-20b', format: 'json_schema', strict: true };
+  const openai = { url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-5-mini', format: 'json_object', strict: undefined };
+  assert.deepEqual(calls, [groq, groq, openai, openai]);
 });
 test('outbound HTML preserves supported formatting and forces Inter without executing pasted content', () => {
   const signature = { name: 'Agent <Example>', title: 'Support adviser', pronouns: 'they/them', website: 'https://q-ai.online' };
