@@ -32,9 +32,12 @@ await db.exec(await readFile('supabase/migrations/20261008125504_help_centre_sup
 await db.exec(await readFile('supabase/migrations/20261008131436_crm_ticket_workspace.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261019154343_allow_slashes_in_microsoft_mail_ids.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261124210735_all_email_tickets.sql','utf8'));
-const userA: string = randomUUID(), userB: string = randomUUID(), staffId: string = randomUUID(), noAccessStaff: string = randomUUID();
-for (const id of [userA,userB,staffId,noAccessStaff]) await db.query('insert into auth.users(id) values($1)',[id]);
+await db.exec(await readFile('supabase/migrations/20261125030253_support_ticket_assignment_workflow.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261125115923_bulk_support_tickets.sql','utf8'));
+const userA: string = randomUUID(), userB: string = randomUUID(), staffId: string = randomUUID(), noAccessStaff: string = randomUUID(), adminId: string = randomUUID();
+for (const id of [userA,userB,staffId,noAccessStaff,adminId]) await db.query('insert into auth.users(id) values($1)',[id]);
 await db.query(`insert into profiles(id,role,staff_permissions) values($1,'staff',array['support.read','support.write']),($2,'staff',array['crm.read'])`,[staffId,noAccessStaff]);
+await db.query("insert into profiles(id,role) values ($1,'partner_admin')",[adminId]);
 
 // A small query adapter executes actual PostgreSQL against the migration while
 // the production Express router performs all ownership/capability checks.
@@ -79,6 +82,7 @@ class Query {
   then(resolve:any,reject:any) { return this.run().then(resolve,reject); }
 }
 const argTypes: Record<string,Record<string,string>> = {
+  bulk_change_support_requests:{p_ids:'uuid[]',p_actor:'uuid',p_action:'text',p_status:'text',p_assignee:'uuid',p_priority:'text'},
   schedule_support_ticket:{p_request:'uuid',p_actor:'uuid',p_action:'text',p_due:'timestamptz',p_priority:'text'},
   log_office_customer_email:{p_user:'uuid',p_email:'text',p_inbound:'boolean',p_account:'text',p_folder:'text',p_message:'text',p_subject:'text',p_received:'timestamptz'},
   create_support_request:{p_id:'uuid',p_user_id:'uuid',p_email:'text',p_name:'text',p_category:'text',p_subject:'text',p_body:'text'},
@@ -115,8 +119,8 @@ app.use('/api/support',createSupportRouter({ db:()=>service,
   staff:async(req,res)=>{
     const id=req.headers.authorization?.replace('Bearer ','');
     if(!id){res.status(401).json({error:'Authentication required.'});return null;}
-    if(![staffId,noAccessStaff].includes(id)){res.status(403).json({error:'Staff required.'});return null;}
-    return {identity:{user:{id}},serviceSupabase:service,role:'staff',permissions:id===staffId?['support.read','support.write']:['crm.read']} as any;
+    if(![staffId,noAccessStaff,adminId].includes(id)){res.status(403).json({error:'Staff required.'});return null;}
+    return {identity:{user:{id}},serviceSupabase:service,role:id===adminId?'partner_admin':'staff',permissions:id===staffId?['support.read','support.write']:['crm.read']} as any;
   }, email:async(email,link)=>{if(emailFailure)throw new Error('provider timeout');deliveries.push({email,link});},origin:()=>origin
 }));
 app.use('/api/help-centre',createHelpCentreRouter(()=>service as any,async(req,res)=>{const actor=req.headers.authorization?.replace('Bearer ','');if(actor!==staffId){res.status(actor?403:401).json({error:'Staff required'});return null;}return{identity:{user:{id:staffId}},role:'staff',permissions:['support.read','support.write'],serviceSupabase:service} as any;}));
@@ -280,8 +284,42 @@ try {
   assert.equal((await db.query("select * from crm_email_contacts where email='unknown@example.test'")).rows.length,1);
   assert.equal((await request(`/staff/requests/${external[0].id}/messages`,{actor:staffId,method:'POST',body:{id:randomUUID(),body:'An email reply',internal:false}})).status,409);
   assert.equal((await request(`/requests/${external[0].id}`,{actor:userB})).status,404);
+  const ids = [id, external[0].id];
+  const bulk = (action: string, details: object = {}, status = 200, actor = adminId) =>
+    json('/staff/requests/bulk', { actor, method: 'PATCH', body: { ids, action, ...details } }, status);
+  await bulk('delete', {}, 403, staffId);
+  await bulk('archive', { ids: [id, id] }, 400);
+  await bulk('assignment', { assignedTo: noAccessStaff }, 400);
+  const ticketRows = async () => (await db.query<{status: string; assigned_to: string | null; priority: string; archived_at: string | null}>(
+    'select status, assigned_to, priority, archived_at from contact_requests where id = any($1::uuid[]) order by id', [ids]
+  )).rows;
+  const beforeBulk = await ticketRows();
+  await bulk('archive', { ids: [id, 'ffffffff-ffff-4fff-8fff-ffffffffffff'] }, 404);
+  assert.deepEqual(await ticketRows(), beforeBulk);
+  assert.equal((await bulk('status', { status: 'closed' })).count, 2);
+  assert.ok((await ticketRows()).every(ticket => ticket.status === 'closed' && ticket.assigned_to === adminId));
+  await bulk('assignment', { assignedTo: staffId });
+  assert.ok((await ticketRows()).every(ticket => ticket.assigned_to === staffId));
+  await bulk('assignment', { assignedTo: null });
+  assert.ok((await ticketRows()).every(ticket => ticket.assigned_to === null));
+  await bulk('priority', { priority: 'high' });
+  assert.ok((await ticketRows()).every(ticket => ticket.priority === 'high'));
+  await bulk('archive');
+  assert.ok((await ticketRows()).every(ticket => ticket.archived_at));
+  await bulk('restore');
+  assert.ok((await ticketRows()).every(ticket => ticket.archived_at === null));
   await json(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'due',dueAt:null}});assert.equal((await json(`/staff/requests/${id}`,{actor:staffId})).request.due_at,null);
   for(const role of ['anon','authenticated']){await db.exec(`set role ${role}`);await assert.rejects(db.query('select public.schedule_support_ticket($1,$2,\'due\',null,null)',[id,staffId]),/permission denied/);await assert.rejects(db.query('select public.log_office_customer_email($1,$2,true,\'10001\',\'20001\',\'80001\',\'Question\',now())',[userA,user.email]),/permission denied/);await db.exec('reset role');}
-  console.log('PASS CRM: due dates/clear dates; priority; capability checks; real SQL email logging; idempotent tickets/ledger; outbound without duplicate tickets; verified customer matching; private body exclusions; service-only RPCs. Support and Release 3 checks also passed.');
+  await bulk('delete');
+  assert.equal((await ticketRows()).length, 0);
+  assert.equal(objects.size, 0);
+  await bulk('delete');
+  await syncOfficeEmailTickets(fakeDb, fakeClient, '10001');
+  assert.equal((await db.query("select id from contact_requests where email_key = '10001:80003'")).rows.length, 0);
+  assert.equal((await db.query("select id from crm_communications where external_id = '10001:80003'")).rows.length, 1);
+  await db.exec('set role authenticated');
+  await assert.rejects(db.query("select public.bulk_change_support_requests($1,$2,'delete',null,null,null)", [ids, adminId]), /permission denied/);
+  await db.exec('reset role');
+  console.log('PASS CRM workspace, including administrator-only bulk actions, transaction rollback, deletion cleanup and email resync.');
 
 } finally { server.close();await db.close(); }

@@ -26,6 +26,7 @@ export function createSupportRouter(deps: Dependencies) {
   });
   function failure(res: express.Response, error: any) {
     const message = String(error?.message || '');
+    if (message.includes('SUPPORT_ASSIGNEE_INVALID')) return res.status(400).json({ error: 'Choose a staff member with support access.' });
     if (message.includes('SUPPORT_NOT_FOUND')) return res.status(404).json({ error: 'Support request not found.' });
     if (message.includes('SUPPORT_CONFLICT')) return res.status(409).json({ error: 'This submission identifier was already used. Refresh the conversation before trying again.' });
     if (message.includes('SUPPORT_FORBIDDEN')) return res.status(403).json({ error: 'This support action is not allowed.' });
@@ -211,6 +212,37 @@ export function createSupportRouter(deps: Dependencies) {
     if (error) return failure(res,error);
     if (!req.body.internal) await notify(res.locals.db,data,req.body.id,normalizeCrmEmailSignature(res.locals.staff.identity.user.user_metadata?.crm_email_signature) || undefined);
     return res.status(201).json({ success: true });
+  }));
+  router.patch('/staff/requests/bulk', asyncHandler(async (req, res) => {
+    const staff = res.locals.staff;
+    if (staff.role !== 'partner_admin') return res.status(403).json({ error: 'Only administrators can edit tickets in bulk.' });
+    if (!requireExactObject(req.body, ['ids', 'action', 'status', 'assignedTo', 'priority'])) {
+      return res.status(400).json({ error: 'Choose a valid bulk ticket action.' });
+    }
+    const { ids, action, status, assignedTo, priority } = req.body;
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > 200 || !ids.every(isUuid) ||
+      new Set(ids.map(id => id.toLowerCase())).size !== ids.length) {
+      return res.status(400).json({ error: 'Select between 1 and 200 different tickets.' });
+    }
+    if (!['status', 'assignment', 'priority', 'archive', 'restore', 'delete'].includes(action) ||
+      (action === 'status' && !supportStatuses.includes(status)) ||
+      (action === 'assignment' && assignedTo !== null && !isUuid(assignedTo)) ||
+      (action === 'priority' && !['low', 'normal', 'high', 'urgent'].includes(priority))) {
+      return res.status(400).json({ error: 'Choose a valid bulk ticket action.' });
+    }
+    const { data, error } = await res.locals.db.rpc('bulk_change_support_requests', {
+      p_ids: ids,
+      p_actor: staff.identity.user.id,
+      p_action: action,
+      p_status: action === 'status' ? status : null,
+      p_assignee: action === 'assignment' ? assignedTo : null,
+      p_priority: action === 'priority' ? priority : null,
+    });
+    if (error) return failure(res, error);
+    if (action === 'delete') {
+      try { await cleanupSupportFiles(res.locals.db); } catch { /* The existing cleanup queue can retry. */ }
+    }
+    return res.json({ count: data });
   }));
   router.patch('/staff/requests/:id', asyncHandler(async (req, res) => {
     const found = await ticket(req,res,true); if (!found) return;

@@ -11,11 +11,14 @@ import { supportCategories, supportStatuses, supportStatusLabels, type SupportCo
 const emptyRequest = { id: '', name: '', category: 'general', subject: '', message: '' };
 type ReplyDraft = { id: string; body: string; internal: boolean };
 
-export default function SupportRequests({ staff = false, guest = false, initialRequestId = '', refreshToken=0 }: { staff?: boolean; guest?: boolean; initialRequestId?: string;refreshToken?:number }) {
+export default function SupportRequests({ staff = false, guest = false, canBulkEdit = false, initialRequestId = '', refreshToken=0 }: { staff?: boolean; guest?: boolean; canBulkEdit?: boolean; initialRequestId?: string;refreshToken?:number }) {
   const base = staff ? '/staff/requests' : '/requests';
   const [requests, setRequests] = useState<SupportRequest[]>([]);
   const [selected, setSelected] = useState(initialRequestId || (staff?new URLSearchParams(window.location.search).get('request')||'':''));
   const [ticketSearch,setTicketSearch]=useState('');const[dueFilter,setDueFilter]=useState('all');
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
+  const [bulkAction, setBulkAction] = useState('');
+  const [bulkValue, setBulkValue] = useState('');
   const [detail, setDetail] = useState<SupportConversation | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -44,6 +47,24 @@ export default function SupportRequests({ staff = false, guest = false, initialR
   const ConversationHistory = emailTicket ? 'details' : 'div';
   const reply = emailTicket ? { ...savedReply, internal: true } : savedReply;
   const report = (err: unknown) => setError(err instanceof Error ? err.message : 'Unable to complete this support request.');
+  const search = ticketSearch.trim().toLowerCase();
+  const visibleRequests = requests.filter(request => {
+    if (search && ![request.subject, request.email, request.name, request.id].join(' ').toLowerCase().includes(search)) return false;
+    if (dueFilter === 'none') return !request.due_at;
+    if (dueFilter === 'overdue') return !!request.due_at && Date.parse(request.due_at) < Date.now() && !['resolved', 'closed'].includes(request.status);
+    if (dueFilter === 'today') return !!request.due_at && new Date(request.due_at).toDateString() === new Date().toDateString();
+    return true;
+  });
+  const bulkIds = visibleRequests.filter(request => checkedIds.has(request.id)).map(request => request.id);
+  const allChecked = bulkIds.length > 0 && bulkIds.length === visibleRequests.length;
+  const bulkDisabled = busy || loading;
+  const bulkNeedsValue = ['status', 'assignment', 'priority'].includes(bulkAction);
+
+  useEffect(() => {
+    setCheckedIds(new Set());
+    setBulkAction('');
+    setBulkValue('');
+  }, [filters, ticketSearch, dueFilter]);
 
   useEffect(() => {
     if (!staff || !selected) return;
@@ -76,7 +97,11 @@ export default function SupportRequests({ staff = false, guest = false, initialR
       const contact = staff ? new URLSearchParams(window.location.search).get('contact') : null;
       const message = staff ? new URLSearchParams(window.location.search).get('message') : null;
       const rows = await supportApi<SupportRequest[]>(`${base}${staff ? `?${new URLSearchParams({ ...filters, ...(contact ? { contact } : {}), ...(message ? { message } : {}) })}` : ''}`, { guest, signal });
-      if (version === generation.current && !signal?.aborted) { setRequests(rows); if (message && rows[0]) setSelected(rows[0].id); }
+      if (version === generation.current && !signal?.aborted) {
+        setRequests(rows);
+        setCheckedIds(current => new Set(rows.filter(row => current.has(row.id)).map(row => row.id)));
+        if (message && rows[0]) setSelected(rows[0].id);
+      }
     } catch (err) { if (version === generation.current && !signal?.aborted) report(err); }
     finally { if (version === generation.current && !signal?.aborted) setLoading(false); }
   }, [base, staff, guest, filters]);
@@ -109,6 +134,44 @@ export default function SupportRequests({ staff = false, guest = false, initialR
       setNotice('Support request updated.');
       await Promise.all([loadDetail(selected), load()]);
     } catch (err) { report(err); } finally { mutation.current = false; setBusy(false); }
+  }
+
+  async function applyBulk(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canBulkEdit || mutation.current || bulkDisabled || !bulkIds.length || !bulkAction || (bulkNeedsValue && !bulkValue)) return;
+    const tickets = bulkIds.length === 1 ? 'ticket' : 'tickets';
+    if (bulkAction === 'delete' && !window.confirm(`Permanently delete ${bulkIds.length} ${tickets} from the CRM? This also deletes their conversations and attachments. Original office emails stay in the mailbox.`)) return;
+
+    mutation.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const body = {
+        ids: bulkIds,
+        action: bulkAction,
+        ...(bulkAction === 'status' && { status: bulkValue }),
+        ...(bulkAction === 'assignment' && { assignedTo: bulkValue === 'unassigned' ? null : bulkValue }),
+        ...(bulkAction === 'priority' && { priority: bulkValue }),
+      };
+      const { count } = await supportApi<{ count: number }>(`${base}/bulk`, { method: 'PATCH', body });
+      setCheckedIds(new Set());
+      setBulkAction('');
+      setBulkValue('');
+      if (selected && bulkIds.includes(selected)) {
+        if (bulkAction === 'delete') closeTicket();
+        else await loadDetail(selected).catch(report);
+      }
+      await load();
+      const result = { archive: 'archived', restore: 'restored', delete: 'deleted' }[bulkAction] || 'updated';
+      setNotice(`${count} ${count === 1 ? 'ticket' : 'tickets'} ${result}.`);
+    } catch (err) {
+      report(err);
+      await load();
+    } finally {
+      mutation.current = false;
+      setBusy(false);
+    }
   }
   async function sendReply(event: React.FormEvent) {
     event.preventDefault(); if (mutation.current) return; mutation.current = true; setBusy(true); setError(''); setNotice('');
@@ -203,6 +266,44 @@ export default function SupportRequests({ staff = false, guest = false, initialR
       <label className="text-xs">Assigned<select aria-label="Filter support assignment" className={`ml-2 ${control}`} value={filters.assigned} onChange={event => setFilters(current => ({ ...current, assigned: event.target.value }))}><option value="">Anyone</option><option value="me">Assigned to me</option><option value="unassigned">Unassigned</option></select></label>
     </fieldset>}
     {staff&&<div className="flex flex-wrap gap-3"><label className="min-w-0 flex-1 text-xs">Search tickets<input aria-label="Search tickets" value={ticketSearch} onChange={e=>setTicketSearch(e.target.value)} placeholder="Subject, customer or reference" className={`mt-1 w-full ${control}`}/></label><label className="text-xs">Due date<select aria-label="Filter ticket due date" value={dueFilter} onChange={e=>setDueFilter(e.target.value)} className={`mt-1 block ${control}`}><option value="all">All dates</option><option value="overdue">Overdue</option><option value="today">Due today</option><option value="none">No due date</option></select></label></div>}
+    {canBulkEdit && <form onSubmit={applyBulk} className={card}>
+      <fieldset disabled={bulkDisabled} className="flex flex-wrap items-end gap-3">
+        <legend className="sr-only">Bulk ticket actions</legend>
+        <p className="self-center text-sm font-medium" role="status">{bulkIds.length} selected</p>
+        <label className="text-xs">Bulk action
+          <select className={`mt-1 block ${control}`} value={bulkAction} onChange={event => { setBulkAction(event.target.value); setBulkValue(''); }}>
+            <option value="">Choose an action</option>
+            <option value="assignment">Assign tickets</option>
+            <option value="status">Change status</option>
+            <option value="priority">Change priority</option>
+            {filters.archived === 'true' ? <option value="restore">Restore tickets</option> : <option value="archive">Archive tickets</option>}
+            <option value="delete">Delete tickets</option>
+          </select>
+        </label>
+        {bulkAction === 'assignment' && <label className="text-xs">Assign to
+          <select className={`mt-1 block ${control}`} value={bulkValue} onChange={event => setBulkValue(event.target.value)}>
+            <option value="">Choose an assignee</option>
+            <option value="unassigned">Unassigned</option>
+            {assignees.map(person => <option key={person.id} value={person.id}>{person.label}</option>)}
+          </select>
+        </label>}
+        {bulkAction === 'status' && <label className="text-xs">New status
+          <select className={`mt-1 block ${control}`} value={bulkValue} onChange={event => setBulkValue(event.target.value)}>
+            <option value="">Choose a status</option>
+            {supportStatuses.map(status => <option key={status} value={status}>{status === 'waiting_for_user' ? 'Waiting for customer' : supportStatusLabels[status]}</option>)}
+          </select>
+        </label>}
+        {bulkAction === 'priority' && <label className="text-xs">New priority
+          <select className={`mt-1 block ${control}`} value={bulkValue} onChange={event => setBulkValue(event.target.value)}>
+            <option value="">Choose a priority</option>
+            {['Low', 'Normal', 'High', 'Urgent'].map(priority => <option key={priority} value={priority.toLowerCase()}>{priority}</option>)}
+          </select>
+        </label>}
+        <button type="submit" disabled={!bulkIds.length || !bulkAction || (bulkNeedsValue && !bulkValue)} className={control}>Apply to selected</button>
+        <button type="button" disabled={!bulkIds.length} className={control} onClick={() => setCheckedIds(new Set())}>Clear selection</button>
+        {bulkAction === 'status' && <p className={`w-full text-xs ${muted}`}>Changing a ticket’s status also assigns that ticket to you.</p>}
+      </fieldset>
+    </form>}
     {creating && <form onSubmit={create} className={`${card} space-y-4`}>
       <h3 className="font-bold">New support request</h3>
       <fieldset disabled={busy} className="space-y-3">
@@ -217,8 +318,62 @@ export default function SupportRequests({ staff = false, guest = false, initialR
     <div className={staff?"space-y-5":"grid gap-4 lg:grid-cols-[minmax(220px,1fr)_minmax(0,2fr)]"}>
       <div className="min-w-0 space-y-2" aria-label="Support requests">
         {loading && <p role="status" className={`text-sm ${muted}`}>Loading requests…</p>}
-        {!loading && !requests.length && <p className={`text-sm ${muted}`}>{staff ? 'No requests match this view.' : 'No requests yet. Questions submitted while signed out require an email access link.'}</p>}
-        {staff&&<div className="overflow-x-auto rounded-xl border border-slate-700"><table className="w-full min-w-[780px] text-left text-sm"><thead className="bg-slate-900 text-xs text-slate-400"><tr>{['Ticket / customer','Status','Assigned to','Priority','Due date',''].map((label,i)=><th key={i} className="p-3 font-medium">{label}</th>)}</tr></thead><tbody className="divide-y divide-slate-800">{requests.filter(r=>[r.subject,r.email,r.name,r.id].join(' ').toLowerCase().includes(ticketSearch.trim().toLowerCase())&&(dueFilter==='all'||dueFilter==='none'&&!r.due_at||dueFilter==='overdue'&&!!r.due_at&&Date.parse(r.due_at)<Date.now()&&!['resolved','closed'].includes(r.status)||dueFilter==='today'&&!!r.due_at&&new Date(r.due_at).toDateString()===new Date().toDateString())).map(r=><tr key={r.id} className={selected===r.id?'bg-violet-500/10':'hover:bg-slate-900/70'}><td className="max-w-xs p-3"><p className="break-words font-semibold text-white">{r.subject}</p><p className="mt-1 break-all text-xs text-slate-400">{r.email||r.name||r.id.slice(0,8)}</p></td><td className="p-3 text-xs">{r.status==='waiting_for_user'?'Waiting for customer':supportStatusLabels[r.status]}</td><td className="p-3 text-xs">{assignees.find(a=>a.id===r.assigned_to)?.label||'Unassigned'}</td><td className="p-3 text-xs capitalize">{r.priority||'normal'}</td><td className={`p-3 text-xs ${r.due_at&&Date.parse(r.due_at)<Date.now()&&!['resolved','closed'].includes(r.status)?'text-rose-300':'text-slate-400'}`}>{r.due_at?new Date(r.due_at).toLocaleString():'No due date'}</td><td className="p-3"><button disabled={busy} onClick={event=>{ticketOpener.current=event.currentTarget;setSelected(r.id);}} className={control}>Open ticket</button></td></tr>)}</tbody></table></div>}
+        {!loading && !(staff ? visibleRequests : requests).length && <p className={`text-sm ${muted}`}>{staff ? 'No requests match this view.' : 'No requests yet. Questions submitted while signed out require an email access link.'}</p>}
+        {staff && <div className="overflow-x-auto rounded-xl border border-slate-700">
+          <table className="w-full min-w-[780px] text-left text-sm">
+            <caption className="sr-only">Support tickets</caption>
+            <thead className="bg-slate-900 text-xs text-slate-400">
+              <tr>
+                {canBulkEdit && <th scope="col" className="px-2">
+                  <label className="grid min-h-10 min-w-10 place-items-center">
+                    <span className="sr-only">Select all visible tickets</span>
+                    <input type="checkbox" className="size-4 accent-violet-500" checked={allChecked}
+                      ref={input => { if (input) input.indeterminate = bulkIds.length > 0 && !allChecked; }}
+                      disabled={bulkDisabled || !visibleRequests.length}
+                      onChange={event => setCheckedIds(new Set(event.target.checked ? visibleRequests.map(request => request.id) : []))} />
+                  </label>
+                </th>}
+                {['Ticket / customer', 'Status', 'Assigned to', 'Priority', 'Due date', 'Actions'].map(label =>
+                  <th scope="col" key={label} className="p-3 font-medium">{label}</th>
+                )}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800">
+              {visibleRequests.map(request => (
+                <tr key={request.id} className={selected === request.id || (canBulkEdit && checkedIds.has(request.id)) ? 'bg-violet-500/10' : 'hover:bg-slate-900/70'}>
+                  {canBulkEdit && <td className="px-2">
+                    <label className="grid min-h-10 min-w-10 place-items-center">
+                      <span className="sr-only">Select {request.subject} ({request.email || request.id.slice(0, 8)})</span>
+                      <input type="checkbox" className="size-4 accent-violet-500" checked={checkedIds.has(request.id)} disabled={bulkDisabled}
+                        onChange={event => {
+                          const checked = event.target.checked;
+                          setCheckedIds(current => {
+                            const next = new Set(current);
+                            if (checked) next.add(request.id);
+                            else next.delete(request.id);
+                            return next;
+                          });
+                        }} />
+                    </label>
+                  </td>}
+                  <th scope="row" className="max-w-xs p-3 font-normal">
+                    <p className="break-words font-semibold text-white">{request.subject}</p>
+                    <p className="mt-1 break-all text-xs text-slate-400">{request.email || request.name || request.id.slice(0, 8)}</p>
+                  </th>
+                  <td className="p-3 text-xs">{request.status === 'waiting_for_user' ? 'Waiting for customer' : supportStatusLabels[request.status]}</td>
+                  <td className="p-3 text-xs">{assignees.find(person => person.id === request.assigned_to)?.label || 'Unassigned'}</td>
+                  <td className="p-3 text-xs capitalize">{request.priority || 'normal'}</td>
+                  <td className={`p-3 text-xs ${request.due_at && Date.parse(request.due_at) < Date.now() && !['resolved', 'closed'].includes(request.status) ? 'text-rose-300' : 'text-slate-400'}`}>
+                    {request.due_at ? new Date(request.due_at).toLocaleString() : 'No due date'}
+                  </td>
+                  <td className="p-3">
+                    <button type="button" disabled={busy} onClick={event => { ticketOpener.current = event.currentTarget; setSelected(request.id); }} className={control}>Open ticket</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>}
         {!staff&&requests.map(request => <button key={request.id} type="button" disabled={busy} aria-pressed={selected === request.id} onClick={() => { setSelected(request.id); setCreating(false); }} className={`${card} w-full text-left ${selected === request.id ? 'ring-2 ring-violet-500' : ''} disabled:opacity-50`}>
           <span className="block break-words text-sm font-bold">{request.subject}</span><span className={`mt-1 block text-xs ${muted}`}>{supportStatusLabels[request.status]} · {request.category}</span><time className={`mt-2 block text-xs ${muted}`} dateTime={request.updated_at}>Last activity {new Date(request.updated_at).toLocaleString()}</time>
         </button>)}

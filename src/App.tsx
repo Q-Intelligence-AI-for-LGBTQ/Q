@@ -129,6 +129,7 @@ export default function App() {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isSubscriptionOpen, setIsSubscriptionOpen] = useState(false);
   const [canAccessCrm, setCanAccessCrm] = useState(false);
+  const [crmAdminId, setCrmAdminId] = useState<string | null>(null);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
   const [crmAccessChecked, setCrmAccessChecked] = useState(false);
   const [isProgrammeCourseOpen, setIsProgrammeCourseOpen] = useState(false);
@@ -279,6 +280,7 @@ export default function App() {
         if (microsoftSsoPending) window.sessionStorage.removeItem(crmMicrosoftSsoPendingKey);
         window.sessionStorage.removeItem(crmMicrosoftSsoDeniedKey);
         setCanAccessCrm(allowed);
+        setCrmAdminId(staff.role === 'partner_admin' ? currentUser.id : null);
         setCrmAccessChecked(true);
         if (!allowed) setPreviewUserId(null);
 
@@ -487,7 +489,7 @@ export default function App() {
       <div className="q-scroll-page bg-slate-950 text-slate-100">
         <StatusPageButton />
         <CrmDraftProvider key={currentUser.id} userId={currentUser.id}><CrmNotifications /><Suspense fallback={<LoadingView label="Loading CRM..." />}>
-          <CrmWorkspace onPreview={startPreview} view={isChatRoute?'chat':isOnlineUsersRoute?'online':isCommsRoute?'communications':crmView} onSignOut={handleSignOut}>{isChatRoute ? <StaffChat /> : isOnlineUsersRoute ? <OnlineUsersPage onSignOut={handleSignOut} /> : isCommsRoute ? <CommsPortal onSignOut={handleSignOut} /> : crmView === 'contacts' ? <CrmContacts /> : crmView === 'customer-archive' ? <CustomerArchivePage /> : crmView === 'audit-log' ? <AdminAuditLogPage /> : <AdminPanel view={crmView} adminMode={isAdminFunctionsRoute} onClose={() => window.location.assign('/app')} onPreview={startPreview} enabled={launchEnabled} onToggle={setLaunchEnabled} onSignOut={handleSignOut} />}</CrmWorkspace>
+          <CrmWorkspace onPreview={startPreview} view={isChatRoute?'chat':isOnlineUsersRoute?'online':isCommsRoute?'communications':crmView} onSignOut={handleSignOut}>{isChatRoute ? <StaffChat /> : isOnlineUsersRoute ? <OnlineUsersPage onSignOut={handleSignOut} /> : isCommsRoute ? <CommsPortal onSignOut={handleSignOut} canBulkEdit={crmAdminId === currentUser.id} /> : crmView === 'contacts' ? <CrmContacts /> : crmView === 'customer-archive' ? <CustomerArchivePage /> : crmView === 'audit-log' ? <AdminAuditLogPage /> : <AdminPanel view={crmView} adminMode={isAdminFunctionsRoute} onClose={() => window.location.assign('/app')} onPreview={startPreview} enabled={launchEnabled} onToggle={setLaunchEnabled} onSignOut={handleSignOut} />}</CrmWorkspace>
         </Suspense></CrmDraftProvider>
       </div>
     );

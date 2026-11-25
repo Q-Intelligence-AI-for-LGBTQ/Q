@@ -8,7 +8,7 @@ import CustomerEmailComposer from './CustomerEmailComposer';
 import { plainEmailHtml } from '../services/emailFormatting';
 import type { EmailTemplateSelection } from '../services/approvedEmailTemplate';
 import CrmEmailContacts from './CrmEmailContacts';
-export default function CommsPortal({ onSignOut }: { onSignOut: () => Promise<void> }) {
+export default function CommsPortal({ onSignOut, canBulkEdit }: { onSignOut: () => Promise<void>; canBulkEdit: boolean }) {
   const section = new URLSearchParams(window.location.search).get('section');
   const active = ['templates','feedback','help','compose','contacts'].includes(section || '') ? section! : 'support';
   const [template, setTemplate] = useCrmDraftState('customerEmailTemplate', { subject: '', content: '' });
@@ -29,7 +29,7 @@ export default function CommsPortal({ onSignOut }: { onSignOut: () => Promise<vo
       <button type="button" onClick={() => { setTemplate({ subject: '', content: '' }); setSelection(null); setTab('compose'); }} className="min-h-11 rounded-lg bg-violet-600 px-4 py-2">New email</button>
       <button type="button" onClick={() => void onSignOut()} className="min-h-11 px-4">Sign out</button>
     </nav>
-    {tab === 'support' && <SupportInbox />}
+    {tab === 'support' && <SupportInbox canBulkEdit={canBulkEdit} />}
     {tab === 'contacts' && <CrmEmailContacts />}
     {tab === 'templates' && <EmailTemplatesSection canUse onUse={(subject, content, selected) => { setTemplate({ subject, content: plainEmailHtml(content) }); setSelection(selected); setTab('compose'); }} />}
     {tab === 'feedback' && <FeedbackWorkspace />}
