@@ -50,7 +50,18 @@ export function getCanonicalAppUrl(): string {
   return url.origin;
 }
 
-export async function getAuthenticatedUser(request: Request) {
+const authenticatedUsers = new WeakMap<Request, ReturnType<typeof verifyAuthenticatedUser>>();
+
+export function getAuthenticatedUser(request: Request) {
+  let identity = authenticatedUsers.get(request);
+  if (!identity) {
+    identity = verifyAuthenticatedUser(request);
+    authenticatedUsers.set(request, identity);
+  }
+  return identity;
+}
+
+async function verifyAuthenticatedUser(request: Request) {
   const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const authorization = request.headers.authorization;

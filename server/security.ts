@@ -74,8 +74,13 @@ export function createRateLimitMiddleware(getServiceDb: () => any) {
       const db = getServiceDb();
       if (!db) return next();
       const [maximum, seconds] = limits[routeClass];
-      const subject = createHash('sha256').update(`${request.ip}|${request.headers.authorization ? 'authenticated' : 'anonymous'}`).digest('hex').slice(0, 32);
-      const result = await db.rpc('consume_api_rate_limit', { bucket_key: `${routeClass}:${subject}`, window_seconds: seconds, maximum_requests: maximum });
+      const staffWorkspace = routeClass === 'api' && /^\/(?:comms|support\/staff|crm\/notifications)(?:\/|$)/i.test(request.path);
+      const identity = staffWorkspace ? await getAuthenticatedUser(request) : null;
+      const subject = identity ? `user:${identity.user.id}`
+        : `${request.ip}|${request.headers.authorization ? 'authenticated' : 'anonymous'}`;
+      const digest = createHash('sha256').update(subject).digest('hex').slice(0, 32);
+      const bucket = identity ? 'staff-workspace' : routeClass;
+      const result = await db.rpc('consume_api_rate_limit', { bucket_key: `${bucket}:${digest}`, window_seconds: seconds, maximum_requests: maximum });
       if (result.error) {
         console.error(`[Rate Limit] requestId=${requestId}`, result.error.message);
         if (process.env.NODE_ENV !== 'production' && process.env.VERCEL !== '1') return next();
@@ -83,6 +88,7 @@ export function createRateLimitMiddleware(getServiceDb: () => any) {
       }
       const decision = Array.isArray(result.data) ? result.data[0] : result.data;
       if (!decision?.allowed) {
+        response.setHeader('Cache-Control', 'no-store');
         response.setHeader('Retry-After', String(decision?.retry_after_seconds ?? seconds));
         return response.status(429).json({ error: 'Too many requests. Please try again later.', requestId });
       }

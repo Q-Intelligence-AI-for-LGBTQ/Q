@@ -143,8 +143,6 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use('/api', createRateLimitMiddleware(getServiceSupabase));
-
 app.use((req, _res, next) => {
   const candidates = [
     req.headers['x-invoke-path'],
@@ -169,6 +167,8 @@ app.use((req, _res, next) => {
   }
   next();
 });
+
+app.use('/api', createRateLimitMiddleware(getServiceSupabase));
 
 app.use((req, res, next) => {
   if (req.body !== undefined && req.body !== null) {
