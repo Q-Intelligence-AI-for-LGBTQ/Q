@@ -7,7 +7,7 @@ import { requireExactObject } from '../security.js';
 import { MailError, MAIL_SCOPES, mailConfig, sealMail, openMail, cookieValue, setMailCookie, mailId, mailRecipients, Microsoft365MailClient, boundedResponse, allowedMailOrigin } from '../microsoft365Mail.js';
 import type { MailConfig, MailSession } from '../microsoft365Mail.js';
 import { normalizeCrmEmailSignature, renderCrmEmailHtml } from '../../src/services/crmEmailSignature.js';
-import { reviewCustomerEmail } from '../emailBrandReview.js';
+import { EmailBrandReviewUnavailable, reviewCustomerEmail } from '../emailBrandReview.js';
 import { sanitizeEmailBody } from '../../src/services/emailFormatting.js';
 import { isUuid } from '../security.js';
 
@@ -308,7 +308,11 @@ export function createCommsRouter(dependencies: Dependencies) {
     if (!draft) {
       let review;
       try { review = await (dependencies.reviewEmail || reviewCustomerEmail)(subject, payload.content); }
-      catch { throw new MailError(503, 'The Q Intelligence brand check is unavailable. Your email has not been sent. Please try again.'); }
+      catch (error) {
+        const detail = error instanceof EmailBrandReviewUnavailable ? error.message : 'Review failed';
+        console.warn(`[Email Brand Review] requestId=${getRequestId(req)} ${detail}`);
+        throw new MailError(503, 'The Q Intelligence brand check is unavailable. Your email has not been sent. Please try again.');
+      }
       if (!review.compliant) return res.status(422).json({ error: 'This does not comply with Q Intelligence brand guidelines. Please reword.', code: 'EMAIL_BRAND_NONCOMPLIANT', feedback: review.feedback, suggestions: review.suggestions });
     }
     if (draft) payload.mode = 'draft';

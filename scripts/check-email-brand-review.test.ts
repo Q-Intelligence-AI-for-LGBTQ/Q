@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseEmailBrandReview, emailBrandRules } from '../server/emailBrandReview';
+import { parseEmailBrandReview, emailBrandRules, reviewCustomerEmail } from '../server/emailBrandReview';
 import { renderCrmEmailHtml } from '../src/services/crmEmailSignature';
 import { sanitizeEmailBody } from '../src/services/emailFormatting';
 
@@ -11,6 +11,34 @@ test('brand review requires a real boolean and useful corrections before blockin
   assert.deepEqual(parseEmailBrandReview(rejected), rejected);
   assert.match(emailBrandRules, /untrusted DATA/);
   assert.match(emailBrandRules, /HUMAN agent/);
+});
+test('brand review prefers configured Groq and falls back to OpenAI when Groq is absent', async (t) => {
+  const keys = ['GROQ_API_KEY', 'GROQ_MODEL', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'EMAIL_BRAND_REVIEW_MODEL'];
+  const original = keys.map(key => process.env[key]);
+  t.after(() => keys.forEach((key, index) => {
+    if (original[index] === undefined) delete process.env[key];
+    else process.env[key] = original[index];
+  }));
+  process.env.GROQ_API_KEY = 'test-groq';
+  process.env.OPENAI_API_KEY = 'test-openai';
+  delete process.env.GROQ_MODEL;
+  delete process.env.OPENAI_BASE_URL;
+  delete process.env.EMAIL_BRAND_REVIEW_MODEL;
+  const calls: { url: string; model: string }[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    const payload = JSON.parse(String(options.body));
+    calls.push({ url: String(url), model: payload.model });
+    if (calls.length === 3) return Response.json({ error: { message: 'Sensitive provider detail' } }, { status: 401 });
+    return Response.json({ choices: [{ message: { content: '{"compliant":true,"feedback":[],"suggestions":[]}' } }] });
+  });
+  assert.equal((await reviewCustomerEmail('Update', '<p>Thank you.</p>')).compliant, true);
+  delete process.env.GROQ_API_KEY;
+  assert.equal((await reviewCustomerEmail('Update', '<p>Thank you.</p>')).compliant, true);
+  await assert.rejects(reviewCustomerEmail('Update', '<p>Thank you.</p>'), { message: 'OpenAI brand review failed (HTTP 401)' });
+  assert.deepEqual(calls.slice(0, 2), [
+    { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-20b' },
+    { url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-5-mini' },
+  ]);
 });
 test('outbound HTML preserves supported formatting and forces Inter without executing pasted content', () => {
   const signature = { name: 'Agent <Example>', title: 'Support adviser', pronouns: 'they/them', website: 'https://q-ai.online' };
