@@ -6,7 +6,7 @@ Communications opens Tickets. Agents read the original email, download attachmen
 
 Outgoing messages use HTML, preserve bold, italic, underline, alignment and size, and append the authenticated agent's saved signature with its logo and table layout. Font choices from pasted content are removed. Inter is specified; email clients that cannot render it use Arial/sans-serif. Attachments, Cc/Bcc for new messages, templates and draft saving remain available.
 
-Before a send, the server reviews the exact subject and sanitised HTML including the signature. A rejected draft returns a 422 error, reasons, and original/replacement suggestions. No text is changed automatically. A changed draft is reviewed again on the next send. Draft saving does not send or require AI approval. If the provider is unavailable or its output is invalid, sending is blocked while the draft remains available.
+For built-in templates and stock ticket replies, the server verifies that the subject and body match the template, including any completed fields, and sends them directly. For custom replies and edited templates, the server reviews the exact subject and sanitised HTML including the signature. A rejected draft returns a 422 error, reasons, and original/replacement suggestions. If the review provider is unavailable or returns invalid output, the draft remains available. Draft saving requires no review. The composer shows estimated progress in 1% steps and reaches 100% only after the send succeeds.
 
 ## Brand guidance used
 

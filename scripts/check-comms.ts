@@ -7,6 +7,8 @@ import { createAdminDeleteUsersRouter } from '../server/routes/adminDeleteUsers'
 import { sealMail, openMail, validMailSession, mailRecipients, Microsoft365MailClient, allowedMailOrigin, type MailConfig, type MailSession } from '../server/microsoft365Mail';
 import { emailTemplates, fillEmailTemplate, templatePlaceholders } from '../src/data/emailTemplates';
 import { combinedInboxFolders, visibleMailFolders, trashFolder } from '../src/services/mailFolders';
+import { plainEmailHtml } from '../src/services/emailFormatting';
+import { defaultTemplates } from '../src/data/supportReplyTemplates';
 
 const owner = '00000000-0000-4000-8000-000000000001';
 const target = '00000000-0000-4000-8000-000000000002';
@@ -53,7 +55,14 @@ const contactHistory = [
   { id: 'sent', direction: 'outbound', subject: 'Re: Help' },
   { id: 'received', direction: 'inbound', subject: 'Help' },
 ];
+const ticketId = '00000000-0000-4000-8000-000000000003';
+const ticket = { id: ticketId, subject: 'Email: Help', email: 'visitor@example.test', email_account_id: '1', email_message_id: 'original' };
+const savedCommunications: { metadata: { brandChecked: boolean; approvedTemplate: boolean } }[] = [];
 function contactQuery(table: string) {
+  if (table === 'contact_requests') {
+    const chain = { select: () => chain, update: () => chain, eq: (_column: string, id: string) => { assert.equal(id, ticketId); return chain; }, maybeSingle: async () => ({ data: ticket, error: null }) };
+    return chain;
+  }
   let rows = table === 'crm_email_contacts' ? contactRows : contactHistory;
   const chain = {
     select: () => chain,
@@ -61,6 +70,7 @@ function contactQuery(table: string) {
     limit: () => chain,
     not: () => { rows = contactRows.filter(row => row.inbound.length); return chain; },
     is: () => chain,
+    insert: async (record: typeof savedCommunications[number]) => { savedCommunications.push(record); return { error: null }; },
     eq: (_column: string, id: string) => {
       if (table === 'crm_email_contacts') rows = contactRows.filter(row => row.id === id && row.inbound.length);
       else assert.equal(id, owner);
@@ -131,6 +141,20 @@ try {
   const rejected=await request('/accounts/1/send',post({...payload,content:'Guaranteed fix'}));assert.equal(rejected.status,422);
   const feedback=await rejected.json();assert.equal(feedback.code,'EMAIL_BRAND_NONCOMPLIANT');assert.equal(feedback.suggestions[0].replacement,'We can look into this with you.');assert.equal(mutations().length,before);
   brandReview='unavailable';assert.equal((await request('/accounts/1/send',post(payload))).status,503);assert.equal(mutations().length,before);
+  const builtIn = emailTemplates[0];
+  const template = { id: builtIn.id, values: { name: 'Alex', topic: 'account access', update_date: 'Friday', staff_name: 'Support Team' } };
+  const templateEmail = { ...payload, template, subject: fillEmailTemplate(builtIn.subject, template.values), content: plainEmailHtml(fillEmailTemplate(builtIn.body, template.values)), contentFormat: 'html' };
+  assert.equal((await request('/accounts/1/send',post({ ...templateEmail, subject: 'Edited subject' }))).status,503);
+  assert.equal((await request('/accounts/1/send',post({ ...templateEmail, content: `${templateEmail.content}<br>Added text` }))).status,503);
+  assert.equal((await request('/accounts/1/send',post({ ...templateEmail, template: { ...template, id: 'custom-template' } }))).status,503);
+  assert.equal(mutations().length,before);
+  assert.equal((await request('/accounts/1/send',post(templateEmail))).status,200);
+  assert.equal(mutations().length,before + 1);
+  const quickReply = { ...payload, to: ticket.email, ticketId, replyTo: ticket.email_message_id, subject: 'Re: Help', contentFormat: 'html', content: plainEmailHtml(defaultTemplates[0].body) };
+  assert.equal((await request('/accounts/1/send',post({ ...quickReply, subject: 'Re: Edited' }))).status,503);
+  assert.equal((await request('/accounts/1/send',post(quickReply))).status,200);
+  assert.equal(savedCommunications.at(-1)?.metadata.brandChecked,false);
+  assert.equal(savedCommunications.at(-1)?.metadata.approvedTemplate,true);
   brandReview='pass';
   const formatted='<div style="text-align:center;font-family:Comic Sans MS;font-size:24px"><b>Thank you</b> <i>for</i> <u>contacting Q</u><script>alert(1)</script></div>';
   assert.equal((await request('/accounts/1/send',post({...payload,content:formatted,contentFormat:'html'}))).status,200);

@@ -6,11 +6,13 @@ import FeedbackWorkspace from './FeedbackWorkspace';
 import { EmailTemplatesSection } from './EmailTemplatesSection';
 import CustomerEmailComposer from './CustomerEmailComposer';
 import { plainEmailHtml } from '../services/emailFormatting';
+import type { EmailTemplateSelection } from '../services/approvedEmailTemplate';
 import CrmEmailContacts from './CrmEmailContacts';
 export default function CommsPortal({ onSignOut }: { onSignOut: () => Promise<void> }) {
   const section = new URLSearchParams(window.location.search).get('section');
   const active = ['templates','feedback','help','compose','contacts'].includes(section || '') ? section! : 'support';
   const [template, setTemplate] = useCrmDraftState('customerEmailTemplate', { subject: '', content: '' });
+  const [selection, setSelection] = useCrmDraftState<EmailTemplateSelection | null>('customerEmailTemplateSelection', null);
   const [tab, setTab] = React.useState(active);
   return <main className="w-full min-w-0 text-slate-100">
     <header><h1 className="text-3xl font-bold">Communications</h1><p className="mt-2 text-sm text-slate-400">Every incoming CS email is tracked under tickets, including enquiries from people without a Q account.</p></header>
@@ -24,14 +26,14 @@ export default function CommsPortal({ onSignOut }: { onSignOut: () => Promise<vo
       >
         IT Incident Log<span className="sr-only"> (opens in a new tab)</span>
       </a>
-      <button type="button" onClick={() => { setTemplate({ subject: '', content: '' }); setTab('compose'); }} className="min-h-11 rounded-lg bg-violet-600 px-4 py-2">New email</button>
+      <button type="button" onClick={() => { setTemplate({ subject: '', content: '' }); setSelection(null); setTab('compose'); }} className="min-h-11 rounded-lg bg-violet-600 px-4 py-2">New email</button>
       <button type="button" onClick={() => void onSignOut()} className="min-h-11 px-4">Sign out</button>
     </nav>
     {tab === 'support' && <SupportInbox />}
     {tab === 'contacts' && <CrmEmailContacts />}
-    {tab === 'templates' && <EmailTemplatesSection canUse onUse={(subject, content) => { setTemplate({ subject, content: plainEmailHtml(content) }); setTab('compose'); }} />}
+    {tab === 'templates' && <EmailTemplatesSection canUse onUse={(subject, content, selected) => { setTemplate({ subject, content: plainEmailHtml(content) }); setSelection(selected); setTab('compose'); }} />}
     {tab === 'feedback' && <FeedbackWorkspace />}
     {tab === 'help' && <HelpArticleAdmin />}
-    {tab === 'compose' && <CustomerEmailComposer key={`${template.subject}:${template.content}`} subject={template.subject} initialContent={template.content} />}
+    {tab === 'compose' && <CustomerEmailComposer key={`${template.subject}:${template.content}`} subject={template.subject} initialContent={template.content} initialTemplate={selection} />}
   </main>;
 }

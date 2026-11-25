@@ -9,6 +9,7 @@ import type { MailConfig, MailSession } from '../microsoft365Mail.js';
 import { normalizeCrmEmailSignature, renderCrmEmailHtml } from '../../src/services/crmEmailSignature.js';
 import { EmailBrandReviewUnavailable, reviewCustomerEmail } from '../emailBrandReview.js';
 import { sanitizeEmailBody } from '../../src/services/emailFormatting.js';
+import { matchesApprovedEmailTemplate, ticketEmailSubject } from '../../src/services/approvedEmailTemplate.js';
 import { isUuid } from '../security.js';
 
 type Dependencies = { authoriseStaff: typeof requireStaff; config: () => MailConfig | null; fetcher: typeof fetch; mailbox?: string; privateMailbox?: boolean; personalMailbox?: boolean; reviewEmail?: typeof reviewCustomerEmail };
@@ -277,7 +278,7 @@ export function createCommsRouter(dependencies: Dependencies) {
   router.post('/accounts/:account/send', asyncHandler(async (req, res) => {
     const staff = res.locals.mailStaff;
     if (staff.role !== 'partner_admin' && staff.permissions?.length && !staff.permissions.includes('support.write')) throw new MailError(403, 'Support write access is required to send customer email.');
-    if (!requireExactObject(req.body, ['to', 'cc', 'bcc', 'subject', 'content', 'contentFormat', 'replyTo', 'attachments', 'draft', 'ticketId'])) throw new MailError(400, 'Invalid email fields.');
+    if (!requireExactObject(req.body, ['to', 'cc', 'bcc', 'subject', 'content', 'contentFormat', 'replyTo', 'attachments', 'draft', 'ticketId', 'template'])) throw new MailError(400, 'Invalid email fields.');
     const account = mailId(req.params.account);
     const { subject, content, replyTo, attachments = [], draft = false } = req.body;
     const format = req.body.contentFormat || 'text';
@@ -305,7 +306,8 @@ export function createCommsRouter(dependencies: Dependencies) {
       return data.attachment;
     });
     if (!payload.attachments.length) delete payload.attachments;
-    if (!draft) {
+    const approvedTemplate = format === 'html' && matchesApprovedEmailTemplate(subject, content, req.body.template, ticket ? ticketEmailSubject(ticket.subject) : undefined);
+    if (!draft && !approvedTemplate) {
       let review;
       try { review = await (dependencies.reviewEmail || reviewCustomerEmail)(subject, payload.content); }
       catch (error) {
@@ -322,7 +324,7 @@ export function createCommsRouter(dependencies: Dependencies) {
     let warning: string | undefined;
     if (!draft && ticket) {
       try {
-      const logged = await staff.serviceSupabase.from('crm_communications').insert({ user_id: ticket.user_id, email_contact_id: ticket.email_contact_id, contact_request_id: ticket.id, direction: 'outbound', channel: 'email', status: 'sent', sender_email: mailbox, recipient_email: payload.toAddress, subject: subject.slice(0,160), body: 'Email reply sent through Microsoft 365. Content remains in the mailbox.', actor_id: staff.identity.user.id, external_source: 'microsoft365_office', external_id: sent?.messageId ? `${account}:${sent.messageId}` : null, metadata: { accountId: account, messageId: sent?.messageId, brandChecked: true } });
+      const logged = await staff.serviceSupabase.from('crm_communications').insert({ user_id: ticket.user_id, email_contact_id: ticket.email_contact_id, contact_request_id: ticket.id, direction: 'outbound', channel: 'email', status: 'sent', sender_email: mailbox, recipient_email: payload.toAddress, subject: subject.slice(0,160), body: 'Email reply sent through Microsoft 365. Content remains in the mailbox.', actor_id: staff.identity.user.id, external_source: 'microsoft365_office', external_id: sent?.messageId ? `${account}:${sent.messageId}` : null, metadata: { accountId: account, messageId: sent?.messageId, brandChecked: !approvedTemplate, approvedTemplate } });
       const updated = await staff.serviceSupabase.from('contact_requests').update({ status: 'waiting_for_user', updated_at: new Date().toISOString() }).eq('id', ticket.id);
       if (logged.error || updated.error) warning = 'Email sent. CRM history could not be fully updated; refresh email sync. Do not resend.';
       } catch { warning = 'Email sent. CRM history could not be fully updated; refresh email sync. Do not resend.'; }

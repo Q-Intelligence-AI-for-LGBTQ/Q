@@ -2,8 +2,9 @@ import { useCrmDraftState } from '../hooks/useCrmDraftState';
 import React, { useMemo } from 'react';
 import { BookOpen, Search } from 'lucide-react';
 import { emailTemplates, fillEmailTemplate, templatePlaceholders } from '../data/emailTemplates';
+import type { EmailTemplateSelection } from '../services/approvedEmailTemplate';
 
-export function EmailTemplatesSection({ onUse, canUse, replyTicketId }: { onUse: (subject: string, content: string) => void; canUse: boolean; replyTicketId?: string }) {
+export function EmailTemplatesSection({ onUse, canUse, replyTicketId }: { onUse: (subject: string, content: string, selection: EmailTemplateSelection) => void; canUse: boolean; replyTicketId?: string }) {
   const prefix = replyTicketId ? `ticketEmailTemplate:${replyTicketId}:` : '';
   const [search, setSearch] = useCrmDraftState(`${prefix}search`, '');
   const [category, setCategory] = useCrmDraftState(`${prefix}category`, 'All');
@@ -25,7 +26,7 @@ export function EmailTemplatesSection({ onUse, canUse, replyTicketId }: { onUse:
       <div className="min-w-0 rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-5"><h3 className="font-bold">{selected.title}</h3><p className="mt-2 text-xs text-slate-400">Fill in the details, then use the template in the composer. You can edit every word there.</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">{placeholders.map(key => <label key={key} className="block text-xs text-slate-300"><span className="mb-1 block capitalize">{key.replaceAll('_', ' ')}</span><input value={values[key] || ''} maxLength={1000} onChange={e => setValues({ ...values, [key]: e.target.value })} className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm" placeholder={`{{${key}}}`} /></label>)}</div>
         <div className="mt-5 rounded-xl bg-slate-950 p-4">{!replyTicketId && <p className="mb-4 break-words text-sm font-semibold">Subject: {subject}</p>}<p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-300">{body}</p></div>
-        <button type="button" disabled={!canUse} onClick={() => onUse(subject, body)} className="mt-4 rounded-xl bg-purple-600 px-4 py-3 text-sm font-bold hover:bg-purple-500 disabled:opacity-40">Use template</button>
+        <button type="button" disabled={!canUse} onClick={() => onUse(subject, body, { id: selected.id, values })} className="mt-4 rounded-xl bg-purple-600 px-4 py-3 text-sm font-bold hover:bg-purple-500 disabled:opacity-40">Use template</button>
         {!canUse && !replyTicketId && <p className="mt-2 text-xs text-slate-400">Connect your mailbox to use a template in an email.</p>}
       </div>
     </div>
