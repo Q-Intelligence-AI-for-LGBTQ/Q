@@ -63,7 +63,6 @@ export default function SupportRequests({ staff = false, guest = false, initialR
   const savedReply = replies[selected] || { id: '', body: staff ? legacyReplies[selected] || '' : '', internal: false };
   const emailTicket = staff && !!detail?.request.email_message_id;
   const ConversationHistory = emailTicket ? 'details' : 'div';
-  const SupportReply = emailTicket ? 'details' : 'div';
   const reply = emailTicket ? { ...savedReply, internal: true } : savedReply;
   const report = (err: unknown) => setError(err instanceof Error ? err.message : 'Unable to complete this support request.');
 
@@ -171,6 +170,18 @@ export default function SupportRequests({ staff = false, guest = false, initialR
     } catch(err) { report(err); } finally {mutation.current=false;setBusy(false);}
   }
 
+  const replyForm = (
+    <div className="space-y-3">
+      {staff && <fieldset disabled={busy}><details className="rounded-xl border border-white/10 bg-slate-950/60 p-3"><summary className="cursor-pointer text-sm font-semibold text-cyan-200">Reply templates ({defaultTemplates.length + customTemplates.length})</summary><label className="mt-3 block text-xs">Choose a template<select aria-label="Choose a reply template" value="" onChange={event => { const template = [...defaultTemplates, ...customTemplates][event.target.selectedIndex - 1]; if (template) editReply({ body: reply.body ? `${reply.body}\n\n${template.body}` : template.body }); }} className={`mt-1 block w-full ${control}`}><option value="">Select a template…</option>{defaultTemplates.map((template,index) => <option key={`default-${template.label}`} value={index}>{template.label}</option>)}{customTemplates.map((template,index) => <option key={`custom-${template.label}`} value={defaultTemplates.length + index}>{template.label} (custom)</option>)}</select></label><form onSubmit={addTemplate} className="mt-4 space-y-3 border-t border-white/10 pt-3"><h3 className="text-sm font-semibold">Add a template</h3><label className="block text-xs">Template name<input required minLength={2} maxLength={60} value={templateLabel} onChange={event => setTemplateLabel(event.target.value)} className={`mt-1 block w-full ${control}`} /></label><label className="block text-xs">Template reply<textarea required minLength={10} maxLength={2000} rows={3} value={templateBody} onChange={event => setTemplateBody(event.target.value)} className={`mt-1 block w-full ${control}`} /></label><button type="submit" className={control}>Save template</button>{customTemplates.length > 0 && <ul className="text-xs text-slate-400">{customTemplates.map(template => <li key={template.label}>{template.label}</li>)}</ul>}</form></details></fieldset>}
+      <form onSubmit={sendReply} className="space-y-3"><fieldset disabled={busy} className="space-y-3">
+        {staff && !emailTicket && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reply.internal} onChange={event => editReply({ internal: event.target.checked })} />Internal note (staff only)</label>}
+        <label className="block text-sm">{reply.internal ? 'Internal note' : 'Reply'}<textarea required maxLength={5000} rows={4} value={reply.body} onChange={event => editReply({ body: event.target.value })} className={`mt-1 block w-full ${control}`} /></label>
+        <button type="submit" disabled={!reply.body.trim() || busy} className={control}><Send className="mr-2 inline h-4 w-4" />{busy ? 'Saving…' : reply.internal ? 'Save internal note' : 'Send reply'}</button>
+        <p className={`text-xs ${muted}`}>{emailTicket ? 'Only support staff can see this note.' : staff ? 'Customer replies are saved in Q; a separate email notification contains only a link.' : 'Your reply is shared with Q support. Replying reopens a resolved or closed request.'}</p>
+      </fieldset></form>
+    </div>
+  );
+
   const ticketContent = <>
     {selected && !detail && !error && <p role="status">Loading conversation…</p>}
     {!selected && !creating && <p className={`text-sm ${muted}`}>Select a ticket to read the conversation.</p>}
@@ -192,18 +203,9 @@ export default function SupportRequests({ staff = false, guest = false, initialR
         </div>
       </ConversationHistory>
       {staff&&detail.request.user_id&&<a href={`/crm?customer=${detail.request.user_id}`} className="inline-block text-sm text-violet-300 underline">Open customer 360 record</a>}
-      {emailTicket && <TicketEmail key={detail.request.id} ticket={detail.request} replyTemplates={[...defaultTemplates, ...customTemplates]} onSent={() => { void loadDetail(selected); void load(); }} />}
+      {emailTicket && <TicketEmail key={detail.request.id} ticket={detail.request} replyTemplates={[...defaultTemplates, ...customTemplates]} internalNote={{ form: replyForm, busy }} onSent={() => { void loadDetail(selected); void load(); }} />}
       <SupportAttachments key={detail.request.id} requestId={detail.request.id} staff={staff} guest={guest} disabled={busy} onBusy={setBusy} />
-      <SupportReply className="space-y-3">
-        {emailTicket && <summary className="cursor-pointer text-sm font-semibold">Add internal note</summary>}
-        {staff && <fieldset disabled={busy}><details className="rounded-xl border border-white/10 bg-slate-950/60 p-3"><summary className="cursor-pointer text-sm font-semibold text-cyan-200">Reply templates ({defaultTemplates.length + customTemplates.length})</summary><label className="mt-3 block text-xs">Choose a template<select aria-label="Choose a reply template" value="" onChange={event => { const template = [...defaultTemplates, ...customTemplates][event.target.selectedIndex - 1]; if (template) editReply({ body: reply.body ? `${reply.body}\n\n${template.body}` : template.body }); }} className={`mt-1 block w-full ${control}`}><option value="">Select a template…</option>{defaultTemplates.map((template,index) => <option key={`default-${template.label}`} value={index}>{template.label}</option>)}{customTemplates.map((template,index) => <option key={`custom-${template.label}`} value={defaultTemplates.length + index}>{template.label} (custom)</option>)}</select></label><form onSubmit={addTemplate} className="mt-4 space-y-3 border-t border-white/10 pt-3"><h3 className="text-sm font-semibold">Add a template</h3><label className="block text-xs">Template name<input required minLength={2} maxLength={60} value={templateLabel} onChange={event => setTemplateLabel(event.target.value)} className={`mt-1 block w-full ${control}`} /></label><label className="block text-xs">Template reply<textarea required minLength={10} maxLength={2000} rows={3} value={templateBody} onChange={event => setTemplateBody(event.target.value)} className={`mt-1 block w-full ${control}`} /></label><button type="submit" className={control}>Save template</button>{customTemplates.length > 0 && <ul className="text-xs text-slate-400">{customTemplates.map(template => <li key={template.label}>{template.label}</li>)}</ul>}</form></details></fieldset>}
-        <form onSubmit={sendReply} className="space-y-3"><fieldset disabled={busy} className="space-y-3">
-          {staff && !emailTicket && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reply.internal} onChange={event => editReply({ internal: event.target.checked })} />Internal note (staff only)</label>}
-        <label className="block text-sm">{reply.internal ? 'Internal note' : 'Reply'}<textarea required maxLength={5000} rows={4} value={reply.body} onChange={event => editReply({ body: event.target.value })} className={`mt-1 block w-full ${control}`} /></label>
-        <button type="submit" disabled={!reply.body.trim() || busy} className={control}><Send className="mr-2 inline h-4 w-4" />{busy ? 'Saving…' : reply.internal ? 'Save internal note' : 'Send reply'}</button>
-        <p className={`text-xs ${muted}`}>{emailTicket ? 'Only support staff can see this note.' : staff ? 'Customer replies are saved in Q; a separate email notification contains only a link.' : 'Your reply is shared with Q support. Replying reopens a resolved or closed request.'}</p>
-        </fieldset></form>
-      </SupportReply>
+      {!emailTicket && replyForm}
       {staff && !!detail.events.length && <details><summary className="cursor-pointer text-sm">Request activity</summary><ol className={`mt-2 space-y-1 text-xs ${muted}`}>{detail.events.map(event => <li key={event.id}>{new Date(event.created_at).toLocaleString()} · {event.action} · {event.status.replaceAll('_',' ')} · {event.actor_id ? `Account ${event.actor_id.slice(0,8)}` : 'Email access'}{event.action === 'assignment' ? ` → ${assignees.find(person => person.id === event.assigned_to)?.label || 'Unassigned'}` : ''}</li>)}</ol></details>}
     </article>}
   </>;

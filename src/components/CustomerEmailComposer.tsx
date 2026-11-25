@@ -7,13 +7,16 @@ import { getSupabaseClient } from '../services/supabase';
 import { normalizeCrmEmailSignature, renderCrmEmailSignatureHtml } from '../services/crmEmailSignature';
 import { plainEmailHtml } from '../services/emailFormatting';
 
-export default function CustomerEmailComposer({ ticketId, to = '', subject = '', replyTo = '', initialContent = '', replyTemplates, onSent }: { ticketId?: string; to?: string; subject?: string; replyTo?: string; initialContent?: string; replyTemplates?: readonly { label: string; body: string }[]; onSent?: () => void }) {
+export type InternalNoteMode = { form: React.ReactNode; busy: boolean };
+
+export default function CustomerEmailComposer({ ticketId, to = '', subject = '', replyTo = '', initialContent = '', replyTemplates, internalNote, onSent }: { ticketId?: string; to?: string; subject?: string; replyTo?: string; initialContent?: string; replyTemplates?: readonly { label: string; body: string }[]; internalNote?: InternalNoteMode; onSent?: () => void }) {
   const draftKey = `customerEmail:${ticketId || (initialContent ? `template:${subject}` : 'new')}`;
   const [draft, setDraft] = useCrmDraftState(draftKey, { to, cc: '', bcc: '', subject, content: initialContent });
   const [uploads, setUploads] = useCrmDraftState<{ name: string; proof: string }[]>(`${draftKey}:attachments`, []);
   const [signature, setSignature] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [review, setReview] = useState<CrmMailError | null>(null);
+  const [writingNote, setWritingNote] = useState(false);
   const sending = useRef(false);
   const reviewDialog = useRef<HTMLDialogElement>(null);
   const templates = useRef<HTMLDetailsElement>(null);
@@ -47,8 +50,13 @@ export default function CustomerEmailComposer({ ticketId, to = '', subject = '',
     } catch (e) { setNotice(''); setError((e as Error).message); if (e instanceof CrmMailError) setReview(e); }
     finally { sending.current = false; setBusy(false); }
   }
-  return <section aria-label="Customer email" className="space-y-3 rounded-xl border border-violet-400/30 p-4">
-    <h3 className="font-semibold">{replyTo ? 'Email reply' : 'New customer email'}</h3>
+  const noteMode = writingNote ? internalNote : undefined;
+  return <section aria-label={internalNote ? 'Ticket composer' : 'Customer email'} className="space-y-3 rounded-xl border border-violet-400/30 p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="font-semibold">{noteMode ? 'Staff-only note' : replyTo ? 'Email reply' : 'New customer email'}</h3>
+      {internalNote && <button type="button" aria-pressed={!!noteMode} disabled={busy || internalNote.busy} onClick={() => setWritingNote(current => !current)} className="min-h-11 rounded-lg border border-slate-600 px-3 text-sm aria-pressed:border-amber-400 disabled:opacity-50">Internal note</button>}
+    </div>
+    {noteMode ? noteMode.form : <>
     <label className="block text-sm">To<input aria-label="Email recipient" disabled={busy || !!ticketId} value={draft.to} onChange={e => setDraft({ ...draft, to: e.target.value })} className="mt-1 block w-full rounded-lg bg-slate-950 p-3" /></label>
     {!ticketId && <div className="grid gap-3 sm:grid-cols-2">{(['cc','bcc'] as const).map(field => <label key={field} className="text-sm">{field === 'cc' ? 'Cc' : 'Bcc'}<input disabled={busy} value={draft[field] || ''} onChange={e => setDraft({ ...draft, [field]: e.target.value })} className="mt-1 block w-full rounded-lg bg-slate-950 p-3" /></label>)}</div>}
     <label className="block text-sm">Subject<input disabled={busy} value={draft.subject} onChange={e => setDraft({ ...draft, subject: e.target.value })} className="mt-1 block w-full rounded-lg bg-slate-950 p-3" /></label>
@@ -74,5 +82,6 @@ export default function CustomerEmailComposer({ ticketId, to = '', subject = '',
     {notice && <p role="status" className="text-sm">{notice}</p>}
     <div className="flex flex-wrap gap-2"><label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-slate-600 px-3 text-sm">Add attachments<input type="file" multiple disabled={busy} className="sr-only" onChange={e => void upload(e.target.files)} /></label>{uploads.map((file,i) => <button type="button" key={file.proof} disabled={busy} onClick={() => setUploads(current => current.filter((_,index) => index !== i))} className="rounded-lg border border-slate-600 px-3 text-xs" aria-label={`Remove attachment ${file.name}`}>{file.name} ×</button>)}<button type="button" disabled={busy || !draft.subject || !draft.to || !draft.content} onClick={() => void send(true)} className="min-h-11 rounded-lg border border-slate-600 px-3 text-sm">Save draft</button></div>
     <button type="button" disabled={busy || !draft.content.replace(/<[^>]*>/g, '').replace(/&nbsp;/g,' ').trim() || !draft.to || !draft.subject} onClick={() => void send()} className="min-h-11 rounded-lg bg-violet-600 px-4 py-2 disabled:opacity-50">{busy ? 'Checking and sending…' : 'Send email'}</button>
+    </>}
   </section>;
 }
