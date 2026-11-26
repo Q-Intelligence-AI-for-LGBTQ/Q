@@ -22,13 +22,15 @@ await db.exec(await readFile('supabase/migrations/20261001103919_support_inbox_a
 const legacy = randomUUID();
 await db.query(`insert into contact_requests(id,email,subject,message,status,response_text) values($1,'legacy@example.test','Legacy question','Legacy question content','answered','Historical staff reply')`,[legacy]);
 await db.exec(await readFile('supabase/migrations/20261008001518_support_conversations.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261008131436_crm_ticket_workspace.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261125030253_support_ticket_assignment_workflow.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261125130724_crm_ticket_assignment_notifications.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261125231231_support_ticket_analytics.sql','utf8'));
 assert.equal((await db.query<{ status:string }>('select status from contact_requests where id=$1',[legacy])).rows[0].status,'resolved');
 assert.equal((await db.query('select * from support_messages where request_id=$1',[legacy])).rows.length,1);
 assert.equal((await db.query('select * from support_notifications')).rows.length,0);
-const userA: string = randomUUID(), userB: string = randomUUID(), staffId: string = randomUUID(), otherStaff: string = randomUUID(), noAccessStaff: string = randomUUID();
-for (const id of [userA,userB,staffId,otherStaff,noAccessStaff]) await db.query('insert into auth.users(id) values($1)',[id]);
+const userA: string = randomUUID(), userB: string = randomUUID(), staffId: string = randomUUID(), otherStaff: string = randomUUID(), noAccessStaff: string = randomUUID(), adminId = randomUUID();
+for (const id of [userA,userB,staffId,otherStaff,noAccessStaff,adminId]) await db.query('insert into auth.users(id) values($1)',[id]);
 await db.query(`insert into profiles(id,role,staff_permissions) values($1,'staff',array['support.read','support.write']),($2,'staff',array['crm.read']),($3,'social_media_manager',array['support.read','support.write'])`,[staffId,noAccessStaff,otherStaff]);
 
 // A small query adapter executes actual PostgreSQL against the migration while
@@ -75,7 +77,8 @@ class Query {
 const argTypes: Record<string,Record<string,string>> = {
   create_support_request:{p_id:'uuid',p_user_id:'uuid',p_email:'text',p_name:'text',p_category:'text',p_subject:'text',p_body:'text'},
   change_support_request:{p_request_id:'uuid',p_actor_id:'uuid',p_staff:'boolean',p_action:'text',p_message_id:'uuid',p_body:'text',p_status:'text',p_assignee:'uuid'},
-  exchange_support_access:{p_link_hash:'text',p_session_hash:'text'}
+  exchange_support_access:{p_link_hash:'text',p_session_hash:'text'},
+  support_ticket_analytics:{p_period:'text',p_date:'date'}
 };
 const service = {
   auth: { admin: {
@@ -98,8 +101,8 @@ const app=express();app.use(express.json());
 const staffAccess: NonNullable<Parameters<typeof createCrmNotificationsRouter>[0]> = async(req,res)=>{
   const id=req.headers.authorization?.replace('Bearer ','');
   if(!id){res.status(401).json({error:'Authentication required.'});return null;}
-  if(![staffId,otherStaff,noAccessStaff].includes(id)){res.status(403).json({error:'Staff required.'});return null;}
-  return {identity:{user:{id}},serviceSupabase:service,role:id===otherStaff?'social_media_manager':'staff',permissions:id===noAccessStaff?['crm.read']:['support.read','support.write']} as any;
+  if(![staffId,otherStaff,noAccessStaff,adminId].includes(id)){res.status(403).json({error:'Staff required.'});return null;}
+  return {identity:{user:{id}},serviceSupabase:service,role:id===adminId?'partner_admin':id===otherStaff?'social_media_manager':'staff',permissions:id===noAccessStaff?['crm.read']:['support.read','support.write']} as any;
 };
 app.use('/api/crm/notifications',createCrmNotificationsRouter(staffAccess));
 app.use('/api/support',createSupportRouter({ db:()=>service,
@@ -231,6 +234,44 @@ try {
   assert.equal((await db.query('select * from support_messages where request_id=$1',[guestId])).rows.length,0);
   assert.equal((await db.query('select * from crm_communications where contact_request_id=$1',[guestId])).rows.length,0);
   assert.equal((await db.query('select * from contact_requests where id=$1',[id])).rows.length,1);
+  const analytics = '/staff/analytics?date=2026-07-15&period=day';
+  assert.equal((await request(analytics)).status, 401);
+  for (const actor of [userA, staffId, otherStaff, noAccessStaff]) {
+    assert.equal((await request(analytics, { actor })).status, 403);
+  }
+  assert.equal((await request('/staff/analytics?date=2026-02-30&period=day', { actor: adminId })).status, 400);
+  const untouched = randomUUID(), waiting = randomUUID();
+  await db.query(`insert into contact_requests(id,email,subject,message,assigned_to) values
+    ($1,'test@example.test','Untouched ticket','Unassigned support request',null),
+    ($2,'test@example.test','Assigned ticket','Assigned support request',$3)`, [untouched, waiting, otherStaff]);
+  await db.query(`insert into support_messages(request_id,author_id,author_kind,internal,body,created_at) values
+    ($1,$3,'staff',false,'First reply','2026-07-14T23:00:00Z'),
+    ($1,$3,'staff',false,'Second reply','2026-07-15T12:00:00Z'),
+    ($1,$3,'staff',false,'Next day reply','2026-07-15T23:00:00Z'),
+    ($2,$3,'staff',true,'Internal note','2026-07-15T12:00:00Z'),
+    ($2,$4,'user',false,'Customer message','2026-07-15T12:00:00Z')`, [id, waiting, staffId, userA]);
+  await db.query(`insert into support_events(request_id,actor_id,action,status,assigned_to)
+    values ($1,$2,'note','new',$3)`, [waiting, staffId, otherStaff]);
+  await db.query(`insert into crm_communications(contact_request_id,actor_id,direction,channel,status,body,external_source,created_at) values
+    ($1,$2,'outbound','email','sent','Sent reply','microsoft365_office','2026-07-15T12:30:00Z'),
+    ($1,$3,'outbound','email','draft','Unsent draft','microsoft365_office','2026-07-15T12:30:00Z')`, [waiting, staffId, otherStaff]);
+  const daily = await json(analytics, { actor: adminId });
+  assert.deepEqual(daily.backlog, { untouched: 1, unassigned: 1, assignedUnanswered: 1 });
+  assert.deepEqual(daily.agents.find((agent: any) => agent.id === staffId), {
+    id: staffId, name: 'Support Tester', tickets: 2, replies: 3, assignedUnanswered: 0,
+  });
+  assert.equal(daily.agents.find((agent: any) => agent.id === otherStaff).assignedUnanswered, 1);
+  for (const [period, fromDate, throughDate] of [
+    ['week', '2026-07-13', '2026-07-19'], ['month', '2026-07-01', '2026-07-31'],
+  ]) {
+    const report = await json(`/staff/analytics?date=2026-07-15&period=${period}`, { actor: adminId });
+    assert.equal(report.fromDate, fromDate);
+    assert.equal(report.throughDate, throughDate);
+    assert.equal(report.agents.find((agent: any) => agent.id === staffId).replies, 4);
+  }
+  await db.exec('set role authenticated');
+  await assert.rejects(db.query("select public.support_ticket_analytics('day','2026-07-15')"), /permission denied/);
+  await db.exec('reset role');
   // Exercise the real office notification transport against fake Microsoft Graph endpoints.
   const mailEnv={M365_MAIL_CLIENT_ID:'fixture-client',M365_MAIL_TENANT_ID:'fixture-tenant',M365_MAIL_REFRESH_TOKEN:'fixture-refresh',M365_MAIL_COOKIE_KEY:'a'.repeat(64),M365_MAIL_MAILBOX_ID:'cs@q-ai.online',APP_URL:'https://www.q-ai.online'};
   const previousEnv=Object.fromEntries(Object.keys(mailEnv).map(key=>[key,process.env[key]]));

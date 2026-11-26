@@ -173,6 +173,30 @@ export function createSupportRouter(deps: Dependencies) {
     if (error) return failure(res, error); return res.json({ success: true });
   }));
   router.use('/staff', asyncHandler(async (req, res, next) => { const staff = await staffAccess(req, res); if (staff) { res.locals.staff = staff; next(); } }));
+  router.get('/staff/analytics', asyncHandler(async (req, res) => {
+    if (res.locals.staff.role !== 'partner_admin') return res.status(403).json({ error: 'Only administrators can view ticket analytics.' });
+    const { period, date } = req.query;
+    if ((period !== 'day' && period !== 'week' && period !== 'month') ||
+        typeof date !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({ error: 'Choose a reporting period and a valid date.' });
+    }
+    const selected = new Date(date);
+    if (!Number.isFinite(selected.getTime()) || selected.toISOString().slice(0, 10) !== date) {
+      return res.status(400).json({ error: 'Choose a valid reporting date.' });
+    }
+    const db = res.locals.db;
+    const { data, error } = await db.rpc('support_ticket_analytics', { p_period: period, p_date: date });
+    if (error) return failure(res, error);
+    const agents = await Promise.all(data.agents.map(async ({ id, role, preferred_name, ...counts }: {
+      id: string | null; role: string | null; preferred_name: string | null;
+      tickets: number; replies: number; assignedUnanswered: number;
+    }) => ({
+      id,
+      name: id ? await staffIdentityName(db, { id, role: role || '', preferred_name }) : 'Unknown agent',
+      ...counts,
+    })));
+    return res.json({ ...data, agents });
+  }));
   router.get('/staff/assignees', asyncHandler(async (_req, res) => {
     const { data, error } = await res.locals.db.from('profiles').select('id,role,staff_permissions,preferred_name').in('role', ['staff','partner_admin','social_media_manager']);
     if (error) return failure(res, error);
