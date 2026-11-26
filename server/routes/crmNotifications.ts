@@ -38,7 +38,9 @@ export function createCrmNotificationsRouter(authorise: typeof requireStaff = re
       {key:'roadmap', table:'feedback_roadmap', capability:'support.read'},
     ].filter(source => can(source.capability));
     const results = await Promise.all(sources.map(async source => {
-      const {data,error} = await staff.serviceSupabase.from(source.table).select('created_at').order('created_at',{ascending:false}).limit(1);
+      let query = staff.serviceSupabase.from(source.table).select('created_at');
+      if (source.key === 'ticket' && staff.role !== 'partner_admin') query = query.eq('assigned_to', staff.identity.user.id);
+      const {data,error} = await query.order('created_at',{ascending:false}).limit(1);
       return {key:source.key, time:error?undefined:data?.[0]?.created_at || null, unavailable:!!error};
     }));
     // Only activity timestamps leave this endpoint; no customers, bodies or actors.

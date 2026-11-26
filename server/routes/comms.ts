@@ -77,11 +77,14 @@ export function createCommsRouter(dependencies: Dependencies) {
     }
 
     const db = staff.serviceSupabase;
-    const findContacts = () => db.from('crm_email_contacts')
-      .select('id,email,user_id,last_email_at,inbound:contact_requests!inner(name,created_at)')
-      .not('inbound.email_key', 'is', null)
-      .order('created_at', { referencedTable: 'inbound', ascending: true })
-      .limit(1, { referencedTable: 'inbound' });
+    const findContacts = () => {
+      let query = db.from('crm_email_contacts')
+        .select('id,email,user_id,last_email_at,inbound:contact_requests!inner(name,created_at)')
+        .not('inbound.email_key', 'is', null);
+      if (staff.role !== 'partner_admin') query = query.eq('inbound.assigned_to', staff.identity.user.id);
+      return query.order('created_at', { referencedTable: 'inbound', ascending: true })
+        .limit(1, { referencedTable: 'inbound' });
+    };
     const contactDetails = (row: { id: string; email: string; last_email_at: string; inbound: { name: string | null; created_at: string }[] }) => ({
       id: row.id, email: row.email, last_email_at: row.last_email_at,
       name: row.inbound[0]?.name, first_email_at: row.inbound[0]?.created_at,
@@ -91,11 +94,14 @@ export function createCommsRouter(dependencies: Dependencies) {
       const { data: contact, error } = await findContacts().eq('id', id).maybeSingle();
       if (error) throw new MailError(503, 'Contact records are temporarily unavailable.');
       if (!contact || contact.user_id || registered.has(contact.email)) throw new MailError(404, 'Contact not found.');
-      const history = await db.from('crm_communications')
-        .select('id,direction,channel,status,subject,created_at,contact_request_id,metadata')
-        .eq('email_contact_id', id)
-        .order('created_at', { ascending: false }).order('id')
-        .range(offset, offset + pageSize);
+      const columns = 'id,direction,channel,status,subject,created_at,contact_request_id,metadata';
+      const history = staff.role === 'partner_admin'
+        ? await db.from('crm_communications').select(columns).eq('email_contact_id', id)
+          .order('created_at', { ascending: false }).order('id').range(offset, offset + pageSize)
+        : await db.from('crm_communications').select(`${columns},ticket:contact_requests()`)
+          .eq('email_contact_id', id).eq('ticket.assigned_to', staff.identity.user.id)
+          .or('contact_request_id.is.null,ticket.not.is.null')
+          .order('created_at', { ascending: false }).order('id').range(offset, offset + pageSize);
       if (history.error) throw new MailError(503, 'Communication history is temporarily unavailable.');
       return res.json({ contact: contactDetails(contact), communications: history.data.slice(0, pageSize), nextOffset: history.data.length > pageSize ? offset + pageSize : null });
     }
@@ -148,6 +154,12 @@ export function createCommsRouter(dependencies: Dependencies) {
     const staff = res.locals.mailStaff;
     if (staff.role !== 'partner_admin' && staff.permissions?.length && !staff.permissions.includes('support.read')) throw new MailError(403, 'Support read access is required.');
     if (!isUuid(req.params.id)) throw new MailError(400, 'Invalid ticket.');
+    if (staff.role !== 'partner_admin') {
+      const ticket = await staff.serviceSupabase.from('contact_requests').select('id')
+        .eq('id', req.params.id).eq('assigned_to', staff.identity.user.id).maybeSingle();
+      if (ticket.error) throw new MailError(503, 'Unable to verify email ticket.');
+      if (!ticket.data) throw new MailError(404, 'Support request not found.');
+    }
     const { data, error } = await staff.serviceSupabase.from('crm_communications').select('id,direction,status,subject,created_at,actor_id,metadata').eq('contact_request_id', req.params.id).order('created_at');
     if (error) throw new MailError(503, 'Email history is temporarily unavailable.');
     return res.json({ communications: data || [] });
@@ -293,10 +305,13 @@ export function createCommsRouter(dependencies: Dependencies) {
     let ticket: any = null;
     if (req.body.ticketId) {
       if (!isUuid(req.body.ticketId)) throw new MailError(400, 'Invalid ticket.');
-      const found = await staff.serviceSupabase.from('contact_requests').select('*').eq('id', req.body.ticketId).maybeSingle();
+      let query = staff.serviceSupabase.from('contact_requests').select('*').eq('id', req.body.ticketId);
+      if (staff.role !== 'partner_admin') query = query.eq('assigned_to', staff.identity.user.id);
+      const found = await query.maybeSingle();
       if (found.error) throw new MailError(503, 'Unable to verify email ticket.');
       ticket = found.data;
-      if (!ticket || ticket.email_account_id !== account || ticket.email_message_id !== replyTo || ticket.email.toLowerCase() !== payload.toAddress.toLowerCase() || payload.ccAddress || payload.bccAddress) throw new MailError(400, 'Reply using the email address and message linked to this ticket.');
+      if (!ticket) throw new MailError(404, 'Support request not found.');
+      if (ticket.email_account_id !== account || ticket.email_message_id !== replyTo || ticket.email.toLowerCase() !== payload.toAddress.toLowerCase() || payload.ccAddress || payload.bccAddress) throw new MailError(400, 'Reply using the email address and message linked to this ticket.');
     }
     if (!Array.isArray(attachments)) throw new MailError(400, 'Invalid attachments.');
     payload.attachments = attachments.map((proof: unknown) => {

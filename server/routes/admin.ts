@@ -515,6 +515,14 @@ export async function requireStaff(req: express.Request, res: express.Response) 
   } catch { res.status(401).json({ error: 'Authentication check failed.' }); return null; }
 }
 
+function visibleCrmCommunications(staff: NonNullable<Awaited<ReturnType<typeof requireStaff>>>) {
+  const communications = staff.serviceSupabase.from('crm_communications');
+  if (staff.role === 'partner_admin') return communications.select('*');
+  return communications.select('*,ticket:contact_requests()')
+    .eq('ticket.assigned_to', staff.identity.user.id)
+    .or('contact_request_id.is.null,ticket.not.is.null');
+}
+
 async function requirePublisher(req: express.Request, res: express.Response) {
   const context = await requireStaff(req, res);
   if (!context) return null;
@@ -891,7 +899,7 @@ adminRouter.get('/crm/users/:id', asyncHandler(async (req, res) => {
     adminCtx.role === 'partner_admin'
       ? serviceSupabase.from('crm_activities').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100)
       : serviceSupabase.from('crm_activities').select('*').eq('user_id', userId).eq('metadata->>source', 'shopify').order('created_at', { ascending: false }).limit(100),
-    serviceSupabase.from('crm_communications').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100),
+    visibleCrmCommunications(adminCtx).eq('user_id', userId).order('created_at', { ascending: false }).limit(100),
     serviceSupabase.from('referral_credits').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
     serviceSupabase.from('peer_knowledge_posts').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100)
   ]);
@@ -1202,6 +1210,7 @@ adminRouter.get('/contact-requests', asyncHandler(async (req, res) => {
   if (req.query.archived !== undefined && !['true', 'false'].includes(String(req.query.archived))) return res.status(400).json({ error: 'Choose Inbox or Archived.' });
   res.setHeader('Cache-Control', 'no-store');
   let query = staffCtx.serviceSupabase.from('contact_requests').select('*');
+  if (staffCtx.role !== 'partner_admin') query = query.eq('assigned_to', staffCtx.identity.user.id);
   query = req.query.archived === 'true' ? query.not('archived_at', 'is', null) : query.is('archived_at', null);
   const { data, error } = await query.order('created_at', { ascending: false }).limit(200);
   if (error) return res.status(500).json({ error: 'Unable to load contact requests.' });
@@ -1336,7 +1345,7 @@ adminRouter.get('/communications', asyncHandler(async (req, res) => {
   if (!staffCtx) return;
   const requestedLimit = Number.parseInt(String(req.query.limit ?? '250'), 10);
   const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 500) : 250;
-  const { data, error } = await staffCtx.serviceSupabase.from('crm_communications').select('*').order('created_at', { ascending: false }).limit(limit);
+  const { data, error } = await visibleCrmCommunications(staffCtx).order('created_at', { ascending: false }).limit(limit);
   if (error) return res.status(500).json({ error: 'Unable to load CRM communications.' });
   return res.json(data ?? []);
 }));
@@ -1362,9 +1371,11 @@ adminRouter.patch('/contact-requests/:id/archive', asyncHandler(async (req, res)
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id) ||
       !requireExactObject(req.body, ['archived']) || typeof req.body.archived !== 'boolean') return res.status(400).json({ error: 'Choose a valid support request and archive action.' });
   const now = new Date().toISOString();
-  const { data, error } = await staffCtx.serviceSupabase.from('contact_requests')
+  let query = staffCtx.serviceSupabase.from('contact_requests')
     .update({ archived_at: req.body.archived ? now : null, updated_at: now })
-    .eq('id', req.params.id).select('*').maybeSingle();
+    .eq('id', req.params.id);
+  if (staffCtx.role !== 'partner_admin') query = query.eq('assigned_to', staffCtx.identity.user.id);
+  const { data, error } = await query.select('*').maybeSingle();
   if (error) return res.status(500).json({ error: 'Unable to change the support request archive.' });
   if (!data) return res.status(404).json({ error: 'Support request not found.' });
   res.setHeader('Cache-Control', 'no-store');

@@ -56,11 +56,16 @@ const contactHistory = [
   { id: 'received', direction: 'inbound', subject: 'Help' },
 ];
 const ticketId = '00000000-0000-4000-8000-000000000003';
-const ticket = { id: ticketId, subject: 'Email: Help', email: 'visitor@example.test', email_account_id: '1', email_message_id: 'original' };
+const ticket = { id: ticketId, subject: 'Email: Help', email: 'visitor@example.test', email_account_id: '1', email_message_id: 'original', assigned_to: owner };
 const savedCommunications: { metadata: { brandChecked: boolean; approvedTemplate: boolean } }[] = [];
 function contactQuery(table: string) {
   if (table === 'contact_requests') {
-    const chain = { select: () => chain, update: () => chain, eq: (_column: string, id: string) => { assert.equal(id, ticketId); return chain; }, maybeSingle: async () => ({ data: ticket, error: null }) };
+    let visible = true;
+    const chain = { select: () => chain, update: () => chain, eq: (column: string, id: string) => {
+      if (column === 'assigned_to') visible = id === ticket.assigned_to;
+      else assert.equal(id, ticketId);
+      return chain;
+    }, maybeSingle: async () => ({ data: visible ? ticket : null, error: null }) };
     return chain;
   }
   let rows = table === 'crm_email_contacts' ? contactRows : contactHistory;
@@ -70,8 +75,10 @@ function contactQuery(table: string) {
     limit: () => chain,
     not: () => { rows = contactRows.filter(row => row.inbound.length); return chain; },
     is: () => chain,
+    or: () => chain,
     insert: async (record: typeof savedCommunications[number]) => { savedCommunications.push(record); return { error: null }; },
-    eq: (_column: string, id: string) => {
+    eq: (column: string, id: string) => {
+      if (column.endsWith('.assigned_to')) { assert.equal(id, owner); return chain; }
       if (table === 'crm_email_contacts') rows = contactRows.filter(row => row.id === id && row.inbound.length);
       else assert.equal(id, owner);
       return chain;
@@ -151,6 +158,10 @@ try {
   assert.equal((await request('/accounts/1/send',post(templateEmail))).status,200);
   assert.equal(mutations().length,before + 1);
   const quickReply = { ...payload, to: ticket.email, ticketId, replyTo: ticket.email_message_id, subject: 'Re: Help', contentFormat: 'html', content: plainEmailHtml(defaultTemplates[0].body) };
+  ticket.assigned_to = target;
+  assert.equal((await request(`/tickets/${ticketId}/history`)).status, 404);
+  assert.equal((await request('/accounts/1/send', post(quickReply))).status, 404);
+  ticket.assigned_to = owner;
   assert.equal((await request('/accounts/1/send',post({ ...quickReply, subject: 'Re: Edited' }))).status,503);
   assert.equal((await request('/accounts/1/send',post(quickReply))).status,200);
   assert.equal(savedCommunications.at(-1)?.metadata.brandChecked,false);

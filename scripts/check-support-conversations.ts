@@ -27,7 +27,10 @@ await db.exec(await readFile('supabase/migrations/20261124210735_all_email_ticke
 await db.exec(await readFile('supabase/migrations/20261125030253_support_ticket_assignment_workflow.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261125130724_crm_ticket_assignment_notifications.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261125231231_support_ticket_analytics.sql','utf8'));
-await db.exec(await readFile('supabase/migrations/20261126094102_expand_support_ticket_performance.sql','utf8'));
+const performanceMigration = await readFile('supabase/migrations/20261126094102_expand_support_ticket_performance.sql','utf8');
+await db.exec(performanceMigration);
+await db.exec(performanceMigration);
+await db.exec(await readFile('supabase/migrations/20261126100622_scope_support_ticket_history_to_assignee.sql','utf8'));
 assert.equal((await db.query<{ status:string }>('select status from contact_requests where id=$1',[legacy])).rows[0].status,'resolved');
 assert.equal((await db.query('select * from support_messages where request_id=$1',[legacy])).rows.length,1);
 assert.equal((await db.query('select * from support_notifications')).rows.length,0);
@@ -81,7 +84,7 @@ const argTypes: Record<string,Record<string,string>> = {
   change_support_request:{p_request_id:'uuid',p_actor_id:'uuid',p_staff:'boolean',p_action:'text',p_message_id:'uuid',p_body:'text',p_status:'text',p_assignee:'uuid'},
   exchange_support_access:{p_link_hash:'text',p_session_hash:'text'},
   support_ticket_performance:{p_period:'text',p_date:'date'},
-  support_contact_history:{p_request_id:'uuid',p_offset:'integer',p_include_crm:'boolean'}
+  support_assigned_contact_history:{p_request_id:'uuid',p_offset:'integer',p_include_crm:'boolean',p_assignee:'uuid'}
 };
 const service = {
   auth: { admin: {
@@ -122,7 +125,7 @@ const origin=`http://127.0.0.1:${(server.address() as {port:number}).port}`;
 async function request(path:string,options:{actor?:string;method?:string;body?:unknown;cookie?:string;origin?:string}={}) {
   return fetch(`${origin}/api/support${path}`,{method:options.method||'GET',headers:{...(options.actor?{Authorization:`Bearer ${options.actor}`}:{ }),...(options.cookie?{Cookie:options.cookie}:{}),...(options.origin?{Origin:options.origin}:{}),...(options.body!==undefined?{'Content-Type':'application/json'}:{})},body:options.body!==undefined?JSON.stringify(options.body):undefined});
 }
-async function json(path:string,options:Parameters<typeof request>[1]={},status=200) {const response=await request(path,options);const data=await response.json();assert.equal(response.status,status,JSON.stringify(data));return data;}
+async function json(path:string,options:Parameters<typeof request>[1]={},status=200) {const response=await request(path,options);const body=await response.text();assert.equal(response.status,status,`${path} ${body}`);return JSON.parse(body);}
 async function assignments(actor: string) {
   const response = await fetch(`${origin}/api/crm/notifications/assignments`, {headers:{Authorization:`Bearer ${actor}`}});
   assert.equal(response.status,200);
@@ -143,6 +146,10 @@ try {
   assert.equal((await request('/requests',{actor:userA,method:'POST',body:{...body,id:randomUUID(),user_id:userB}})).status,400);
   assert.equal((await request('/requests',{actor:userA,method:'POST',body:null})).status,400);
   assert.equal((await request('/requests',{actor:userA,method:'POST',body:{...body,id:randomUUID()}})).status,429);
+  assert.deepEqual(await json('/staff/requests', { actor: staffId }), []);
+  assert.equal((await request(`/staff/requests/${id}`, { actor: staffId })).status, 404);
+  assert.ok((await json('/staff/requests?assigned=unassigned', { actor: adminId })).some((row: any) => row.id === id));
+  await json(`/staff/requests/${id}`, {actor:adminId,method:'PATCH',body:{action:'assignment',assignedTo:staffId}});
   const note=randomUUID();await json(`/staff/requests/${id}/messages`,{actor:staffId,method:'POST',body:{id:note,body:'Private internal note',internal:true}},201);
   assert.equal(deliveries.length,0);
   assert.equal((await json(`/requests/${id}`,{actor:userA})).messages.length,0);
@@ -156,8 +163,12 @@ try {
   let conversation=await json(`/requests/${id}`,{actor:userA});assert.equal(conversation.messages.length,1);assert.equal(conversation.request.status,'waiting_for_user');assert.equal(conversation.request.email,undefined);assert.equal(conversation.request.user_id,undefined);
   assert.equal(conversation.messages[0].body,reply.body);
   assert.equal((await request(`/requests/${id}/messages`,{actor:userA,method:'POST',body:{id:randomUUID(),body:'Attempted internal note',internal:true}})).status,400);
-  await json(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'assignment',assignedTo:otherStaff}});
-  conversation=await json(`/staff/requests/${id}`,{actor:staffId});
+  assert.equal((await request(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'assignment',assignedTo:otherStaff}})).status,403);
+  await json(`/staff/requests/${id}`,{actor:adminId,method:'PATCH',body:{action:'assignment',assignedTo:otherStaff}});
+  assert.equal((await request(`/staff/requests/${id}`,{actor:staffId})).status,404);
+  assert.equal((await request(`/staff/requests/${id}/attachments`,{actor:staffId})).status,404);
+  assert.equal((await request(`/staff/requests/${id}/history`,{actor:staffId})).status,404);
+  conversation=await json(`/staff/requests/${id}`,{actor:otherStaff});
   assert.equal(conversation.request.assigned_to,otherStaff);
   assert.equal(conversation.request.status,'waiting_for_user');
   const [firstAssignment] = await assignments(otherStaff);
@@ -166,15 +177,14 @@ try {
   assert.ok(firstAssignment.assignment_notification_id);
   assert.deepEqual(await assignments(staffId),[]);
   assert.deepEqual(await assignments(noAccessStaff),[]);
-  await json(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'assignment',assignedTo:staffId}});
+  await json(`/staff/requests/${id}`,{actor:adminId,method:'PATCH',body:{action:'assignment',assignedTo:staffId}});
   assert.equal((await json('/staff/requests?assigned=me',{actor:staffId})).length,1);
-  conversation=await json(`/staff/requests/${id}`,{actor:staffId});
-  assert.equal(conversation.request.status,'in_progress');
-  assert.equal((await request(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'assignment',assignedTo:userB}})).status,400);
-  await json(`/staff/requests/${id}`,{actor:otherStaff,method:'PATCH',body:{action:'status',status:'in_progress'}});
+  assert.equal((await request(`/staff/requests/${id}`,{actor:adminId,method:'PATCH',body:{action:'assignment',assignedTo:userB}})).status,400);
+  assert.equal((await request(`/staff/requests/${id}`,{actor:otherStaff,method:'PATCH',body:{action:'status',status:'in_progress'}})).status,404);
   assert.equal((await json(`/staff/requests/${id}`,{actor:staffId})).request.assigned_to,staffId);
+  await json(`/staff/requests/${id}`,{actor:adminId,method:'PATCH',body:{action:'assignment',assignedTo:otherStaff}});
   await json(`/staff/requests/${id}`,{actor:otherStaff,method:'PATCH',body:{action:'status',status:'resolved'}});
-  conversation=await json(`/staff/requests/${id}`,{actor:staffId});
+  conversation=await json(`/staff/requests/${id}`,{actor:adminId});
   assert.equal(conversation.request.status,'resolved');
   assert.equal(conversation.request.assigned_to,otherStaff);
   assert.ok(conversation.events.some((event:any)=>event.action==='status' && event.actor_id===otherStaff && event.assigned_to===otherStaff && event.status==='resolved'));
@@ -184,12 +194,13 @@ try {
   const [newTicket] = await assignments(otherStaff);
   assert.equal(newTicket.status,'new');
   assert.equal(newTicket.assignment_notification_id,reassignment.assignment_notification_id);
-  await json(`/staff/requests/${id}`,{actor:staffId,method:'PATCH',body:{action:'archive'}});
+  await json(`/staff/requests/${id}`,{actor:otherStaff,method:'PATCH',body:{action:'archive'}});
   assert.deepEqual(await assignments(otherStaff),[]);
   const userMessage=randomUUID();await json(`/requests/${id}/messages`,{actor:userA,method:'POST',body:{id:userMessage,body:'Please reopen this request.'}},201);
-  conversation=await json(`/staff/requests/${id}`,{actor:staffId});assert.equal(conversation.request.status,'in_progress');assert.equal(conversation.request.archived_at,null);assert.equal(conversation.messages.length,3);
+  conversation=await json(`/staff/requests/${id}`,{actor:adminId});assert.equal(conversation.request.status,'in_progress');assert.equal(conversation.request.archived_at,null);assert.equal(conversation.messages.length,3);
   assert.equal(conversation.request.assigned_to,otherStaff);
-  assert.ok(conversation.events.some((event:any)=>event.action==='assignment' && event.actor_id===staffId && event.assigned_to===staffId));
+  assert.ok(conversation.events.some((event:any)=>event.action==='assignment' && event.actor_id===adminId && event.assigned_to===staffId));
+  await json(`/staff/requests/${id}`,{actor:adminId,method:'PATCH',body:{action:'assignment',assignedTo:staffId}});
   await json(`/requests/${id}`,{actor:userA,method:'PATCH',body:{status:'closed'}});
   await json(`/requests/${id}`,{actor:userA,method:'PATCH',body:{status:'in_progress'}});
   emailFailure=true;await json(`/staff/requests/${id}/messages`,{actor:staffId,method:'POST',body:{id:randomUUID(),body:'Saved despite a provider failure',internal:false}},201);emailFailure=false;
@@ -297,11 +308,17 @@ try {
   await db.query(`insert into crm_email_contacts(id,email) values ($1,'test@example.test')`, [contact]);
   await db.query(`insert into crm_communications(id,email_contact_id,direction,channel,body)
     values ($1,$2,'inbound','phone','Previous phone call')`, [phoneLog, contact]);
-  const history = await json(historyPath, { actor: staffId });
-  assert.deepEqual(history.entries.map((entry: any) => entry.body), ['Sent reply', 'Assigned support request']);
+  assert.equal((await request(historyPath, { actor: staffId })).status, 404);
+  const scopedHistory = await json(`/staff/requests/${waiting}/history`, { actor: otherStaff });
+  assert.deepEqual(scopedHistory.entries, []);
+  const history = await json(historyPath, { actor: adminId });
+  assert.ok(history.entries.some((entry: any) => entry.body === 'Sent reply'));
+  assert.ok(history.entries.some((entry: any) => entry.body === 'Assigned support request'));
   assert.equal(history.hasMore, false);
-  const adminHistory = await json(historyPath, { actor: adminId });
-  assert.ok(adminHistory.entries.some((entry: any) => entry.id === phoneLog));
+  assert.ok(history.entries.some((entry: any) => entry.id === phoneLog));
+  await json(`/staff/requests/${untouched}`, { actor: adminId, method: 'PATCH', body: { action: 'assignment', assignedTo: otherStaff } });
+  const assignedHistory = await json(`/staff/requests/${untouched}/history`, { actor: otherStaff });
+  assert.deepEqual(assignedHistory.entries.map((entry: any) => entry.body), ['Sent reply', 'Assigned support request']);
   // Exercise the real office notification transport against fake Microsoft Graph endpoints.
   const mailEnv={M365_MAIL_CLIENT_ID:'fixture-client',M365_MAIL_TENANT_ID:'fixture-tenant',M365_MAIL_REFRESH_TOKEN:'fixture-refresh',M365_MAIL_COOKIE_KEY:'a'.repeat(64),M365_MAIL_MAILBOX_ID:'cs@q-ai.online',APP_URL:'https://www.q-ai.online'};
   const previousEnv=Object.fromEntries(Object.keys(mailEnv).map(key=>[key,process.env[key]]));

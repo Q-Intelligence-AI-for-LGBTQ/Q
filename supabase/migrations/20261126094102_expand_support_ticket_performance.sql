@@ -1,10 +1,10 @@
-create index contact_requests_history_email_idx on public.contact_requests (lower(email), created_at desc)
+create index if not exists contact_requests_history_email_idx on public.contact_requests (lower(email), created_at desc)
   where user_id is null;
-create index contact_requests_created_at_idx on public.contact_requests (created_at);
-create index support_events_transition_date_idx on public.support_events (created_at, request_id)
+create index if not exists contact_requests_created_at_idx on public.contact_requests (created_at);
+create index if not exists support_events_transition_date_idx on public.support_events (created_at, request_id)
   where action in ('status', 'reply', 'assignment');
 
-create function public.support_contact_history(p_request_id uuid, p_offset integer, p_include_crm boolean)
+create or replace function public.support_contact_history(p_request_id uuid, p_offset integer, p_include_crm boolean)
 returns jsonb
 language sql stable security invoker set search_path = ''
 as $$
@@ -57,7 +57,7 @@ $$;
 revoke all on function public.support_contact_history(uuid, integer, boolean) from public, anon, authenticated;
 grant execute on function public.support_contact_history(uuid, integer, boolean) to service_role;
 
-create function public.support_ticket_performance(p_period text, p_date date)
+create or replace function public.support_ticket_performance(p_period text, p_date date)
 returns jsonb
 language sql stable security invoker set search_path = ''
 as $$

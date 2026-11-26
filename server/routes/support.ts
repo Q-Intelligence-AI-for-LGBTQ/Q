@@ -56,6 +56,9 @@ export function createSupportRouter(deps: Dependencies) {
     const actor = staff ? null : await viewer(req, res); if (!staff && !actor) return null;
     let query = res.locals.db.from('contact_requests').select(staff ? '*' : publicColumns).eq('id', req.params.id);
     if (actor) query = owned(query, actor);
+    if (staff && res.locals.staff.role !== 'partner_admin') {
+      query = query.eq('assigned_to', res.locals.staff.identity.user.id);
+    }
     const { data, error } = await query.maybeSingle();
     if (error) { failure(res, error); return null; }
     if (!data) { res.status(404).json({ error: 'Support request not found.' }); return null; }
@@ -227,7 +230,8 @@ export function createSupportRouter(deps: Dependencies) {
     }
     query = req.query.archived === 'true' ? query.not('archived_at','is',null) : query.is('archived_at',null);
     if (status) query = query.eq('status',status); if (category) query = query.eq('category',category);
-    if (assigned === 'me') query = query.eq('assigned_to',res.locals.staff.identity.user.id); if (assigned === 'unassigned') query = query.is('assigned_to',null);
+    if (assigned === 'me' || res.locals.staff.role !== 'partner_admin') query = query.eq('assigned_to',res.locals.staff.identity.user.id);
+    if (assigned === 'unassigned') query = query.is('assigned_to',null);
     const { data, error } = await query.order('updated_at',{ ascending: false }).limit(200);
     if (error) return failure(res,error); return res.json(data || []);
   }));
@@ -240,9 +244,10 @@ export function createSupportRouter(deps: Dependencies) {
     const found = await ticket(req, res, true);
     if (!found) return;
     const staff = res.locals.staff;
-    const { data, error } = await res.locals.db.rpc('support_contact_history', {
+    const { data, error } = await res.locals.db.rpc('support_assigned_contact_history', {
       p_request_id: found.request.id, p_offset: Number(offset),
       p_include_crm: staff.role === 'partner_admin' || !staff.permissions.length || staff.permissions.includes('crm.read'),
+      p_assignee: staff.role === 'partner_admin' ? null : staff.identity.user.id,
     });
     if (error) return failure(res, error);
     return res.json(data);
@@ -294,6 +299,9 @@ export function createSupportRouter(deps: Dependencies) {
     if (!requireExactObject(req.body,['action','status','assignedTo','dueAt','priority']) || !['status','assignment','archive','restore','due','priority'].includes(req.body.action) ||
       (req.body.action === 'status' && !supportStatuses.includes(req.body.status)) ||
       (req.body.action === 'assignment' && req.body.assignedTo !== null && !isUuid(req.body.assignedTo))) return res.status(400).json({ error: 'Choose a valid support action.' });
+    if (req.body.action === 'assignment' && res.locals.staff.role !== 'partner_admin') {
+      return res.status(403).json({ error: 'Only administrators can change ticket assignments.' });
+    }
     if (req.body.action === 'due' || req.body.action === 'priority') {
       const date=req.body.dueAt;
       if ((req.body.action==='due' && date!==null && (typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}T/.test(date)||!Number.isFinite(Date.parse(date)))) || (req.body.action==='priority'&&!['low','normal','high','urgent'].includes(req.body.priority))) return res.status(400).json({error:'Choose a valid due date or priority.'});
