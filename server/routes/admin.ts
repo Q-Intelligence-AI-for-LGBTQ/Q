@@ -1002,7 +1002,7 @@ adminRouter.post('/crm/users/:id/tasks', asyncHandler(async (req, res) => {
   const assignedTo = typeof req.body?.assignedTo === 'string' && req.body.assignedTo.trim() ? req.body.assignedTo.trim() : adminCtx.identity.user.id;
   const { data, error } = await adminCtx.serviceSupabase.from('crm_tasks').insert({ user_id: req.params.id, title, description: req.body?.description || null, status, priority, starts_at: req.body?.startAt || null, due_at: req.body?.dueAt || null, assigned_to: assignedTo, created_by: adminCtx.identity.user.id }).select().single();
   if (error) return res.status(500).json({ error: error.message });
-  await recordCrmActivity(adminCtx.serviceSupabase, req.params.id, adminCtx.identity.user.id, 'task_created', `Task created: ${title}`);
+  await recordCrmActivity(adminCtx.serviceSupabase, req.params.id, adminCtx.identity.user.id, 'task_created', `Task created: ${title}`, { taskId: data.id, status, priority });
   return res.status(201).json(data);
 }));
 
@@ -1020,7 +1020,9 @@ adminRouter.patch('/crm/users/:id/tasks/:taskId', asyncHandler(async (req, res) 
   updates.updated_at = new Date().toISOString();
   const { data, error } = await adminCtx.serviceSupabase.from('crm_tasks').update(updates).eq('id', req.params.taskId).eq('user_id', req.params.id).select().single();
   if (error) return res.status(500).json({ error: 'Unable to update the task.' });
-  await recordCrmActivity(adminCtx.serviceSupabase, req.params.id, adminCtx.identity.user.id, 'task_updated', `Task updated: ${data.title}`);
+  await recordCrmActivity(adminCtx.serviceSupabase, req.params.id, adminCtx.identity.user.id, 'task_updated', `Task updated: ${data.title}`, {
+    taskId: data.id, fields: Object.keys(updates).filter((field) => field !== 'updated_at'), status: updates.status, priority: updates.priority
+  });
   return res.json(data);
 }));
 

@@ -7,6 +7,20 @@ export const userActivityRouter = express.Router();
 
 const allowedActions = new Set(['ui.click', 'ui.page_view', 'ui.submit', 'ui.change']);
 const safeText = (value: unknown, maximum: number) => typeof value === 'string' && value.length <= maximum && !/[\r\n<>]/.test(value);
+const crmDetailKeys = [
+  'previousRole', 'role', 'permissions', 'verificationRequired', 'creditId', 'amountMinor',
+  'fields', 'taskId', 'priority', 'productId', 'subscriptionId', 'discountPercent', 'discountCycles',
+  'paypalPlanId', 'transactionId', 'postId', 'status', 'source', 'operation_id', 'state',
+  'order_id', 'draft_id', 'refund_id', 'amount', 'currency'
+];
+
+function compareAuditEvents(left: { occurred_at: string; id: string }, right: { occurred_at: string; id: string }) {
+  // PostgREST timestamps can carry microseconds beyond Date.parse's precision.
+  const fraction = (time: string) => Number((time.match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0'));
+  return Date.parse(right.occurred_at) - Date.parse(left.occurred_at)
+    || fraction(right.occurred_at) - fraction(left.occurred_at)
+    || right.id.localeCompare(left.id);
+}
 
 userActivityRouter.post('/events', asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -56,13 +70,32 @@ userActivityRouter.get('/audit-log', asyncHandler(async (req, res) => {
     .select('id,occurred_at,actor_id,subject_id,action,outcome,request_id,metadata')
     .order('occurred_at', { ascending: false }).order('id', { ascending: false }).limit(limit);
   if (beforeTime && beforeId) query = query.or(`occurred_at.lt.${beforeTime},and(occurred_at.eq.${beforeTime},id.lt.${beforeId})`);
-  const { data, error } = await query;
+  let crmQuery = admin.serviceSupabase.from('crm_activities')
+    .select('id,created_at,actor_id,user_id,activity_type,metadata')
+    .gte('created_at', new Date(Date.now() - 400 * 86400_000).toISOString())
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit);
+  if (beforeTime && beforeId) crmQuery = crmQuery.or(`created_at.lt.${beforeTime},and(created_at.eq.${beforeTime},id.lt.${beforeId})`);
+  const [{ data, error: securityError }, { data: crmActivities, error: crmError }] = await Promise.all([query, crmQuery]);
+  const error = securityError ?? crmError;
   if (error) {
     console.error(`[Admin Audit Log] requestId=${getRequestId(req)}`, error.message);
     return res.status(503).json({ error: 'Could not load the audit log.' });
   }
 
-  const events = data ?? [];
+  const crmEvents = (crmActivities ?? []).map((activity) => ({
+    id: activity.id,
+    occurred_at: activity.created_at,
+    actor_id: activity.actor_id,
+    subject_id: activity.user_id,
+    action: `crm.${activity.activity_type}`,
+    outcome: ['succeeded', 'failed', 'submitted', 'unknown', 'review'].includes(activity.metadata?.state)
+      ? activity.metadata.state : 'recorded',
+    request_id: null,
+    metadata: Object.fromEntries(crmDetailKeys
+      .filter((key) => Object.hasOwn(activity.metadata ?? {}, key))
+      .map((key) => [key, activity.metadata[key]]))
+  }));
+  const events = [...(data ?? []), ...crmEvents].sort(compareAuditEvents).slice(0, limit);
   const actorIds = [...new Set(events.map((event: any) => event.actor_id).filter((id: unknown): id is string => typeof id === 'string'))];
   const authUsers = await Promise.all(actorIds.map(async (id) => {
     const { data: result, error: userError } = await admin.serviceSupabase.auth.admin.getUserById(id);
