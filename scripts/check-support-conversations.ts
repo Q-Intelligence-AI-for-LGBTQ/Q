@@ -23,9 +23,11 @@ const legacy = randomUUID();
 await db.query(`insert into contact_requests(id,email,subject,message,status,response_text) values($1,'legacy@example.test','Legacy question','Legacy question content','answered','Historical staff reply')`,[legacy]);
 await db.exec(await readFile('supabase/migrations/20261008001518_support_conversations.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261008131436_crm_ticket_workspace.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261124210735_all_email_tickets.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261125030253_support_ticket_assignment_workflow.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261125130724_crm_ticket_assignment_notifications.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261125231231_support_ticket_analytics.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261126094102_expand_support_ticket_performance.sql','utf8'));
 assert.equal((await db.query<{ status:string }>('select status from contact_requests where id=$1',[legacy])).rows[0].status,'resolved');
 assert.equal((await db.query('select * from support_messages where request_id=$1',[legacy])).rows.length,1);
 assert.equal((await db.query('select * from support_notifications')).rows.length,0);
@@ -78,7 +80,8 @@ const argTypes: Record<string,Record<string,string>> = {
   create_support_request:{p_id:'uuid',p_user_id:'uuid',p_email:'text',p_name:'text',p_category:'text',p_subject:'text',p_body:'text'},
   change_support_request:{p_request_id:'uuid',p_actor_id:'uuid',p_staff:'boolean',p_action:'text',p_message_id:'uuid',p_body:'text',p_status:'text',p_assignee:'uuid'},
   exchange_support_access:{p_link_hash:'text',p_session_hash:'text'},
-  support_ticket_analytics:{p_period:'text',p_date:'date'}
+  support_ticket_performance:{p_period:'text',p_date:'date'},
+  support_contact_history:{p_request_id:'uuid',p_offset:'integer',p_include_crm:'boolean'}
 };
 const service = {
   auth: { admin: {
@@ -255,11 +258,21 @@ try {
   await db.query(`insert into crm_communications(contact_request_id,actor_id,direction,channel,status,body,external_source,created_at) values
     ($1,$2,'outbound','email','sent','Sent reply','microsoft365_office','2026-07-15T12:30:00Z'),
     ($1,$3,'outbound','email','draft','Unsent draft','microsoft365_office','2026-07-15T12:30:00Z')`, [waiting, staffId, otherStaff]);
+  await db.query(`update contact_requests set created_at='2026-07-15T12:00:00Z' where id=$1`, [waiting]);
+  await db.query(`insert into support_events(request_id,actor_id,action,status,created_at) values
+    ($1,$2,'status','resolved','2026-07-15T13:00:00Z'),
+    ($1,$2,'status','closed','2026-07-15T14:00:00Z'),
+    ($1,$3,'reply','in_progress','2026-07-15T15:00:00Z')`, [waiting, staffId, userA]);
   const daily = await json(analytics, { actor: adminId });
   assert.deepEqual(daily.backlog, { untouched: 1, unassigned: 1, assignedUnanswered: 1 });
   assert.deepEqual(daily.agents.find((agent: any) => agent.id === staffId), {
-    id: staffId, name: 'Support Tester', tickets: 2, replies: 3, assignedUnanswered: 0,
+    id: staffId, name: 'Support Tester', tickets: 2, replies: 3, completed: 1, assignedUnanswered: 0,
   });
+  assert.deepEqual(daily.performance, {
+    received: 1, responded: 1, completed: 1, reopened: 1,
+    medianResponseMinutes: 30, p90ResponseMinutes: 30, medianCompletionMinutes: 60, p90CompletionMinutes: 60,
+  });
+  assert.deepEqual(daily.daily, [{ day: '2026-07-15', received: 1, completed: 1, reopened: 1 }]);
   assert.equal(daily.agents.find((agent: any) => agent.id === otherStaff).assignedUnanswered, 1);
   for (const [period, fromDate, throughDate] of [
     ['week', '2026-07-13', '2026-07-19'], ['month', '2026-07-01', '2026-07-31'],
@@ -271,7 +284,24 @@ try {
   }
   await db.exec('set role authenticated');
   await assert.rejects(db.query("select public.support_ticket_analytics('day','2026-07-15')"), /permission denied/);
+  await assert.rejects(db.query("select public.support_ticket_performance('day','2026-07-15')"), /permission denied/);
+  await assert.rejects(db.query('select public.support_contact_history($1,0,true)', [untouched]), /permission denied/);
   await db.exec('reset role');
+  const historyPath = `/staff/requests/${untouched}/history`;
+  assert.equal((await request(historyPath)).status, 401);
+  assert.equal((await request(historyPath, { actor: noAccessStaff })).status, 403);
+  const otherAccountTicket = randomUUID();
+  await db.query(`insert into contact_requests(id,user_id,email,subject,message)
+    values ($1,$2,'test@example.test','Other account','Unrelated conversation')`, [otherAccountTicket, userB]);
+  const contact = randomUUID(), phoneLog = randomUUID();
+  await db.query(`insert into crm_email_contacts(id,email) values ($1,'test@example.test')`, [contact]);
+  await db.query(`insert into crm_communications(id,email_contact_id,direction,channel,body)
+    values ($1,$2,'inbound','phone','Previous phone call')`, [phoneLog, contact]);
+  const history = await json(historyPath, { actor: staffId });
+  assert.deepEqual(history.entries.map((entry: any) => entry.body), ['Sent reply', 'Assigned support request']);
+  assert.equal(history.hasMore, false);
+  const adminHistory = await json(historyPath, { actor: adminId });
+  assert.ok(adminHistory.entries.some((entry: any) => entry.id === phoneLog));
   // Exercise the real office notification transport against fake Microsoft Graph endpoints.
   const mailEnv={M365_MAIL_CLIENT_ID:'fixture-client',M365_MAIL_TENANT_ID:'fixture-tenant',M365_MAIL_REFRESH_TOKEN:'fixture-refresh',M365_MAIL_COOKIE_KEY:'a'.repeat(64),M365_MAIL_MAILBOX_ID:'cs@q-ai.online',APP_URL:'https://www.q-ai.online'};
   const previousEnv=Object.fromEntries(Object.keys(mailEnv).map(key=>[key,process.env[key]]));

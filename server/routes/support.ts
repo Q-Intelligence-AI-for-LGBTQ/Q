@@ -185,17 +185,23 @@ export function createSupportRouter(deps: Dependencies) {
       return res.status(400).json({ error: 'Choose a valid reporting date.' });
     }
     const db = res.locals.db;
-    const { data, error } = await db.rpc('support_ticket_analytics', { p_period: period, p_date: date });
+    const { data, error } = await db.rpc('support_ticket_performance', { p_period: period, p_date: date });
     if (error) return failure(res, error);
-    const agents = await Promise.all(data.agents.map(async ({ id, role, preferred_name, ...counts }: {
+    const { completionsByAgent, ...report } = data;
+    const completions = new Map<string, number>(completionsByAgent.map((agent: any) => [agent.id, agent.completed]));
+    const allAgents = [...report.agents, ...completionsByAgent.filter((agent: any) =>
+      !report.agents.some((existing: any) => existing.id === agent.id)).map((agent: any) =>
+      ({ ...agent, tickets: 0, replies: 0, assignedUnanswered: 0 }))];
+    const agents = await Promise.all(allAgents.map(async ({ id, role, preferred_name, ...counts }: {
       id: string | null; role: string | null; preferred_name: string | null;
       tickets: number; replies: number; assignedUnanswered: number;
     }) => ({
       id,
       name: id ? await staffIdentityName(db, { id, role: role || '', preferred_name }) : 'Unknown agent',
       ...counts,
+      completed: id ? completions.get(id) ?? 0 : 0,
     })));
-    return res.json({ ...data, agents });
+    return res.json({ ...report, agents });
   }));
   router.get('/staff/assignees', asyncHandler(async (_req, res) => {
     const { data, error } = await res.locals.db.from('profiles').select('id,role,staff_permissions,preferred_name').in('role', ['staff','partner_admin','social_media_manager']);
@@ -226,6 +232,21 @@ export function createSupportRouter(deps: Dependencies) {
     if (error) return failure(res,error); return res.json(data || []);
   }));
   router.get('/staff/requests/:id', asyncHandler(async (req, res) => { const found = await ticket(req, res, true); if (found) return conversation(res, found.request, true); }));
+  router.get('/staff/requests/:id/history', asyncHandler(async (req, res) => {
+    const { offset = '0' } = req.query;
+    if (typeof offset !== 'string' || !/^\d{1,8}$/.test(offset)) {
+      return res.status(400).json({ error: 'Invalid history page.' });
+    }
+    const found = await ticket(req, res, true);
+    if (!found) return;
+    const staff = res.locals.staff;
+    const { data, error } = await res.locals.db.rpc('support_contact_history', {
+      p_request_id: found.request.id, p_offset: Number(offset),
+      p_include_crm: staff.role === 'partner_admin' || !staff.permissions.length || staff.permissions.includes('crm.read'),
+    });
+    if (error) return failure(res, error);
+    return res.json(data);
+  }));
   router.post('/staff/requests/:id/messages', asyncHandler(async (req, res) => {
     const found = await ticket(req,res,true); if (!found) return;
     if (found.request.email_message_id && req.body.internal !== true) return res.status(409).json({ error: 'Use the email reply editor in this ticket to send a formatted, brand-checked reply.' });

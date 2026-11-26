@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useCrmDraftState } from '../hooks/useCrmDraftState';
 import SupportAttachments from './SupportAttachments';
 import TicketEmail from './TicketEmail';
+import TicketContactHistory from './TicketContactHistory';
 import { defaultTemplates, type ReplyTemplate } from '../data/supportReplyTemplates';
 import { supportApi } from '../services/support';
 import { supportCategories, supportStatuses, supportStatusLabels, type SupportConversation, type SupportRequest } from '../shared/support';
@@ -287,6 +288,7 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
         </div>)}
         </div>
       </ConversationHistory>
+      {staff && <TicketContactHistory key={detail.request.id} ticketId={detail.request.id} busy={busy} onOpenTicket={id => setSelected(id)} />}
       {staff&&detail.request.user_id&&<a href={`/crm?customer=${detail.request.user_id}`} className="inline-block text-sm text-violet-300 underline">Open customer 360 record</a>}
       {emailTicket && <TicketEmail key={`email:${detail.request.id}`} ticket={detail.request} replyTemplates={[...defaultTemplates, ...customTemplates]} internalNote={{ form: replyForm, busy }} actionsHost={emailActionsHost} onSent={() => { void loadDetail(selected); void load(); }} />}
       <SupportAttachments key={`attachments:${detail.request.id}`} requestId={detail.request.id} staff={staff} guest={guest} disabled={busy} onBusy={setBusy} />
