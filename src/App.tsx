@@ -62,6 +62,8 @@ const SupportAccessPage = lazy(() => import('./components/SupportAccessPage'));
 const HelpCentrePage = lazy(() => import('./components/HelpCentrePage'));
 const RoadmapPage = lazy(() => import('./components/RoadmapPage'));
 const AdminPanel = lazy(() => import('./components/AdminPanel').then(({ AdminPanel }) => ({ default: AdminPanel })));
+const OutreachWorkspace = lazy(() => import('./components/outreach/Workspace'));
+const OutreachPage = lazy(() => import('./components/outreach/Workspace').then(m=>({default:m.OutreachPage})));
 const CommsPortal = lazy(() => import('./components/CommsPortal'));
 const OnlineUsersPage = lazy(() => import('./components/OnlineUsersPage'));
 const CustomerArchivePage = lazy(() => import('./components/CustomerArchivePage'));
@@ -129,6 +131,7 @@ export default function App() {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isSubscriptionOpen, setIsSubscriptionOpen] = useState(false);
   const [canAccessCrm, setCanAccessCrm] = useState(false);
+  const [crmRole,setCrmRole] = useState('');
   const [crmAdminId, setCrmAdminId] = useState<string | null>(null);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
   const [crmAccessChecked, setCrmAccessChecked] = useState(false);
@@ -264,7 +267,7 @@ export default function App() {
         }
         if (!response.ok) throw new Error('Not authorised for CRM access.');
         const staff = await response.json();
-        const allowed = staff.role === 'staff' || staff.role === 'partner_admin' || staff.role === 'social_media_manager';
+        const allowed = staff.role === 'staff' || staff.role === 'partner_admin' || staff.role === 'social_media_manager' || staff.role === 'outreach';
         if (cancelled) return;
         if (previewSignInUserId) {
           if (!allowed || currentUser.id !== previewSignInUserId || staff.user?.id !== previewSignInUserId) {
@@ -279,6 +282,7 @@ export default function App() {
         }
         if (microsoftSsoPending) window.sessionStorage.removeItem(crmMicrosoftSsoPendingKey);
         window.sessionStorage.removeItem(crmMicrosoftSsoDeniedKey);
+        setCrmRole(staff.role);
         setCanAccessCrm(allowed);
         setCrmAdminId(staff.role === 'partner_admin' ? currentUser.id : null);
         setCrmAccessChecked(true);
@@ -485,11 +489,12 @@ export default function App() {
     if (!canAccessCrm) {
       return <><StatusPageButton /><CrmAccessPage onUserSignedIn={(user) => { selectStorageAccount(user.id); setCurrentUser(user); }} /></>;
     }
+    if(crmRole==='outreach')return <div className="q-scroll-page bg-slate-950"><CrmDraftProvider key={currentUser.id} userId={currentUser.id}><Suspense fallback={<LoadingView label="Loading Outreach..."/>}><OutreachWorkspace onSignOut={handleSignOut}/></Suspense></CrmDraftProvider></div>;
     return (
       <div className="q-scroll-page bg-slate-950 text-slate-100">
         <StatusPageButton />
         <CrmDraftProvider key={currentUser.id} userId={currentUser.id}><CrmNotifications userId={currentUser.id} /><Suspense fallback={<LoadingView label="Loading CRM..." />}>
-          <CrmWorkspace onPreview={startPreview} view={isChatRoute?'chat':isOnlineUsersRoute?'online':isCommsRoute?'communications':crmView} onSignOut={handleSignOut}>{isChatRoute ? <StaffChat /> : isOnlineUsersRoute ? <OnlineUsersPage onSignOut={handleSignOut} /> : isCommsRoute ? <CommsPortal onSignOut={handleSignOut} canBulkEdit={crmAdminId === currentUser.id} /> : crmView === 'contacts' ? <CrmContacts /> : crmView === 'customer-archive' ? <CustomerArchivePage /> : crmView === 'audit-log' ? <AdminAuditLogPage /> : <AdminPanel view={crmView} adminMode={isAdminFunctionsRoute} onClose={() => window.location.assign('/app')} onPreview={startPreview} enabled={launchEnabled} onToggle={setLaunchEnabled} onSignOut={handleSignOut} />}</CrmWorkspace>
+          <CrmWorkspace onPreview={startPreview} view={isChatRoute?'chat':isOnlineUsersRoute?'online':isCommsRoute?'communications':crmView} onSignOut={handleSignOut}>{crmView === 'community-outreach' || crmView === 'university-outreach' ? <OutreachPage scope={crmView==='community-outreach'?'community':'university'}/> : isChatRoute ? <StaffChat /> : isOnlineUsersRoute ? <OnlineUsersPage onSignOut={handleSignOut} /> : isCommsRoute ? <CommsPortal onSignOut={handleSignOut} canBulkEdit={crmAdminId === currentUser.id} /> : crmView === 'contacts' ? <CrmContacts /> : crmView === 'customer-archive' ? <CustomerArchivePage /> : crmView === 'audit-log' ? <AdminAuditLogPage /> : <AdminPanel view={crmView} adminMode={isAdminFunctionsRoute} onClose={() => window.location.assign('/app')} onPreview={startPreview} enabled={launchEnabled} onToggle={setLaunchEnabled} onSignOut={handleSignOut} />}</CrmWorkspace>
         </Suspense></CrmDraftProvider>
       </div>
     );
@@ -549,7 +554,7 @@ export default function App() {
         {/* Main Content Viewport */}
         <main className="min-w-0 flex-1 p-3 pb-5 sm:p-5 lg:p-6">
           <Suspense fallback={<LoadingView />}>
-            {isAdminPanelOpen && canAccessCrm && <CrmDraftProvider key={currentUser.id} userId={currentUser.id}><CrmNotifications userId={currentUser.id} /><CrmWorkspace onPreview={startPreview} onSignOut={handleSignOut} onBack={()=>setIsAdminPanelOpen(false)}><AdminPanel onPreview={startPreview} enabled={launchEnabled} onToggle={setLaunchEnabled} onClose={() => setIsAdminPanelOpen(false)} onSignOut={handleSignOut} /></CrmWorkspace></CrmDraftProvider>}
+            {isAdminPanelOpen && canAccessCrm && crmRole!=='outreach' && <CrmDraftProvider key={currentUser.id} userId={currentUser.id}><CrmNotifications userId={currentUser.id} /><CrmWorkspace onPreview={startPreview} onSignOut={handleSignOut} onBack={()=>setIsAdminPanelOpen(false)}><AdminPanel onPreview={startPreview} enabled={launchEnabled} onToggle={setLaunchEnabled} onClose={() => setIsAdminPanelOpen(false)} onSignOut={handleSignOut} /></CrmWorkspace></CrmDraftProvider>}
             {!isAdminPanelOpen && activeTab === 'chat' && <QAssistantView userId={currentUser.id} onOpenReflection={() => setActiveTab('journal')} onOpenCrisis={(country) => { setCrisisCountry(country); setIsCrisisOpen(true); }} onOpenSubscription={() => setIsSubscriptionOpen(true)} />}
             {!isAdminPanelOpen && activeTab === 'guides' && <><GuidedProgrammes onCourseOpenChange={handleProgrammeCourseOpenChange} />{!isProgrammeCourseOpen && <LifeGuidesView />}</>}
             {!isAdminPanelOpen && activeTab === 'stories' && <LivedExperiencesView userId={currentUser.id} />}

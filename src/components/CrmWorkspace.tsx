@@ -6,6 +6,8 @@ import { type CrmEmailSignature } from '../services/crmEmailSignature';
 import CrmEmailSignatureSetup from './CrmEmailSignatureSetup';
 
 export const crmViews: Record<string, { title: string; description: string; admin?: boolean }> = {
+  'community-outreach': {title:'Community Outreach',description:'Community engagement, activity and relationships.'},
+  'university-outreach': {title:'University Outreach',description:'University relationships, societies and partnerships.'},
   customers: { title: 'Customers', description: 'Customer records, account access and communication history.' },
   contacts: { title: 'Contacts', description: 'People who emailed Customer Service and have yet to sign up for Q Intelligence.' },
   review: { title: 'Content review', description: 'Review customer contributions before publication.' },
@@ -58,7 +60,7 @@ export default function CrmWorkspace({ children, view = 'customers', onSignOut, 
   const allowed = role === 'staff' || publisher;
   const info = crmViews[view];
   const canReadContacts = admin || (role === 'staff' && (!permissions.length || permissions.includes('support.read')));
-  const links = [['customers', 'Customers', Users, '/crm'], ['communications', 'Communications', Mail, '/crm/comms'], ['chat', 'Team chat', MessageCircle, '/crm/chat'], ['online', 'Online users', Radio, '/crm/online'], ['review', 'Content review', FileText, '/crm?view=review'], ['guides', 'Life Guides', BookOpen, '/crm?view=guides'], ['access', 'Account support', KeyRound, '/crm?view=access']] as const;
+  const links = [['customers', 'Customers', Users, '/crm'], ['community-outreach', 'Community Outreach', Users, '/crm?view=community-outreach'], ['university-outreach', 'University Outreach', BookOpen, '/crm?view=university-outreach'], ['communications', 'Communications', Mail, '/crm/comms'], ['chat', 'Team chat', MessageCircle, '/crm/chat'], ['online', 'Online users', Radio, '/crm/online'], ['review', 'Content review', FileText, '/crm?view=review'], ['guides', 'Life Guides', BookOpen, '/crm?view=guides'], ['access', 'Account support', KeyRound, '/crm?view=access']] as const;
   const adminLinks = [['publishing', 'Publishing', Newspaper], ['competition', 'Competition', Trophy], ['products', 'Products', Package], ['team', 'Team access', UserCog], ['customer-archive', 'Customer archive', Archive], ['audit-log', 'Audit log', ClipboardList], ['integrations', 'Integrations', LinkIcon], ['it-hub', 'IT Hub', Activity], ['vercel-logs', 'Vercel logs', ScrollText], ['settings', 'Site settings', Settings]] as const;
   const nav = (id: string, label: string, Icon: typeof Users, href: string) => <a key={id} href={href} aria-current={view === id ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-lg border-l-2 px-3 py-3 text-sm ${view === id ? 'border-violet-500 bg-violet-500/15 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'}`}><Icon className="h-5 w-5 shrink-0" />{label}</a>;
 

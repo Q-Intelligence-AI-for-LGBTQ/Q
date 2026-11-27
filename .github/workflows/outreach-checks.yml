@@ -1,0 +1,25 @@
+name: Outreach checks
+on:
+  pull_request:
+    paths: ['server/outreach/**', 'src/components/outreach/**', 'src/shared/outreach/**', 'scripts/*outreach*', 'supabase/migrations/*outreach*', 'server/app.ts', 'server/routes/admin.ts', 'src/App.tsx', 'src/components/CrmWorkspace.tsx', 'src/components/AdminPanel.tsx']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  outreach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: node --import tsx --test scripts/check-outreach.test.tsx scripts/check-outreach-api.test.ts
+      - run: npx playwright install --with-deps chromium
+      - run: node --import tsx --test scripts/check-outreach-browser.test.tsx
+      - run: node --import tsx scripts/check-staff-permissions.ts
+      - run: node --import tsx scripts/check-comms.ts
+      - run: npm run build
