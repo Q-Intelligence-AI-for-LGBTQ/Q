@@ -1,8 +1,8 @@
 import express from 'express';
+import 'dotenv/config';
 import {createOutreachBoundary} from './outreach/access.js';
 import {createOutreachRouter,createOutreachAutomationRouter} from './outreach/router.js';
 import {outreachCommunicationsRouter} from './outreach/communications.js';
-import 'dotenv/config';
 import path from 'path';
 import { randomUUID } from 'node:crypto';
 import { billingRouter } from './routes/billing.js';
