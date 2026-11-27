@@ -1,0 +1,26 @@
+name: Outreach daily alerts
+on:
+  schedule:
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: outreach-alerts
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate outreach conditions
+        env:
+          OUTREACH_URL: ${{ secrets.OUTREACH_AUTOMATION_URL }}
+          OUTREACH_TOKEN: ${{ secrets.OUTREACH_AUTOMATION_TOKEN }}
+        run: |
+          if [ -z "$OUTREACH_URL" ] || [ -z "$OUTREACH_TOKEN" ]; then
+            echo 'Outreach scheduling is not configured.'
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 120 --request POST \
+            --header "Authorization: Bearer $OUTREACH_TOKEN" \
+            --header 'Content-Type: application/json' --data '{}' "$OUTREACH_URL"

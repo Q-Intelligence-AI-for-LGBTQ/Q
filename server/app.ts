@@ -1,4 +1,7 @@
 import express from 'express';
+import {createOutreachBoundary} from './outreach/access.js';
+import {createOutreachRouter,createOutreachAutomationRouter} from './outreach/router.js';
+import {outreachCommunicationsRouter} from './outreach/communications.js';
 import 'dotenv/config';
 import path from 'path';
 import { randomUUID } from 'node:crypto';
@@ -209,6 +212,10 @@ app.get('/api/health/supabase', async (_req, res) => {
   return res.status(supabase.status === 'ok' ? 200 : 503).json(supabase);
 });
 
+app.use('/api',createOutreachBoundary({db:getServiceSupabase}));
+app.use('/api/outreach',createOutreachRouter());
+app.use('/api/internal/outreach-automation',createOutreachAutomationRouter());
+app.use('/api/comms',outreachCommunicationsRouter);
 app.use(['/api/billing'], billingRouter);
 app.use('/api/comms', commsRouter);
 app.use('/api/internal/email-ticket-sync', emailTicketSyncRouter);
