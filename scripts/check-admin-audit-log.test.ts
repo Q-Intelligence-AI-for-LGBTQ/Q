@@ -23,9 +23,22 @@ test('admin audit log interleaves CRM and security activity without losing entri
   const authUser = { id: actor, email: 'admin@example.com', aud: 'authenticated', role: 'authenticated' };
   upstream.get('/auth/v1/user', (_req, res) => res.json(authUser));
   upstream.get('/auth/v1/admin/users/:id', (_req, res) => res.json(authUser));
-  upstream.get('/rest/v1/profiles', (_req, res) => res.json([{ role }]));
+  upstream.get('/rest/v1/profiles', (req, res) => {
+    if (req.query.select === 'id') {
+      assert.match(String(req.query.role), /staff.*partner_admin.*outreach/);
+      return res.json([{ id: actor }]);
+    }
+    res.json([{ role }]);
+  });
   upstream.get('/rest/v1/security_events', (req, res) => {
     const cursor = req.query.or;
+    if (req.query.limit === '100') {
+      return res.json([
+        ...securityRows,
+        { ...securityRows[0], id: id(4), occurred_at: timestamp('123454'), actor_id: null, metadata: { visitorId: id(5) } },
+        { ...securityRows[0], id: id(5), occurred_at: timestamp('123453'), actor_id: subject },
+      ]);
+    }
     const rows = cursor === undefined ? securityRows : securityRows.slice(1);
     if (cursor !== undefined) {
       assert.equal(cursor, `(occurred_at.lt.${crmRow.created_at},and(occurred_at.eq.${crmRow.created_at},id.lt.${crmRow.id}))`);
@@ -76,6 +89,19 @@ test('admin audit log interleaves CRM and security activity without losing entri
     const next = await fetch(`${url}?${cursor}`, { headers });
     assert.equal(next.status, 200);
     assert.deepEqual((await next.json()).events.map((event) => event.id), [id(3)]);
+
+    const staff = await fetch(`${url}?audience=staff&limit=2`, { headers });
+    assert.equal(staff.status, 200);
+    const staffPage = await staff.json();
+    assert.deepEqual(staffPage.events.map((event) => event.id), [id(2), id(1)]);
+    assert.deepEqual(staffPage.nextCursor, { occurred_at: crmRow.created_at, id: crmRow.id });
+
+    const customers = await fetch(`${url}?audience=customers`, { headers });
+    assert.equal(customers.status, 200);
+    const customerPage = await customers.json();
+    assert.deepEqual(customerPage.events.map((event) => event.id), [id(4), id(5)]);
+    assert.equal(customerPage.events[0].actor_email, null);
+    assert.equal(customerPage.nextCursor, null);
   } finally {
     await Promise.all([provider, server].map((listener) => new Promise<void>((resolve) => listener.close(() => resolve()))));
   }
