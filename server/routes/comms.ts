@@ -154,15 +154,20 @@ export function createCommsRouter(dependencies: Dependencies) {
     const staff = res.locals.mailStaff;
     if (staff.role !== 'partner_admin' && staff.permissions?.length && !staff.permissions.includes('support.read')) throw new MailError(403, 'Support read access is required.');
     if (!isUuid(req.params.id)) throw new MailError(400, 'Invalid ticket.');
-    if (staff.role !== 'partner_admin') {
-      const ticket = await staff.serviceSupabase.from('contact_requests').select('id')
-        .eq('id', req.params.id).eq('assigned_to', staff.identity.user.id).maybeSingle();
-      if (ticket.error) throw new MailError(503, 'Unable to verify email ticket.');
-      if (!ticket.data) throw new MailError(404, 'Support request not found.');
-    }
-    const { data, error } = await staff.serviceSupabase.from('crm_communications').select('id,direction,status,subject,created_at,actor_id,metadata').eq('contact_request_id', req.params.id).order('created_at');
+    const offset = Number(req.query.offset ?? 0);
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000) throw new MailError(400, 'Invalid email history page.');
+    const assignee = staff.role === 'partner_admin' ? null : staff.identity.user.id;
+    let ticket = staff.serviceSupabase.from('contact_requests').select('id').eq('id', req.params.id);
+    if (assignee) ticket = ticket.eq('assigned_to', assignee);
+    const found = await ticket.maybeSingle();
+    if (found.error) throw new MailError(503, 'Unable to verify email ticket.');
+    if (!found.data) throw new MailError(404, 'Support request not found.');
+
+    const { data, error } = await staff.serviceSupabase.rpc('ticket_email_conversation', {
+      p_ticket: req.params.id, p_assignee: assignee, p_offset: offset,
+    });
     if (error) throw new MailError(503, 'Email history is temporarily unavailable.');
-    return res.json({ communications: data || [] });
+    return res.json({ communications: (data || []).slice(0, 20), hasMore: (data || []).length > 20 });
   }));
   router.post('/tickets/sync', asyncHandler(async(req,res)=>{
     const staff=res.locals.mailStaff;if(staff.role!=='partner_admin'&&staff.permissions?.length&&!staff.permissions.includes('support.write'))return res.status(403).json({error:'Support write access is required to sync email tickets.'});
@@ -339,7 +344,7 @@ export function createCommsRouter(dependencies: Dependencies) {
     let warning: string | undefined;
     if (!draft && ticket) {
       try {
-      const logged = await staff.serviceSupabase.from('crm_communications').insert({ user_id: ticket.user_id, email_contact_id: ticket.email_contact_id, contact_request_id: ticket.id, direction: 'outbound', channel: 'email', status: 'sent', sender_email: mailbox, recipient_email: payload.toAddress, subject: subject.slice(0,160), body: 'Email reply sent through Microsoft 365. Content remains in the mailbox.', actor_id: staff.identity.user.id, external_source: 'microsoft365_office', external_id: sent?.messageId ? `${account}:${sent.messageId}` : null, metadata: { accountId: account, messageId: sent?.messageId, brandChecked: !approvedTemplate, approvedTemplate } });
+      const logged = await staff.serviceSupabase.from('crm_communications').insert({ user_id: ticket.user_id, email_contact_id: ticket.email_contact_id, contact_request_id: ticket.id, direction: 'outbound', channel: 'email', status: 'sent', sender_email: mailbox, recipient_email: payload.toAddress, subject: subject.slice(0,160), body: 'Email reply sent through Microsoft 365. Content remains in the mailbox.', actor_id: staff.identity.user.id, external_source: 'microsoft365_office', external_id: sent?.messageId ? `${account}:${sent.messageId}` : null, metadata: { accountId: account, messageId: sent?.messageId, folderId: sent?.folderId, brandChecked: !approvedTemplate, approvedTemplate } });
       const updated = await staff.serviceSupabase.from('contact_requests').update({ status: 'waiting_for_user', updated_at: new Date().toISOString() }).eq('id', ticket.id);
       if (logged.error || updated.error) warning = 'Email sent. CRM history could not be fully updated; refresh email sync. Do not resend.';
       } catch { warning = 'Email sent. CRM history could not be fully updated; refresh email sync. Do not resend.'; }

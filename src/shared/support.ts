@@ -1,7 +1,7 @@
-export const supportStatuses = ['new', 'in_progress', 'waiting_for_user', 'resolved', 'closed'] as const;
+export const supportStatuses = ['new', 'in_progress', 'waiting_for_user', 'staff_to_action', 'resolved', 'closed'] as const;
 export type SupportStatus = typeof supportStatuses[number];
 export const supportCategories = ['general', 'account', 'billing', 'privacy', 'technical', 'feedback'] as const;
-export const supportStatusLabels: Record<SupportStatus, string> = { new: 'New', in_progress: 'In progress', waiting_for_user: 'Waiting for you', resolved: 'Resolved', closed: 'Closed' };
+export const supportStatusLabels: Record<SupportStatus, string> = { new: 'New', in_progress: 'In progress', waiting_for_user: 'Waiting for you', staff_to_action: 'Staff to action', resolved: 'Resolved', closed: 'Closed' };
 export interface SupportRequest {
   id: string; name: string | null; email?: string; category: string; subject: string; message: string;
   status: SupportStatus; user_id?: string | null; assigned_to?: string | null;

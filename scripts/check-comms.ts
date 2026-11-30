@@ -57,7 +57,14 @@ const contactHistory = [
 ];
 const ticketId = '00000000-0000-4000-8000-000000000003';
 const ticket = { id: ticketId, subject: 'Email: Help', email: 'visitor@example.test', email_account_id: '1', email_message_id: 'original', assigned_to: owner };
-const savedCommunications: { metadata: { brandChecked: boolean; approvedTemplate: boolean } }[] = [];
+const savedCommunications: { metadata: { brandChecked: boolean; approvedTemplate: boolean; folderId?: string } }[] = [];
+async function communicationsRpc(name: string, args: unknown) {
+  if (name === 'ticket_email_conversation') {
+    assert.deepEqual(args, { p_ticket: ticketId, p_assignee: owner, p_offset: 20 });
+    return { data: Array.from({ length: 21 }, (_, index) => ({ id: `email-${index}` })), error: null };
+  }
+  return { error: null };
+}
 function contactQuery(table: string) {
   if (table === 'contact_requests') {
     let visible = true;
@@ -92,7 +99,7 @@ function contactQuery(table: string) {
 const authoriseStaff = (async (req:any,res:any) => {
   if(!req.headers.authorization) {res.status(401).json({error:'Authentication required'});return null;}
   if(!['Bearer staff','Bearer admin','Bearer limited'].includes(req.headers.authorization)) {res.status(403).json({error:'Staff required'});return null;}
-  return {identity:{user:{id:owner,user_metadata:{crm_email_signature:hasSignature?signature:null}}},role:'staff',permissions:req.headers.authorization==='Bearer limited'?['support.read']:[],serviceSupabase:{from:contactQuery,rpc:async()=>({error:null}),auth:{admin:{listUsers:async()=>({data:{users:[{id:target,email:'Visitor@example.test'}]},error:null}),getUserById:async(id:string)=>({data:{user:id===target?{id:target,email:'visitor@example.test'}:null}})}}}};
+  return {identity:{user:{id:owner,user_metadata:{crm_email_signature:hasSignature?signature:null}}},role:'staff',permissions:req.headers.authorization==='Bearer limited'?['support.read']:[],serviceSupabase:{from:contactQuery,rpc:communicationsRpc,auth:{admin:{listUsers:async()=>({data:{users:[{id:target,email:'Visitor@example.test'}]},error:null}),getUserById:async(id:string)=>({data:{user:id===target?{id:target,email:'visitor@example.test'}:null}})}}}};
 }) as any;
 const app=express(); app.use(express.json({limit:'256kb'}));
 app.use('/api/comms',createCommsRouter({authoriseStaff,config:()=>configured?config:null,fetcher,reviewEmail:async()=>{
@@ -162,10 +169,18 @@ try {
   assert.equal((await request(`/tickets/${ticketId}/history`)).status, 404);
   assert.equal((await request('/accounts/1/send', post(quickReply))).status, 404);
   ticket.assigned_to = owner;
+  const historyResponse = await request(`/tickets/${ticketId}/history?offset=20`);
+  assert.equal(historyResponse.status, 200);
+  const historyPage = await historyResponse.json();
+  assert.equal(historyPage.communications.length, 20);
+  assert.equal(historyPage.hasMore, true);
   assert.equal((await request('/accounts/1/send',post({ ...quickReply, subject: 'Re: Edited' }))).status,503);
   assert.equal((await request('/accounts/1/send',post(quickReply))).status,200);
   assert.equal(savedCommunications.at(-1)?.metadata.brandChecked,false);
   assert.equal(savedCommunications.at(-1)?.metadata.approvedTemplate,true);
+  assert.equal(savedCommunications.at(-1)?.metadata.folderId, 'sentitems');
+  const replyDraftCall = calls.find(call => call.url.pathname.endsWith('/messages/original/createReply'));
+  assert.equal(new Headers(replyDraftCall?.init.headers).get('Prefer'), 'IdType="ImmutableId"');
   brandReview='pass';
   const formatted='<div style="text-align:center;font-family:Comic Sans MS;font-size:24px"><b>Thank you</b> <i>for</i> <u>contacting Q</u><script>alert(1)</script></div>';
   assert.equal((await request('/accounts/1/send',post({...payload,content:formatted,contentFormat:'html'}))).status,200);

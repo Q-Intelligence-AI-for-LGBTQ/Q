@@ -126,7 +126,7 @@ export default function CrmNotifications({userId}: {userId: string}){
     }
     const {assignments: rows}: {assignments: TicketAssignment[]} = await response.json();
     if (controller.signal.aborted) return;
-    setAssignments(rows.filter(row => row.status === 'new'));
+    setAssignments(rows.filter(row => row.status === 'new' || row.status === 'staff_to_action'));
     setAssignmentsLoaded(true);
     setAssignmentError('');
 
@@ -142,7 +142,9 @@ export default function CrmNotifications({userId}: {userId: string}){
      const currentIds = rows.flatMap(row => row.assignment_notification_id ? [row.assignment_notification_id] : []);
      seen = new Set([...Array.from(seen).slice(-2000), ...currentIds]);
      try { localStorage.setItem(storageKey, JSON.stringify([...seen])); } catch { /* Keep the in-memory set. */ }
-     announce(added.length === 1 ? 'You have been assigned a ticket.' : `You have been assigned ${added.length} tickets.`,
+     announce(added.length === 1
+      ? added[0].status === 'staff_to_action' ? 'A customer emailed you back.' : 'You have been assigned a ticket.'
+      : `You have ${added.length} new ticket notifications.`,
       added.length === 1 ? ticketLink(added[0].id) : '/crm?notifications=open');
     };
     if (navigator.locks) await navigator.locks.request(storageKey, notify);
@@ -205,11 +207,11 @@ export default function CrmNotifications({userId}: {userId: string}){
      {assignments.length > 0 ? <ul className="max-h-72 divide-y divide-slate-800 overflow-y-auto">
       {assignments.map(ticket => <li key={ticket.id}>
        <a href={ticketLink(ticket.id)} className="block rounded-lg px-3 py-2 hover:bg-white/10">
-        <span className="block font-semibold">You have been assigned a ticket</span>
+        <span className="block font-semibold">{ticket.status === 'staff_to_action' ? 'Staff to action � Customer follow-up' : 'You have been assigned a ticket'}</span>
         <span className="block break-words text-slate-300">{ticket.subject}</span>
        </a>
       </li>)}
-     </ul> : !assignmentError && <p className="text-slate-400">{assignmentsLoaded ? 'No assigned tickets with New status.' : 'Loading ticket notifications…'}</p>}
+     </ul> : !assignmentError && <p className="text-slate-400">{assignmentsLoaded ? 'No assigned tickets awaiting action.' : 'Loading ticket notifications…'}</p>}
     </div>
    </details>
   </section>
