@@ -5,7 +5,7 @@ export type PresenceAccess = { user_id: string; role: OnlineRole; ticket: string
 
 export function onlineRole(role: string): OnlineRole | null {
   if (role === 'user' || role === 'beta_tester') return 'customer';
-  if (role === 'staff') return 'staff';
+  if (role === 'staff' || role === 'cs_manager') return 'staff';
   if (role === 'partner_admin') return 'admin';
   return null;
 }

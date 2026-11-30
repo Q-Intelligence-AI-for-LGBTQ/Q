@@ -1,3 +1,4 @@
+import { canManageSupportTickets } from '../../src/shared/crmRoles.js';
 import express from 'express';
 import { requireStaff } from './admin.js';
 import { asyncHandler } from '../middleware.js';
@@ -39,7 +40,7 @@ export function createCrmNotificationsRouter(authorise: typeof requireStaff = re
     ].filter(source => can(source.capability));
     const results = await Promise.all(sources.map(async source => {
       let query = staff.serviceSupabase.from(source.table).select('created_at');
-      if (source.key === 'ticket' && staff.role !== 'partner_admin') query = query.eq('assigned_to', staff.identity.user.id);
+      if (source.key === 'ticket' && !canManageSupportTickets(staff.role)) query = query.eq('assigned_to', staff.identity.user.id);
       const {data,error} = await query.order('created_at',{ascending:false}).limit(1);
       return {key:source.key, time:error?undefined:data?.[0]?.created_at || null, unavailable:!!error};
     }));

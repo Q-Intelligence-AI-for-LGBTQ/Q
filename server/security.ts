@@ -138,7 +138,7 @@ export function createAdminSecurityMiddleware(getServiceDb: () => any) {
     const permissions = new Set<string>(profile?.staff_permissions ?? []);
     const socialDefaults = new Set<string>(['crm.read', 'crm.sensitive', 'publishing']);
     const socialNoteWrite = profile?.role === 'social_media_manager' && request.method === 'POST' && /^\/crm\/users\/[^/]+\/notes$/.test(request.path);
-    const allowed = !error && (profile?.role === 'partner_admin' || (profile?.role === 'staff' && (permissions.size ? permissions.has(capability) : STAFF_DEFAULTS.has(capability))) || (profile?.role === 'social_media_manager' && (socialDefaults.has(capability) || socialNoteWrite)));
+    const allowed = !error && (profile?.role === 'partner_admin' || (profile?.role === 'staff' && (permissions.size ? permissions.has(capability) : STAFF_DEFAULTS.has(capability))) || (profile?.role === 'cs_manager' && STAFF_DEFAULTS.has(capability)) || (profile?.role === 'social_media_manager' && (socialDefaults.has(capability) || socialNoteWrite)));
     if (!allowed) {
       await writeSecurityEvent(db, request, { actorId: identity.user.id, action: capability, outcome: 'denied' });
       return response.status(403).json({ error: 'This staff permission is required.' });

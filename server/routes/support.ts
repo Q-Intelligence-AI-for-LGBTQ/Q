@@ -1,3 +1,4 @@
+import { canManageSupportTickets } from '../../src/shared/crmRoles.js';
 import express from 'express';
 import {attachmentColumns,attachmentType,supportAttachmentLimit,cleanupSupportFiles} from '../supportAttachments.js';
 import { createHash, randomBytes } from 'node:crypto';
@@ -28,6 +29,8 @@ export function createSupportRouter(deps: Dependencies) {
     const message = String(error?.message || '');
     if (message.includes('SUPPORT_ASSIGNEE_INVALID')) return res.status(400).json({ error: 'Choose a staff member with support access.' });
     if (message.includes('SUPPORT_NOT_FOUND')) return res.status(404).json({ error: 'Support request not found.' });
+    if (message.includes('SUPPORT_NO_CS_MANAGER')) return res.status(409).json({ error: 'No CS Manager is configured. Ask an Admin to assign the role.' });
+    if (message.includes('SUPPORT_ESCALATION_UNAVAILABLE')) return res.status(409).json({ error: 'Only active tickets currently assigned to you can be escalated.' });
     if (message.includes('SUPPORT_CONFLICT')) return res.status(409).json({ error: 'This submission identifier was already used. Refresh the conversation before trying again.' });
     if (message.includes('SUPPORT_FORBIDDEN')) return res.status(403).json({ error: 'This support action is not allowed.' });
     if (message.includes('SUPPORT_INVALID')) return res.status(400).json({ error: 'Check the support request details.' });
@@ -56,7 +59,7 @@ export function createSupportRouter(deps: Dependencies) {
     const actor = staff ? null : await viewer(req, res); if (!staff && !actor) return null;
     let query = res.locals.db.from('contact_requests').select(staff ? '*' : publicColumns).eq('id', req.params.id);
     if (actor) query = owned(query, actor);
-    if (staff && res.locals.staff.role !== 'partner_admin') {
+    if (staff && !canManageSupportTickets(res.locals.staff.role)) {
       query = query.eq('assigned_to', res.locals.staff.identity.user.id);
     }
     const { data, error } = await query.maybeSingle();
@@ -177,7 +180,7 @@ export function createSupportRouter(deps: Dependencies) {
   }));
   router.use('/staff', asyncHandler(async (req, res, next) => { const staff = await staffAccess(req, res); if (staff) { res.locals.staff = staff; next(); } }));
   router.get('/staff/analytics', asyncHandler(async (req, res) => {
-    if (res.locals.staff.role !== 'partner_admin') return res.status(403).json({ error: 'Only administrators can view ticket analytics.' });
+    if (!canManageSupportTickets(res.locals.staff.role)) return res.status(403).json({ error: 'CS Manager or Admin access is required for ticket analytics.' });
     const { period, date } = req.query;
     if ((period !== 'day' && period !== 'week' && period !== 'month') ||
         typeof date !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date)) {
@@ -207,10 +210,10 @@ export function createSupportRouter(deps: Dependencies) {
     return res.json({ ...report, agents });
   }));
   router.get('/staff/assignees', asyncHandler(async (_req, res) => {
-    const { data, error } = await res.locals.db.from('profiles').select('id,role,staff_permissions,preferred_name').in('role', ['staff','partner_admin','social_media_manager']);
+    const { data, error } = await res.locals.db.from('profiles').select('id,role,staff_permissions,preferred_name').in('role', ['staff','cs_manager','partner_admin','social_media_manager']);
     if (error) return failure(res, error);
     // No private profile context or personal mailbox information is returned.
-    const eligible = (data || []).filter((profile: any) => profile.role === 'partner_admin' || !profile.staff_permissions?.length || profile.staff_permissions.includes('support.read'));
+    const eligible = (data || []).filter((profile: any) => canManageSupportTickets(profile.role) || !profile.staff_permissions?.length || profile.staff_permissions.includes('support.read'));
     const assignees = await Promise.all(eligible.map(async (profile: any) => {
       return { id: profile.id, label: await staffIdentityName(res.locals.db, profile) };
     }));
@@ -230,7 +233,7 @@ export function createSupportRouter(deps: Dependencies) {
     }
     query = req.query.archived === 'true' ? query.not('archived_at','is',null) : query.is('archived_at',null);
     if (status) query = query.eq('status',status); if (category) query = query.eq('category',category);
-    if (assigned === 'me' || res.locals.staff.role !== 'partner_admin') query = query.eq('assigned_to',res.locals.staff.identity.user.id);
+    if (assigned === 'me' || !canManageSupportTickets(res.locals.staff.role)) query = query.eq('assigned_to',res.locals.staff.identity.user.id);
     if (assigned === 'unassigned') query = query.is('assigned_to',null);
     const { data, error } = await query.order('updated_at',{ ascending: false }).limit(200);
     if (error) return failure(res,error); return res.json(data || []);
@@ -247,7 +250,7 @@ export function createSupportRouter(deps: Dependencies) {
     const { data, error } = await res.locals.db.rpc('support_assigned_contact_history', {
       p_request_id: found.request.id, p_offset: Number(offset),
       p_include_crm: staff.role === 'partner_admin' || !staff.permissions.length || staff.permissions.includes('crm.read'),
-      p_assignee: staff.role === 'partner_admin' ? null : staff.identity.user.id,
+      p_assignee: canManageSupportTickets(staff.role) ? null : staff.identity.user.id,
     });
     if (error) return failure(res, error);
     return res.json(data);
@@ -265,11 +268,14 @@ export function createSupportRouter(deps: Dependencies) {
   }));
   router.patch('/staff/requests/bulk', asyncHandler(async (req, res) => {
     const staff = res.locals.staff;
-    if (staff.role !== 'partner_admin') return res.status(403).json({ error: 'Only administrators can edit tickets in bulk.' });
+    if (!canManageSupportTickets(staff.role)) return res.status(403).json({ error: 'CS Manager or Admin access is required to edit tickets in bulk.' });
     if (!requireExactObject(req.body, ['ids', 'action', 'status', 'assignedTo', 'priority'])) {
       return res.status(400).json({ error: 'Choose a valid bulk ticket action.' });
     }
     const { ids, action, status, assignedTo, priority } = req.body;
+    if (action === 'delete' && staff.role !== 'partner_admin') {
+      return res.status(403).json({ error: 'Admin access is required to permanently delete tickets.' });
+    }
     if (!Array.isArray(ids) || ids.length < 1 || ids.length > 200 || !ids.every(isUuid) ||
       new Set(ids.map(id => id.toLowerCase())).size !== ids.length) {
       return res.status(400).json({ error: 'Select between 1 and 200 different tickets.' });
@@ -294,13 +300,26 @@ export function createSupportRouter(deps: Dependencies) {
     }
     return res.json({ count: data });
   }));
+  router.post('/staff/requests/:id/escalate', asyncHandler(async (req, res) => {
+    const staff = res.locals.staff;
+    if (staff.role !== 'staff') return res.status(403).json({ error: 'Only Staff can escalate their assigned tickets.' });
+    if (!isUuid(req.params.id)) return res.status(400).json({ error: 'Choose a valid ticket.' });
+    const { error } = await res.locals.db.rpc('change_support_request', {
+      p_request_id: req.params.id,
+      p_actor_id: staff.identity.user.id,
+      p_staff: true,
+      p_action: 'escalation',
+    });
+    if (error) return failure(res, error);
+    return res.json({ success: true });
+  }));
   router.patch('/staff/requests/:id', asyncHandler(async (req, res) => {
     const found = await ticket(req,res,true); if (!found) return;
     if (!requireExactObject(req.body,['action','status','assignedTo','dueAt','priority']) || !['status','assignment','archive','restore','due','priority'].includes(req.body.action) ||
       (req.body.action === 'status' && !supportStatuses.includes(req.body.status)) ||
       (req.body.action === 'assignment' && req.body.assignedTo !== null && !isUuid(req.body.assignedTo))) return res.status(400).json({ error: 'Choose a valid support action.' });
-    if (req.body.action === 'assignment' && res.locals.staff.role !== 'partner_admin') {
-      return res.status(403).json({ error: 'Only administrators can change ticket assignments.' });
+    if (req.body.action === 'assignment' && !canManageSupportTickets(res.locals.staff.role)) {
+      return res.status(403).json({ error: 'CS Manager or Admin access is required to change ticket assignments.' });
     }
     if (req.body.action === 'due' || req.body.action === 'priority') {
       const date=req.body.dueAt;
@@ -311,7 +330,7 @@ export function createSupportRouter(deps: Dependencies) {
     if (req.body.action === 'assignment' && req.body.assignedTo) {
       const assignee = await res.locals.db.from('profiles').select('role,staff_permissions').eq('id',req.body.assignedTo).maybeSingle();
       if (assignee.error) return failure(res,assignee.error);
-      if (!assignee.data || !['staff','partner_admin','social_media_manager'].includes(assignee.data.role) || (assignee.data.role !== 'partner_admin' && assignee.data.staff_permissions?.length && !assignee.data.staff_permissions.includes('support.read'))) return res.status(400).json({ error: 'Choose a staff member with support access.' });
+      if (!assignee.data || !['staff','cs_manager','partner_admin','social_media_manager'].includes(assignee.data.role) || (!canManageSupportTickets(assignee.data.role) && assignee.data.staff_permissions?.length && !assignee.data.staff_permissions.includes('support.read'))) return res.status(400).json({ error: 'Choose a staff member with support access.' });
     }
     const { error } = await res.locals.db.rpc('change_support_request', { p_request_id: found.request.id, p_actor_id: res.locals.staff.identity.user.id, p_staff: true, p_action: req.body.action, p_status: req.body.status || null, p_assignee: req.body.assignedTo || null });
     if (error) return failure(res,error); return res.json({ success: true });

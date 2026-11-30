@@ -1,3 +1,4 @@
+import { canManageSupportTickets } from './shared/crmRoles';
 import CrmContacts from './components/CrmContacts';
 import CrmWorkspace, {crmViews} from './components/CrmWorkspace';
 import { CrmDraftProvider, clearCrmDrafts } from './contexts/CrmDraftContext';
@@ -131,8 +132,8 @@ export default function App() {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isSubscriptionOpen, setIsSubscriptionOpen] = useState(false);
   const [canAccessCrm, setCanAccessCrm] = useState(false);
+  const [canEscalateTickets, setCanEscalateTickets] = useState(false);
   const [crmRole,setCrmRole] = useState('');
-  const [crmAdminId, setCrmAdminId] = useState<string | null>(null);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
   const [crmAccessChecked, setCrmAccessChecked] = useState(false);
   const [isProgrammeCourseOpen, setIsProgrammeCourseOpen] = useState(false);
@@ -167,7 +168,7 @@ export default function App() {
     if (!token) throw new Error('Sign in as Staff or Admin to preview the site.');
     const response = await fetch('/api/v1/admin/me', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
     const staff = response.ok ? await response.json() : null;
-    if (!['staff', 'partner_admin'].includes(staff?.role)) throw new Error('Only Staff or Admin can preview the site.');
+    if (!['staff', 'cs_manager', 'partner_admin'].includes(staff?.role)) throw new Error('Only Staff or Admin can preview the site.');
     const { data: latest } = await supabase!.auth.getSession();
     if (latest.session?.user.id !== staff.user.id) throw new Error('Your session changed. Please try again.');
     const { error } = await supabase!.auth.signOut({ scope: 'local' });
@@ -186,7 +187,7 @@ export default function App() {
       const { data } = await supabase!.auth.getSession();
       const response = await fetch('/api/v1/admin/me', { headers: { Authorization: `Bearer ${data.session?.access_token}` }, cache: 'no-store' });
       const staff = response.ok ? await response.json() : null;
-      if (!['staff', 'partner_admin'].includes(staff?.role) || staff.user.id !== previewSignInUserId) throw new Error('Only your CRM Staff or Admin account can enter this preview.');
+      if (!['staff', 'cs_manager', 'partner_admin'].includes(staff?.role) || staff.user.id !== previewSignInUserId) throw new Error('Only your CRM Staff or Admin account can enter this preview.');
       window.sessionStorage.removeItem(previewSignInUserIdKey);
       selectStorageAccount(user.id);
       setCurrentUser(user);
@@ -267,7 +268,7 @@ export default function App() {
         }
         if (!response.ok) throw new Error('Not authorised for CRM access.');
         const staff = await response.json();
-        const allowed = staff.role === 'staff' || staff.role === 'partner_admin' || staff.role === 'social_media_manager' || staff.role === 'outreach';
+        const allowed = staff.role === 'staff' || canManageSupportTickets(staff.role) || staff.role === 'social_media_manager' || staff.role === 'outreach';
         if (cancelled) return;
         if (previewSignInUserId) {
           if (!allowed || currentUser.id !== previewSignInUserId || staff.user?.id !== previewSignInUserId) {
@@ -283,8 +284,8 @@ export default function App() {
         if (microsoftSsoPending) window.sessionStorage.removeItem(crmMicrosoftSsoPendingKey);
         window.sessionStorage.removeItem(crmMicrosoftSsoDeniedKey);
         setCrmRole(staff.role);
+        setCanEscalateTickets(staff.role === 'staff' && (!staff.permissions?.length || staff.permissions.includes('support.write')));
         setCanAccessCrm(allowed);
-        setCrmAdminId(staff.role === 'partner_admin' ? currentUser.id : null);
         setCrmAccessChecked(true);
         if (!allowed) setPreviewUserId(null);
 
@@ -494,7 +495,7 @@ export default function App() {
       <div className="q-scroll-page bg-slate-950 text-slate-100">
         <StatusPageButton />
         <CrmDraftProvider key={currentUser.id} userId={currentUser.id}><CrmNotifications userId={currentUser.id} /><Suspense fallback={<LoadingView label="Loading CRM..." />}>
-          <CrmWorkspace onPreview={startPreview} view={isChatRoute?'chat':isOnlineUsersRoute?'online':isCommsRoute?'communications':crmView} onSignOut={handleSignOut}>{crmView === 'community-outreach' || crmView === 'university-outreach' ? <OutreachPage scope={crmView==='community-outreach'?'community':'university'}/> : isChatRoute ? <StaffChat /> : isOnlineUsersRoute ? <OnlineUsersPage onSignOut={handleSignOut} /> : isCommsRoute ? <CommsPortal onSignOut={handleSignOut} canBulkEdit={crmAdminId === currentUser.id} /> : crmView === 'contacts' ? <CrmContacts /> : crmView === 'customer-archive' ? <CustomerArchivePage /> : crmView === 'audit-log' ? <AdminAuditLogPage /> : <AdminPanel view={crmView} adminMode={isAdminFunctionsRoute} onClose={() => window.location.assign('/app')} onPreview={startPreview} enabled={launchEnabled} onToggle={setLaunchEnabled} onSignOut={handleSignOut} />}</CrmWorkspace>
+          <CrmWorkspace onPreview={startPreview} view={isChatRoute?'chat':isOnlineUsersRoute?'online':isCommsRoute?'communications':crmView} onSignOut={handleSignOut}>{crmView === 'community-outreach' || crmView === 'university-outreach' ? <OutreachPage scope={crmView==='community-outreach'?'community':'university'}/> : isChatRoute ? <StaffChat /> : isOnlineUsersRoute ? <OnlineUsersPage onSignOut={handleSignOut} /> : isCommsRoute ? <CommsPortal onSignOut={handleSignOut} canBulkEdit={canManageSupportTickets(crmRole)} canDeleteTickets={crmRole === 'partner_admin'} canEscalate={canEscalateTickets} /> : crmView === 'contacts' ? <CrmContacts /> : crmView === 'customer-archive' ? <CustomerArchivePage /> : crmView === 'audit-log' ? <AdminAuditLogPage /> : <AdminPanel view={crmView} adminMode={isAdminFunctionsRoute} onClose={() => window.location.assign('/app')} onPreview={startPreview} enabled={launchEnabled} onToggle={setLaunchEnabled} onSignOut={handleSignOut} />}</CrmWorkspace>
         </Suspense></CrmDraftProvider>
       </div>
     );

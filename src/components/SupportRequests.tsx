@@ -28,7 +28,7 @@ function ticketTimestamp(value?: string | null) {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
-export default function SupportRequests({ staff = false, guest = false, canBulkEdit = false, initialRequestId = '', refreshToken=0 }: { staff?: boolean; guest?: boolean; canBulkEdit?: boolean; initialRequestId?: string;refreshToken?:number }) {
+export default function SupportRequests({ staff = false, guest = false, canBulkEdit = false, canDeleteTickets = false, canEscalate = false, initialRequestId = '', refreshToken=0 }: { staff?: boolean; guest?: boolean; canBulkEdit?: boolean; canDeleteTickets?: boolean; canEscalate?: boolean; initialRequestId?: string;refreshToken?:number }) {
   const base = staff ? '/staff/requests' : '/requests';
   const [requests, setRequests] = useState<SupportRequest[]>([]);
   const [ticketSort, setTicketSort] = useState<{ label: string; direction: TicketSortDirection } | null>(null);
@@ -57,6 +57,7 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
   const mutation = useRef(false);
   const ticketDialog = useRef<HTMLDialogElement>(null);
   const [emailActionsHost, setEmailActionsHost] = useState<HTMLDivElement | null>(null);
+  const ticketsHeading = useRef<HTMLHeadingElement>(null);
   const ticketOpener = useRef<HTMLButtonElement | null>(null);
   const control = staff ? 'rounded-xl border border-white/20 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50' : 'rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:opacity-50';
   const muted = staff ? 'text-slate-400' : 'text-slate-600';
@@ -132,7 +133,7 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
     window.setTimeout(() => ticketOpener.current?.focus(), 0);
   };
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const load = useCallback(async (signal?: AbortSignal, reopenLinkedTicket = true) => {
     const version = ++generation.current; setLoading(true);
     try {
       const contact = staff ? new URLSearchParams(window.location.search).get('contact') : null;
@@ -141,7 +142,7 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
       if (version === generation.current && !signal?.aborted) {
         setRequests(rows);
         setCheckedIds(current => new Set(rows.filter(row => current.has(row.id)).map(row => row.id)));
-        if (message && rows[0]) setSelected(rows[0].id);
+        if (reopenLinkedTicket && message && rows[0]) setSelected(rows[0].id);
       }
     } catch (err) { if (version === generation.current && !signal?.aborted) report(err); }
     finally { if (version === generation.current && !signal?.aborted) setLoading(false); }
@@ -156,8 +157,9 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
     return () => { controller.abort(); generation.current++; };
   }, [load,refreshToken]);
   useEffect(() => {
-    setDetail(null); setError(''); setNotice('');
+    setDetail(null); setError('');
     if (!selected) return;
+    setNotice('');
     const controller = new AbortController();
     void loadDetail(selected, controller.signal).catch(err => { if (!controller.signal.aborted) report(err); });
     return () => { controller.abort(); detailGeneration.current++; };
@@ -178,11 +180,32 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
     } catch (err) { report(err); } finally { mutation.current = false; setBusy(false); }
   }
 
+  async function escalate() {
+    if (mutation.current || !selected) return;
+    mutation.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await supportApi(`${base}/${selected}/escalate`, { method: 'POST' });
+      setSelected('');
+      window.setTimeout(() => ticketsHeading.current?.focus(), 0);
+      setNotice('Ticket escalated to a CS Manager.');
+      window.dispatchEvent(new Event('q-ticket-changed'));
+      await load(undefined, false);
+    } catch (err) {
+      report(err);
+    } finally {
+      mutation.current = false;
+      setBusy(false);
+    }
+  }
+
   async function applyBulk(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canBulkEdit || mutation.current || bulkDisabled || !bulkIds.length || !bulkAction || (bulkNeedsValue && !bulkValue)) return;
     const tickets = bulkIds.length === 1 ? 'ticket' : 'tickets';
-    if (bulkAction === 'delete' && !window.confirm(`Permanently delete ${bulkIds.length} ${tickets} from the CRM? This also deletes their conversations and attachments. Original office emails stay in the mailbox.`)) return;
+    if (bulkAction === 'delete' && (!canDeleteTickets || !window.confirm(`Permanently delete ${bulkIds.length} ${tickets} from the CRM? This also deletes their conversations and attachments. Original office emails stay in the mailbox.`))) return;
 
     mutation.current = true;
     setBusy(true);
@@ -274,6 +297,11 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
     {detail && <article className={`${card} space-y-4`}>
       <button type="button" disabled={busy} className={control} onClick={() => staff ? closeTicket() : setSelected('')}><ArrowLeft className="mr-1 inline h-4 w-4" />Back to requests</button>
       <div><h3 className="break-words text-lg font-bold">{detail.request.subject}</h3><p className={`mt-1 text-xs ${muted}`}>{supportStatusLabels[detail.request.status]} · Reference {detail.request.id}</p>{staff && <p className={`mt-1 break-words text-xs ${muted}`}>{detail.request.name || 'No name'} · {detail.request.email}</p>}</div>
+      {staff && canEscalate && !detail.request.archived_at && (
+        <button type="button" disabled={busy} className={`${control} min-h-11`} onClick={() => void escalate()}>
+          Escalate to CS Manager
+        </button>
+      )}
       <fieldset disabled={busy} className="flex flex-wrap gap-2">
         {staff ? <><label className="text-xs">Status<select aria-label="Request status" className={`ml-2 ${control}`} value={detail.request.status} onChange={event => void change({ action: 'status', status: event.target.value })}>{supportStatuses.map(status => <option key={status} value={status}>{status === 'waiting_for_user' ? 'Waiting for user' : supportStatusLabels[status]}</option>)}</select></label>{canBulkEdit && <label className="text-xs">Assigned to<select aria-label="Assign request" className={`ml-2 ${control}`} value={detail.request.assigned_to || ''} onChange={event => void change({ action: 'assignment', assignedTo: event.target.value || null })}><option value="">Unassigned</option>{assignees.map(person => <option key={person.id} value={person.id}>{person.label}</option>)}</select></label>}<label className="text-xs">Priority<select aria-label="Ticket priority" className={`ml-2 ${control}`} value={detail.request.priority||'normal'} onChange={e=>void change({action:'priority',priority:e.target.value})}>{['low','normal','high','urgent'].map(p=><option key={p}>{p}</option>)}</select></label><label className="text-xs">Due date<input aria-label="Ticket due date" key={`${detail.request.id}:${detail.request.due_at||''}`} type="datetime-local" className={`ml-2 ${control}`} defaultValue={detail.request.due_at?new Date(Date.parse(detail.request.due_at)-new Date(detail.request.due_at).getTimezoneOffset()*60000).toISOString().slice(0,16):''} onBlur={e=>{const value=e.target.value?new Date(e.target.value).toISOString():null;if(value!==(detail.request.due_at||null))void change({action:'due',dueAt:value});}}/></label><button type="button" className={control} onClick={() => void change({ action: detail.request.archived_at ? 'restore' : 'archive' })}>{detail.request.archived_at ? 'Restore' : 'Archive'}</button></> : <button type="button" className={control} onClick={() => void change({ status: ['resolved','closed'].includes(detail.request.status) ? 'in_progress' : 'closed' })}>{['resolved','closed'].includes(detail.request.status) ? 'Reopen request' : 'Close request'}</button>}
       </fieldset>
@@ -293,13 +321,13 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
       {emailTicket && <TicketEmail key={`email:${detail.request.id}`} ticket={detail.request} replyTemplates={[...defaultTemplates, ...customTemplates]} internalNote={{ form: replyForm, busy }} actionsHost={emailActionsHost} onSent={() => { void loadDetail(selected); void load(); }} />}
       <SupportAttachments key={`attachments:${detail.request.id}`} requestId={detail.request.id} staff={staff} guest={guest} disabled={busy} onBusy={setBusy} />
       {!emailTicket && replyForm}
-      {staff && !!detail.events.length && <details><summary className="cursor-pointer text-sm">Request activity</summary><ol className={`mt-2 space-y-1 text-xs ${muted}`}>{detail.events.map(event => <li key={event.id}>{new Date(event.created_at).toLocaleString()} · {event.action} · {event.status.replaceAll('_',' ')} · {event.actor_id ? `Account ${event.actor_id.slice(0,8)}` : 'Email access'}{event.action === 'assignment' ? ` → ${assignees.find(person => person.id === event.assigned_to)?.label || 'Unassigned'}` : ''}</li>)}</ol></details>}
+      {staff && !!detail.events.length && <details><summary className="cursor-pointer text-sm">Request activity</summary><ol className={`mt-2 space-y-1 text-xs ${muted}`}>{detail.events.map(event => <li key={event.id}>{new Date(event.created_at).toLocaleString()} · {event.action === 'escalation' ? 'Escalated to CS Manager' : event.action} · {event.status.replaceAll('_',' ')} · {event.actor_id ? `Account ${event.actor_id.slice(0,8)}` : 'Email access'}{['assignment', 'escalation'].includes(event.action) ? ` → ${assignees.find(person => person.id === event.assigned_to)?.label || 'Unassigned'}` : ''}</li>)}</ol></details>}
     </article>}
   </>;
 
   return <section aria-labelledby="q-support-heading" className={`${staff ? 'text-slate-100' : 'text-slate-900'} space-y-4`}>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 id="q-support-heading" className="flex items-center gap-2 text-xl font-bold"><MessageSquareText className="h-5 w-5" />{staff ? 'Tickets' : 'My requests'}</h2><p className={`mt-1 text-sm ${muted}`}>{staff ? 'Assign tickets, set priorities and due dates, and follow customer conversations.' : 'Ask about Q and follow your conversations with the support team.'}</p></div>
+      <div><h2 id="q-support-heading" ref={ticketsHeading} tabIndex={-1} className="flex items-center gap-2 text-xl font-bold"><MessageSquareText className="h-5 w-5" />{staff ? 'Tickets' : 'My requests'}</h2><p className={`mt-1 text-sm ${muted}`}>{staff ? 'Assign tickets, set priorities and due dates, and follow customer conversations.' : 'Ask about Q and follow your conversations with the support team.'}</p></div>
       <div className="flex gap-2"><button type="button" disabled={busy || loading} className={control} onClick={() => { setError(''); void load(); if (selected) void loadDetail(selected).catch(report); }} aria-label="Refresh support"><RefreshCw className="h-4 w-4" /></button>{!staff && !guest && <button type="button" disabled={busy} className={control} onClick={() => { setCreating(true); setSelected(''); }}>{draft.subject || draft.message ? 'Resume draft' : 'New request'}</button>}</div>
     </div>
     {error && <p role="alert" className="rounded-xl bg-rose-100 p-3 text-sm text-rose-900">{error}</p>}
@@ -322,7 +350,7 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
             <option value="status">Change status</option>
             <option value="priority">Change priority</option>
             {filters.archived === 'true' ? <option value="restore">Restore tickets</option> : <option value="archive">Archive tickets</option>}
-            <option value="delete">Delete tickets</option>
+            {canDeleteTickets && <option value="delete">Delete tickets</option>}
           </select>
         </label>
         {bulkAction === 'assignment' && <label className="text-xs">Assign to
@@ -427,7 +455,7 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
                     {request.due_at ? new Date(request.due_at).toLocaleString() : 'No due date'}
                   </td>
                   <td className="p-3">
-                    <button type="button" disabled={busy} onClick={event => { ticketOpener.current = event.currentTarget; setSelected(request.id); }} className={control}>Open ticket</button>
+                    <button type="button" disabled={busy} onClick={event => { ticketOpener.current = event.currentTarget; setSelected(request.id); }} className={control}>View Ticket</button>
                   </td>
                 </tr>
               ))}

@@ -1,3 +1,4 @@
+import { canManageSupportTickets } from '../../src/shared/crmRoles.js';
 import express from 'express';
 import {outreachLegacyAccess,outreachPermissions} from '../outreach/access.js';
 import { createHash, randomBytes } from 'node:crypto';
@@ -512,14 +513,14 @@ export async function requireStaff(req: express.Request, res: express.Response) 
       }
     }
     if (profile?.role === 'outreach' && outreachLegacyAccess(req.method,req.originalUrl)) return {identity,serviceSupabase,role:'outreach' as const,permissions:[...outreachPermissions]};
-    if (!profile || !['staff', 'partner_admin', 'social_media_manager'].includes(profile.role)) { res.status(403).json({ error: 'Staff access required.' }); return null; }
-    return { identity, serviceSupabase, role: profile.role as 'staff' | 'partner_admin' | 'social_media_manager', permissions: profile.staff_permissions ?? [] };
+    if (!profile || !['staff', 'cs_manager', 'partner_admin', 'social_media_manager'].includes(profile.role)) { res.status(403).json({ error: 'Staff access required.' }); return null; }
+    return { identity, serviceSupabase, role: profile.role as 'staff' | 'cs_manager' | 'partner_admin' | 'social_media_manager', permissions: profile.role === 'cs_manager' ? [] : profile.staff_permissions ?? [] };
   } catch { res.status(401).json({ error: 'Authentication check failed.' }); return null; }
 }
 
 function visibleCrmCommunications(staff: NonNullable<Awaited<ReturnType<typeof requireStaff>>>) {
   const communications = staff.serviceSupabase.from('crm_communications');
-  if (staff.role === 'partner_admin') return communications.select('*');
+  if (canManageSupportTickets(staff.role)) return communications.select('*');
   return communications.select('*,ticket:contact_requests()')
     .eq('ticket.assigned_to', staff.identity.user.id)
     .or('contact_request_id.is.null,ticket.not.is.null');
@@ -741,7 +742,7 @@ adminRouter.delete('/content/api-clients/:id', asyncHandler(async (req, res) => 
 adminRouter.get('/staff', asyncHandler(async (req, res) => {
   const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
   const [{ data: profiles, error }, { data: usersData, error: usersError }] = await Promise.all([
-    adminCtx.serviceSupabase.from('profiles').select('id, role, staff_permissions, preferred_name, created_at').in('role', ['staff', 'partner_admin', 'social_media_manager', 'outreach']).order('created_at'),
+    adminCtx.serviceSupabase.from('profiles').select('id, role, staff_permissions, preferred_name, created_at').in('role', ['staff', 'cs_manager', 'partner_admin', 'social_media_manager', 'outreach']).order('created_at'),
     adminCtx.serviceSupabase.auth.admin.listUsers({ page: 1, perPage: 1000 })
   ]);
   if (error || usersError) return res.status(500).json({ error: error?.message || usersError?.message || 'Unable to load staff.' });
@@ -753,7 +754,7 @@ adminRouter.patch('/users/:id/role', asyncHandler(async (req, res) => {
   const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
   if (!requireExactObject(req.body, ['role'])) return res.status(400).json({ error: 'Unexpected request fields.' });
   const role = req.body?.role;
-  if (!['user', 'staff', 'partner_admin', 'social_media_manager', 'outreach'].includes(role)) return res.status(400).json({ error: 'Role must be user, staff, partner_admin, social_media_manager, or outreach.' });
+  if (!['user', 'staff', 'cs_manager', 'partner_admin', 'social_media_manager', 'outreach'].includes(role)) return res.status(400).json({ error: 'Choose a supported CRM role.' });
   const targetId = req.params.id;
   const { data: current, error: currentError } = await adminCtx.serviceSupabase.from('profiles').select('id, role').eq('id', targetId).maybeSingle();
   if (currentError || !current) return res.status(404).json({ error: 'User profile not found.' });
@@ -847,7 +848,7 @@ adminRouter.post('/crm/users', asyncHandler(async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const requestedRole = req.body?.role;
-  const role = staffCtx.role === 'partner_admin' && ['user', 'staff', 'partner_admin', 'social_media_manager', 'outreach'].includes(requestedRole) ? requestedRole : 'user';
+  const role = staffCtx.role === 'partner_admin' && ['user', 'staff', 'cs_manager', 'partner_admin', 'social_media_manager', 'outreach'].includes(requestedRole) ? requestedRole : 'user';
   if (!email || !/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: 'A valid email address is required.' });
   const redirectTo = `${getCanonicalAppUrl()}/app`;
   const authResult = await staffCtx.serviceSupabase.auth.admin.inviteUserByEmail(email, { redirectTo, data: { name: name || email.split('@')[0], invited_by_q_crm: true } });
@@ -898,7 +899,7 @@ adminRouter.get('/crm/users/:id', asyncHandler(async (req, res) => {
     serviceSupabase.from('crm_tasks').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
     serviceSupabase.from('crm_payments').select('*').eq('user_id', userId).order('occurred_at', { ascending: false }),
     serviceSupabase.from('crm_entitlements').select('*, crm_products(name, price_minor, currency, billing_interval)').eq('user_id', userId).order('created_at', { ascending: false }),
-    adminCtx.role === 'partner_admin'
+    canManageSupportTickets(adminCtx.role)
       ? serviceSupabase.from('crm_activities').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100)
       : serviceSupabase.from('crm_activities').select('*').eq('user_id', userId).eq('metadata->>source', 'shopify').order('created_at', { ascending: false }).limit(100),
     visibleCrmCommunications(adminCtx).eq('user_id', userId).order('created_at', { ascending: false }).limit(100),
@@ -1214,7 +1215,7 @@ adminRouter.get('/contact-requests', asyncHandler(async (req, res) => {
   if (req.query.archived !== undefined && !['true', 'false'].includes(String(req.query.archived))) return res.status(400).json({ error: 'Choose Inbox or Archived.' });
   res.setHeader('Cache-Control', 'no-store');
   let query = staffCtx.serviceSupabase.from('contact_requests').select('*');
-  if (staffCtx.role !== 'partner_admin') query = query.eq('assigned_to', staffCtx.identity.user.id);
+  if (!canManageSupportTickets(staffCtx.role)) query = query.eq('assigned_to', staffCtx.identity.user.id);
   query = req.query.archived === 'true' ? query.not('archived_at', 'is', null) : query.is('archived_at', null);
   const { data, error } = await query.order('created_at', { ascending: false }).limit(200);
   if (error) return res.status(500).json({ error: 'Unable to load contact requests.' });
@@ -1378,7 +1379,7 @@ adminRouter.patch('/contact-requests/:id/archive', asyncHandler(async (req, res)
   let query = staffCtx.serviceSupabase.from('contact_requests')
     .update({ archived_at: req.body.archived ? now : null, updated_at: now })
     .eq('id', req.params.id);
-  if (staffCtx.role !== 'partner_admin') query = query.eq('assigned_to', staffCtx.identity.user.id);
+  if (!canManageSupportTickets(staffCtx.role)) query = query.eq('assigned_to', staffCtx.identity.user.id);
   const { data, error } = await query.select('*').maybeSingle();
   if (error) return res.status(500).json({ error: 'Unable to change the support request archive.' });
   if (!data) return res.status(404).json({ error: 'Support request not found.' });

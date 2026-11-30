@@ -57,9 +57,9 @@ export default function CrmWorkspace({ children, view = 'customers', onSignOut, 
 
   const admin = role === 'partner_admin';
   const publisher = admin || role === 'social_media_manager';
-  const allowed = role === 'staff' || publisher;
+  const allowed = role === 'staff' || role === 'cs_manager' || publisher;
   const info = crmViews[view];
-  const canReadContacts = admin || (role === 'staff' && (!permissions.length || permissions.includes('support.read')));
+  const canReadContacts = admin || (['staff', 'cs_manager'].includes(role) && (!permissions.length || permissions.includes('support.read')));
   const links = [['customers', 'Customers', Users, '/crm'], ['community-outreach', 'Community Outreach', Users, '/crm?view=community-outreach'], ['university-outreach', 'University Outreach', BookOpen, '/crm?view=university-outreach'], ['communications', 'Communications', Mail, '/crm/comms'], ['chat', 'Team chat', MessageCircle, '/crm/chat'], ['online', 'Online users', Radio, '/crm/online'], ['review', 'Content review', FileText, '/crm?view=review'], ['guides', 'Life Guides', BookOpen, '/crm?view=guides'], ['access', 'Account support', KeyRound, '/crm?view=access']] as const;
   const adminLinks = [['publishing', 'Publishing', Newspaper], ['competition', 'Competition', Trophy], ['products', 'Products', Package], ['team', 'Team access', UserCog], ['customer-archive', 'Customer archive', Archive], ['audit-log', 'Audit log', ClipboardList], ['integrations', 'Integrations', LinkIcon], ['it-hub', 'IT Hub', Activity], ['vercel-logs', 'Vercel logs', ScrollText], ['settings', 'Site settings', Settings]] as const;
   const nav = (id: string, label: string, Icon: typeof Users, href: string) => <a key={id} href={href} aria-current={view === id ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-lg border-l-2 px-3 py-3 text-sm ${view === id ? 'border-violet-500 bg-violet-500/15 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'}`}><Icon className="h-5 w-5 shrink-0" />{label}</a>;

@@ -26,8 +26,8 @@ export function createStaffChatRouter(authorise = requireStaff) {
     query = cursor === undefined ? query.order('id', { ascending: false }).limit(100) : query.gt('id', String(cursor)).order('id', { ascending: true }).limit(100);
     const [messages, presence, team] = await Promise.all([
       query,
-      db.from('staff_chat_presence').select('user_id,profiles!inner(id,preferred_name,role)').gte('last_seen', new Date(Date.now() - 90000).toISOString()).in('profiles.role', ['staff', 'partner_admin']),
-      db.from('profiles').select('id,preferred_name,role').in('role', ['staff', 'partner_admin']).order('preferred_name'),
+      db.from('staff_chat_presence').select('user_id,profiles!inner(id,preferred_name,role)').gte('last_seen', new Date(Date.now() - 90000).toISOString()).in('profiles.role', ['staff', 'cs_manager', 'partner_admin']),
+      db.from('profiles').select('id,preferred_name,role').in('role', ['staff', 'cs_manager', 'partner_admin']).order('preferred_name'),
     ]);
     if (messages.error || presence.error || team.error) { res.status(503).json({ error: 'Unable to load team chat.' }); return; }
     const publicHistory = await db.from('staff_chat_messages').select(fields).is('recipient_id', null).order('id', { ascending: false }).limit(100);
@@ -75,12 +75,12 @@ export function createStaffChatRouter(authorise = requireStaff) {
       if (typeof recipient !== 'string' || !uuid.test(recipient) || recipient === staff.identity.user.id) { res.status(400).json({ error: 'Choose another team member.' }); return; }
       const target = await db.from('profiles').select('role').eq('id', recipient).maybeSingle();
       if (target.error) { res.status(503).json({ error: 'Unable to check the recipient.' }); return; }
-      if (!['staff', 'partner_admin'].includes(target.data?.role || '')) { res.status(400).json({ error: 'Private messages can only be sent to Staff and Admins.' }); return; }
+      if (!['staff', 'cs_manager', 'partner_admin'].includes(target.data?.role || '')) { res.status(400).json({ error: 'Private messages can only be sent to team members.' }); return; }
     }
     const profile = await db.from('profiles').select('id,preferred_name,role').eq('id', staff.identity.user.id).single();
     if (profile.error) { res.status(503).json({ error: 'Unable to check your chat profile.' }); return; }
     // A client request ID makes retrying a failed response safe without duplicating messages.
-    const result = await db.from('staff_chat_messages').insert({ request_id: id, user_id: staff.identity.user.id, recipient_id: recipient, display_name: staffChatName(await staffIdentityName(db, profile.data), staff.role), role: staff.role, body });
+    const result = await db.from('staff_chat_messages').insert({ request_id: id, user_id: staff.identity.user.id, recipient_id: recipient, display_name: staffChatName(await staffIdentityName(db, profile.data), staff.role), role: staff.role === 'cs_manager' ? 'staff' : staff.role, body });
     if (result.error && result.error.code !== '23505') { res.status(503).json({ error: 'Message could not be sent. Your draft has been kept.' }); return; }
     res.status(201).json({ success: true });
   }));

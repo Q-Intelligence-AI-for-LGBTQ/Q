@@ -128,7 +128,7 @@ export default function StaffChat({ page = true }: { page?: boolean }) {
       try {
         if (!authorised) {
           const me = await request('/api/v1/admin/me', undefined, controller.signal);
-          authorised = ['staff', 'partner_admin'].includes(me.role);
+          authorised = ['staff', 'cs_manager', 'partner_admin'].includes(me.role);
           if (!authorised) return;
           setCanPurge(me.role === 'partner_admin');
           setAllowed(true);

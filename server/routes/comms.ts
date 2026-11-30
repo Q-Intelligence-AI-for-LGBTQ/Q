@@ -1,3 +1,4 @@
+import { canManageSupportTickets } from '../../src/shared/crmRoles.js';
 import {logCustomerOfficeEmail,syncOfficeEmailTickets} from '../crmEmailTickets.js';
 import express from 'express';
 import { combinedInboxFolders } from '../../src/services/mailFolders.js';
@@ -81,7 +82,7 @@ export function createCommsRouter(dependencies: Dependencies) {
       let query = db.from('crm_email_contacts')
         .select('id,email,user_id,last_email_at,inbound:contact_requests!inner(name,created_at)')
         .not('inbound.email_key', 'is', null);
-      if (staff.role !== 'partner_admin') query = query.eq('inbound.assigned_to', staff.identity.user.id);
+      if (!canManageSupportTickets(staff.role)) query = query.eq('inbound.assigned_to', staff.identity.user.id);
       return query.order('created_at', { referencedTable: 'inbound', ascending: true })
         .limit(1, { referencedTable: 'inbound' });
     };
@@ -95,7 +96,7 @@ export function createCommsRouter(dependencies: Dependencies) {
       if (error) throw new MailError(503, 'Contact records are temporarily unavailable.');
       if (!contact || contact.user_id || registered.has(contact.email)) throw new MailError(404, 'Contact not found.');
       const columns = 'id,direction,channel,status,subject,created_at,contact_request_id,metadata';
-      const history = staff.role === 'partner_admin'
+      const history = canManageSupportTickets(staff.role)
         ? await db.from('crm_communications').select(columns).eq('email_contact_id', id)
           .order('created_at', { ascending: false }).order('id').range(offset, offset + pageSize)
         : await db.from('crm_communications').select(`${columns},ticket:contact_requests()`)
@@ -156,7 +157,7 @@ export function createCommsRouter(dependencies: Dependencies) {
     if (!isUuid(req.params.id)) throw new MailError(400, 'Invalid ticket.');
     const offset = Number(req.query.offset ?? 0);
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000) throw new MailError(400, 'Invalid email history page.');
-    const assignee = staff.role === 'partner_admin' ? null : staff.identity.user.id;
+    const assignee = canManageSupportTickets(staff.role) ? null : staff.identity.user.id;
     let ticket = staff.serviceSupabase.from('contact_requests').select('id').eq('id', req.params.id);
     if (assignee) ticket = ticket.eq('assigned_to', assignee);
     const found = await ticket.maybeSingle();
@@ -311,7 +312,7 @@ export function createCommsRouter(dependencies: Dependencies) {
     if (req.body.ticketId) {
       if (!isUuid(req.body.ticketId)) throw new MailError(400, 'Invalid ticket.');
       let query = staff.serviceSupabase.from('contact_requests').select('*').eq('id', req.body.ticketId);
-      if (staff.role !== 'partner_admin') query = query.eq('assigned_to', staff.identity.user.id);
+      if (!canManageSupportTickets(staff.role)) query = query.eq('assigned_to', staff.identity.user.id);
       const found = await query.maybeSingle();
       if (found.error) throw new MailError(503, 'Unable to verify email ticket.');
       ticket = found.data;

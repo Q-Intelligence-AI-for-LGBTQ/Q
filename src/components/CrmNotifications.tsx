@@ -207,7 +207,7 @@ export default function CrmNotifications({userId}: {userId: string}){
      {assignments.length > 0 ? <ul className="max-h-72 divide-y divide-slate-800 overflow-y-auto">
       {assignments.map(ticket => <li key={ticket.id}>
        <a href={ticketLink(ticket.id)} className="block rounded-lg px-3 py-2 hover:bg-white/10">
-        <span className="block font-semibold">{ticket.status === 'staff_to_action' ? 'Staff to action · Customer follow-up' : 'You have been assigned a ticket'}</span>
+        <span className="block font-semibold">{ticket.status === 'staff_to_action' ? 'Staff to action Â· Customer follow-up' : 'You have been assigned a ticket'}</span>
         <span className="block break-words text-slate-300">{ticket.subject}</span>
        </a>
       </li>)}

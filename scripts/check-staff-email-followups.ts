@@ -7,7 +7,12 @@ const db = new PGlite();
 try {
   await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth; create table auth.users(id uuid primary key);
-    create table public.profiles(id uuid primary key references auth.users(id), role text, staff_permissions text[]);`);
+    create table public.profiles(id uuid primary key references auth.users(id), role text, preferred_name text, staff_permissions text[],
+      constraint profiles_role_check check (role in ('staff', 'partner_admin')));
+    create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+    create schema realtime;
+    create table realtime.messages(extension text);
+    create function realtime.topic() returns text language sql stable as $$ select null::text $$;`);
   for (const migration of [
     '20260828000003_contact_requests',
     '20260916170403_crm_communications',
@@ -18,7 +23,11 @@ try {
     '20261124210735_all_email_tickets',
     '20261125115923_bulk_support_tickets',
     '20261125130724_crm_ticket_assignment_notifications',
+    '20261001094314_online_users_presence',
+    '20261125231231_support_ticket_analytics',
+    '20261126094102_expand_support_ticket_performance',
     '20261130115415_staff_email_followups',
+    '20261130121533_cs_manager',
   ]) {
     await db.exec(await readFile(`supabase/migrations/${migration}.sql`, 'utf8'));
   }
@@ -65,7 +74,47 @@ try {
   assert.deepEqual(ownHistory.rows.map(row => row.subject), ['Follow-up fixture', 'Latest reply']);
   assert.equal((await db.query('select * from ticket_email_conversation($1, $2, 0)', [followUp.id, noAccessStaff])).rows.length, 0);
 
-  console.log('PASS CRM email routing, notification IDs, import retries and scoped conversation history.');
+  const managerId = randomUUID();
+  await db.query('insert into auth.users(id) values ($1)', [managerId]);
+  await db.query("update profiles set staff_permissions = array['support.read','support.write'] where id = $1", [staffId]);
+  const escalate = (actorId: string) => db.query(
+    "select change_support_request($1, $2, true, 'escalation')",
+    [followUp.id, actorId],
+  );
+  await assert.rejects(escalate(staffId), /SUPPORT_NO_CS_MANAGER/);
+  assert.deepEqual(await emailTicket('follow-up'), followUp);
+  await db.query("insert into profiles(id, role) values ($1, 'cs_manager')", [managerId]);
+  await assert.rejects(escalate(noAccessStaff), /SUPPORT_FORBIDDEN/);
+  await db.query("update profiles set staff_permissions = array['support.write'] where id = $1", [noAccessStaff]);
+  await assert.rejects(escalate(noAccessStaff), /SUPPORT_ESCALATION_UNAVAILABLE/);
+  await escalate(staffId);
+  await assert.rejects(escalate(staffId), /SUPPORT_ESCALATION_UNAVAILABLE/);
+  await assert.rejects(db.query(
+    "select change_support_request($1, $2, true, 'status', p_status => 'in_progress')",
+    [followUp.id, staffId],
+  ), /SUPPORT_NOT_FOUND/);
+  const escalated = await emailTicket('follow-up');
+  assert.equal(escalated.assigned_to, managerId);
+  assert.equal(escalated.status, followUp.status);
+  assert.ok(escalated.assignment_notification_id);
+  assert.notEqual(escalated.assignment_notification_id, followUp.assignment_notification_id);
+  assert.deepEqual((await db.query("select actor_id, assigned_to from support_events where request_id = $1 and action = 'escalation'", [followUp.id])).rows,
+    [{ actor_id: staffId, assigned_to: managerId }]);
+  const bulkAssign = (actorId: string, assigneeId: string) => db.query(
+    "select bulk_change_support_requests(array[$1]::uuid[], $2, 'assignment', null, $3, null)",
+    [followUp.id, actorId, assigneeId],
+  );
+  await assert.rejects(bulkAssign(staffId, managerId), /SUPPORT_FORBIDDEN/);
+  await assert.rejects(db.query(
+    "select bulk_change_support_requests(array[$1]::uuid[], $2, 'delete', null, null, null)",
+    [followUp.id, managerId],
+  ), /SUPPORT_FORBIDDEN/);
+  await bulkAssign(managerId, staffId);
+  assert.equal((await emailTicket('follow-up')).assigned_to, staffId);
+  await bulkAssign(adminId, managerId);
+  assert.equal((await emailTicket('follow-up')).assigned_to, managerId);
+
+  console.log('PASS CRM email routing, scoped history, CS Manager escalation, assignment notifications and bulk permissions.');
 } finally {
   await db.close();
 }
