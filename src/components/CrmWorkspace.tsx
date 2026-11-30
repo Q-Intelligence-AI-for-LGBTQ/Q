@@ -1,9 +1,11 @@
 import { CrmEmailSyncProvider } from '../contexts/CrmEmailSyncContext';
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Users, ContactRound, Mail, MessageCircle, Radio, FileText, BookOpen, Package, Settings, Link as LinkIcon, UserCog, ArrowLeft, LogOut, Newspaper, KeyRound, Eye, ScrollText, Archive, ClipboardList, PenLine, Activity, Trophy } from 'lucide-react';
 import { getSupabaseClient } from '../services/supabase';
 import { type CrmEmailSignature } from '../services/crmEmailSignature';
 import CrmEmailSignatureSetup from './CrmEmailSignatureSetup';
+
+const CrmTraining = lazy(() => import('./CrmTraining'));
 
 export const crmViews: Record<string, { title: string; description: string; admin?: boolean }> = {
   'community-outreach': {title:'Community Outreach',description:'Community engagement, activity and relationships.'},
@@ -35,6 +37,8 @@ export default function CrmWorkspace({ children, view = 'customers', onSignOut, 
   const [signatureDefaultName, setSignatureDefaultName] = useState('');
   const [signatureLoaded, setSignatureLoaded] = useState(false);
   const [signatureEditorOpen, setSignatureEditorOpen] = useState(false);
+  const [viewAsOpen, setViewAsOpen] = useState(false);
+  const viewAsButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,6 +71,15 @@ export default function CrmWorkspace({ children, view = 'customers', onSignOut, 
   if (!signatureLoaded || !allowed) return <main className="grid min-h-screen place-items-center bg-slate-950 p-6 text-slate-100"><p role={error ? 'alert' : 'status'}>{error || 'Checking workspace access…'}</p></main>;
   if (!signature) return <main className="min-h-screen bg-slate-950 p-4 py-8 sm:p-8"><div className="mx-auto mb-4 flex max-w-6xl justify-end"><button disabled={signingOut} onClick={() => { setSigningOut(true); void onSignOut().catch(() => { setError('Could not sign out. Please try again.'); setSigningOut(false); }); }} className="min-h-11 rounded-lg px-4 text-sm text-slate-300 hover:bg-white/10 disabled:opacity-50"><LogOut className="mr-2 inline h-4 w-4" />{signingOut ? 'Signing out…' : 'Log out'}</button></div>{error && <p role="alert" className="mx-auto mb-4 max-w-6xl rounded-lg bg-rose-500/10 p-3 text-rose-200">{error}</p>}<CrmEmailSignatureSetup required defaultName={signatureDefaultName} onSaved={setSignature} /></main>;
 
+  if (admin && viewAsOpen) return (
+    <Suspense fallback={<p role="status" className="p-6 text-slate-200">Loading role preview…</p>}>
+      <CrmTraining onExitRolePreview={() => {
+        setViewAsOpen(false);
+        window.requestAnimationFrame(() => viewAsButton.current?.focus());
+      }} />
+    </Suspense>
+  );
+
   return <div className="crm-workspace min-h-screen bg-slate-950 text-slate-100 lg:grid lg:grid-cols-[220px_minmax(0,1fr)]">
     <aside className="border-b border-slate-800 bg-slate-900/70 p-4 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r">
       <a href="/crm" className="mb-6 flex items-center gap-3 text-sm font-semibold"><span className="text-4xl font-black text-violet-500">Q</span><span>Customer<br />Operations</span></a>
@@ -75,6 +88,7 @@ export default function CrmWorkspace({ children, view = 'customers', onSignOut, 
         : nav(id, label, Icon, href))}</nav>
       {(admin || publisher) && <nav aria-label="Administration" className="mt-6 grid grid-cols-2 gap-1 border-t border-slate-700 pt-4 sm:grid-cols-3 lg:block lg:space-y-1"><p className="col-span-full mb-2 px-3 text-xs text-slate-400">Administration</p>{(admin ? adminLinks : adminLinks.slice(0, 1)).map(([id, label, Icon]) => nav(id, label, Icon, '/crm?view=' + id))}</nav>}
       <div className="mt-6 flex flex-wrap gap-3 border-t border-slate-800 pt-4 lg:mt-auto lg:flex-col">
+        {admin && <button ref={viewAsButton} type="button" onClick={() => setViewAsOpen(true)} className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-200 hover:bg-white/5"><UserCog className="h-5 w-5" aria-hidden="true" />View As Role</button>}
         <button type="button" onClick={() => setSignatureEditorOpen(true)} className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/5"><PenLine className="h-5 w-5" />Email signature</button>
         {onPreview && role !== 'social_media_manager' && <button type="button" disabled={previewLoading} title="Sign in again with your CRM account to preview. Refreshing or signing out ends preview." onClick={async () => { setPreviewLoading(true); setError(''); try { await onPreview(); } catch (previewError) { setError(previewError instanceof Error ? previewError.message : 'Unable to preview the site.'); } finally { setPreviewLoading(false); } }} className="flex min-h-11 items-center gap-3 rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-50"><Eye className="h-5 w-5 shrink-0" />{previewLoading ? 'Opening preview…' : 'Preview Site'}</button>}
         <a href="/crm-training" className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/5 hover:text-white"><BookOpen className="h-5 w-5" />CRM training (mock data)</a>

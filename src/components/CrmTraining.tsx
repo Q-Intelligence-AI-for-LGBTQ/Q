@@ -100,7 +100,28 @@ const sections = [
   ['customer-archive', 'Customer archive', Archive], ['audit-log', 'Audit log', ClipboardList], ['integrations', 'Integrations', Settings], ['it-hub', 'IT Hub', ShieldCheck],
 ] as const;
 
-export default function CrmTraining() {
+const previewRoleLabels = {
+  partner_admin: 'Admin',
+  staff: 'Staff',
+  cs_manager: 'CS Manager',
+  social_media_manager: 'Social Media Manager',
+  outreach: 'Outreach',
+} as const;
+
+type PreviewRole = keyof typeof previewRoleLabels;
+
+const outreachPreviewSections = [
+  ['community-outreach', 'Community Outreach', Users],
+  ['university-outreach', 'University Outreach', BookOpen],
+  ['contacts', 'Contacts', Users],
+  ['organisations', 'Organisations', Users],
+  ['tasks', 'Tasks', ClipboardList],
+  ['communications', 'Communications', Mail],
+] as const;
+
+export default function CrmTraining({ onExitRolePreview }: { onExitRolePreview?: () => void } = {}) {
+  const rolePreview = Boolean(onExitRolePreview);
+  const [previewRole, setPreviewRole] = useState<PreviewRole>('staff');
   const [isTrainer, setIsTrainer] = useState(false);
   const [customers, setCustomers] = useState(seedCustomers);
   const [reviewItems, setReviewItems] = useState(seedReviewItems);
@@ -122,6 +143,7 @@ export default function CrmTraining() {
   const [draft, setDraft] = useState({ name: '', email: '' });
 
   useEffect(() => {
+    if (rolePreview) return;
     const supabase = getSupabaseClient();
     if (!supabase) return;
     const applyTrainerAccess = (email?: string) => {
@@ -139,14 +161,28 @@ export default function CrmTraining() {
       .then(({ data }) => { if (!authStateChanged) applyTrainerAccess(data.session?.user.email); })
       .catch(() => { if (!authStateChanged) applyTrainerAccess(); });
     return () => subscription.unsubscribe();
-  }, []);
+  }, [rolePreview]);
 
   const matches = useMemo(() => customers.filter(customer =>
     (statusFilter === 'all' || customer.status.toLowerCase() === statusFilter) &&
     `${customer.name} ${customer.email} ${customer.id}`.toLowerCase().includes(query.toLowerCase())
   ), [customers, query, statusFilter]);
-  const currentSection = sections.find(([id]) => id === active)?.[1] || 'Customers';
-  const visibleSections = sections.filter(([id]) => isTrainer && trainingRole === 'admin' || !adminOnlySections.has(id));
+  const visibleSections = rolePreview
+    ? previewRole === 'outreach'
+      ? outreachPreviewSections
+      : sections.filter(([id]) => previewRole === 'social_media_manager'
+        ? id === 'customers' || id === 'publishing'
+        : id !== 'simulation' && (previewRole === 'partner_admin' || !adminOnlySections.has(id)))
+    : sections.filter(([id]) => isTrainer && trainingRole === 'admin' || !adminOnlySections.has(id));
+  const currentSection = visibleSections.find(([id]) => id === active)?.[1] || 'Customers';
+
+  const changePreviewRole = (role: PreviewRole) => {
+    setPreviewRole(role);
+    setActive(role === 'outreach' ? 'community-outreach' : 'customers');
+    setSelected(null);
+    setAddOpen(false);
+    setNotice(`Viewing as ${previewRoleLabels[role]}.`);
+  };
 
   const changeTrainingRole = (role: 'staff' | 'admin') => {
     if (!isTrainer) return;
@@ -200,16 +236,40 @@ export default function CrmTraining() {
 
   return <div className="crm-workspace min-h-screen bg-slate-950 text-slate-100 lg:grid lg:grid-cols-[220px_minmax(0,1fr)]">
     <aside className="border-b border-slate-800 bg-slate-900/70 p-4 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r">
-      <a href="/crm-training" className="mb-6 flex items-center gap-3 text-sm font-semibold"><span className="text-4xl font-black text-violet-500">Q</span><span>Customer<br/>Operations</span></a>
-      <div className="mb-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3"><p className="text-[10px] font-black uppercase tracking-[.16em] text-amber-200">Training environment</p><p className="mt-1 text-xs leading-5 text-slate-300">All records are fictional. Changes stay in this browser session.</p></div>
+      <a href={rolePreview ? "/crm" : "/crm-training"} className="mb-6 flex items-center gap-3 text-sm font-semibold"><span className="text-4xl font-black text-violet-500">Q</span><span>Customer<br/>Operations</span></a>
+      <div className="mb-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3"><p className="text-[10px] font-black uppercase tracking-[.16em] text-amber-200">{rolePreview ? 'Role preview · sample data' : 'Training environment'}</p><p className="mt-1 text-xs leading-5 text-slate-300">All records are fictional. Changes stay in this browser session.</p></div>
+      {rolePreview && <label className="mb-4 block text-sm font-semibold">
+        View As
+        <select autoFocus value={previewRole} onChange={event => changePreviewRole(event.target.value as PreviewRole)} className="mt-2 min-h-11 w-full rounded-lg border border-slate-600 bg-slate-950 px-2 text-sm text-white">
+          {Object.entries(previewRoleLabels).map(([role, label]) => <option key={role} value={role}>{label}</option>)}
+        </select>
+      </label>}
       {isTrainer && <div className="mb-4 rounded-xl border border-white/10 bg-white/[.03] p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Simulated training role</p><div className="mt-2 grid grid-cols-2 gap-2"><button type="button" aria-pressed={trainingRole === 'staff'} onClick={() => changeTrainingRole('staff')} className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${trainingRole === 'staff' ? 'bg-violet-600 text-white' : 'bg-slate-800 text-slate-300'}`}>Staff</button><button type="button" aria-pressed={trainingRole === 'admin'} onClick={() => changeTrainingRole('admin')} className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${trainingRole === 'admin' ? 'bg-violet-600 text-white' : 'bg-slate-800 text-slate-300'}`}>Admin</button></div><p className="mt-2 text-[11px] leading-4 text-slate-500">Role switching is a mock exercise and grants no real CRM access.</p></div>}
       <nav aria-label="Training CRM workspace" className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:block lg:space-y-1">{visibleSections.map(([id, label, Icon]) => <button key={id} onClick={() => { setActive(id); setNotice(''); }} aria-current={active === id ? 'page' : undefined} className={`flex min-h-11 w-full items-center gap-3 rounded-lg border-l-2 px-3 py-2 text-left text-sm ${active === id ? 'border-violet-500 bg-violet-500/15 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'}`}><Icon className="h-5 w-5 shrink-0"/>{label}</button>)}</nav>
-      <div className="mt-5 border-t border-slate-800 pt-4"><a href="/training" className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/5"><BookOpen className="h-5 w-5"/>Staff training</a><a href="/crm" className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/5"><X className="h-5 w-5"/>Exit training site</a></div>
+      {onExitRolePreview ? (
+        <button type="button" onClick={onExitRolePreview} className="mt-5 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-200 hover:bg-white/5"><X className="h-5 w-5" aria-hidden="true" />Exit role preview</button>
+      ) : <div className="mt-5 border-t border-slate-800 pt-4"><a href="/training" className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/5"><BookOpen className="h-5 w-5"/>Staff training</a><a href="/crm" className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/5"><X className="h-5 w-5"/>Exit training site</a></div>}
     </aside>
     <main className="min-w-0 p-4 sm:p-6 xl:p-8">
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-4"><div><p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[.16em] text-violet-300"><CircleHelp className="h-4 w-4"/>Q Staff Training</p><h1 className="text-3xl font-bold tracking-tight">{currentSection}</h1><p className="mt-2 text-sm text-slate-400">{active === 'customers' ? 'Customer records, account access and communication history.' : `Explore the ${currentSection.toLowerCase()} area in the staff CRM training environment.`}</p></div>{active === 'customers' && <button onClick={() => setAddOpen(true)} className="min-h-11 rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-500">+ Add demo customer</button>}</header>
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-4"><div><p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[.16em] text-violet-300"><CircleHelp className="h-4 w-4"/>{rolePreview ? `Viewing as ${previewRoleLabels[previewRole]}` : 'Q Staff Training'}</p><h1 className="text-3xl font-bold tracking-tight">{currentSection}</h1><p className="mt-2 text-sm text-slate-400">{active === 'customers' ? 'Customer records, account access and communication history.' : `Explore ${currentSection.toLowerCase()} using sample data.`}</p></div>{active === 'customers' && (!rolePreview || previewRole !== 'social_media_manager') && <button onClick={() => setAddOpen(true)} className="min-h-11 rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-500">+ Add demo customer</button>}</header>
       {notice && <div role="status" className="mb-4 rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-3 text-sm text-emerald-100">{notice}</div>}
-      {active === 'simulation' ? <section className="space-y-5">
+      {rolePreview && active === 'communications' ? (
+        <section className="rounded-2xl border border-slate-700 bg-slate-900/70 p-5">
+          <h2 className="font-semibold">{previewRole === 'outreach' ? 'Outreach mailbox' : 'Customer Service tickets'}</h2>
+          {previewRole === 'outreach' ? (
+            <p className="mt-2 text-sm text-slate-300">Outreach can read and reply using the Outreach mailbox.</p>
+          ) : (
+            <>
+              <p className="mt-2 text-sm text-slate-300">{previewRole === 'staff' ? 'Staff see their assigned tickets and can escalate them to a CS Manager.' : 'This role can view the team queue, assign tickets, make bulk updates, and view ticket analytics.'}</p>
+              <ul className="mt-4 space-y-3">{(previewRole === 'staff' ? seedTickets.slice(0, 1) : seedTickets).map(ticket => (
+                <li key={ticket.id} className="rounded-lg border border-slate-700 p-3 text-sm">{ticket.id} · {ticket.customer}</li>
+              ))}</ul>
+            </>
+          )}
+        </section>
+      ) : rolePreview && previewRole === 'outreach' ? (
+        <p className="rounded-2xl border border-slate-700 bg-slate-900/70 p-5 text-sm text-slate-300">This section is available in the Outreach workspace.</p>
+      ) : active === 'simulation' ? <section className="space-y-5">
         <div className="rounded-2xl border border-violet-400/20 bg-violet-400/5 p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-wider text-violet-300">Trainer-led assessment</p><h2 className="mt-1 text-xl font-bold">Live CRM practice simulation</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">Work through fictional support tickets and moderation cases, then practise a customer reply. All changes stay in this browser page; nothing is sent, escalated to a real team, or changed in the live CRM.</p></div><span className={`rounded-full px-3 py-1 text-xs font-bold ${simulationEnabled ? 'bg-emerald-400/15 text-emerald-200' : 'bg-slate-700 text-slate-300'}`}>{simulationEnabled ? 'Simulation active' : 'Simulation paused'}</span></div>
           {isTrainer && trainingRole === 'admin' ? <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/10 pt-4"><div className="mr-auto"><p className="text-sm font-semibold">Trainer control · Scott Harvey-Whittle</p><p className="mt-1 text-xs text-slate-400">Mock Admin role control for this training page only.</p></div><button type="button" aria-pressed={simulationEnabled} onClick={() => { setSimulationEnabled(value => !value); setNotice(simulationEnabled ? 'Simulation paused. Scenario work remains in this browser page.' : 'Simulation enabled. Students can now work through the fictional assessment scenarios.'); }} className={`min-h-11 rounded-lg px-4 py-2 text-sm font-bold ${simulationEnabled ? 'border border-amber-300/30 bg-amber-400/10 text-amber-100 hover:bg-amber-400/20' : 'bg-violet-600 text-white hover:bg-violet-500'}`}>{simulationEnabled ? 'Pause simulation' : 'Enable simulation'}</button><button type="button" onClick={resetSimulation} className="min-h-11 rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-white/5">Reset assessment</button></div> : <p className="mt-5 border-t border-white/10 pt-4 text-sm text-slate-300">{simulationEnabled ? 'Your trainer has enabled this assessment. Start with the tickets below and talk through each decision.' : 'Waiting for the trainer to enable the assessment.'}</p>}
         </div>
