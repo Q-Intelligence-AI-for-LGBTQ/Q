@@ -53,11 +53,13 @@
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
     "@vitejs/plugin-react": "^5.0.4",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "fflate": "0.8.3",
     "jspdf": "^4.2.1",
+    "kokoro-js": "1.2.1",
+    "lip-sync-engine": "2.0.1",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "openai": "^7.5.0",
@@ -66,7 +68,9 @@
     "react-markdown": "^10.1.0",
     "recharts": "^3.10.1",
     "remark-gfm": "^4.0.1",
+    "remark-parse": "11.0.0",
     "tus-js-client": "4.3.1",
+    "unified": "11.0.5",
     "vite": "^8.3.5"
   },
   "devDependencies": {
@@ -80,12 +84,18 @@
     "esbuild": "^0.28.2",
     "fake-indexeddb": "6.2.8",
     "pg": "^8.22.0",
-    "sharp": "^0.35.3",
+    "sharp": "^0.35.6",
     "supabase": "^2.121.0",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "turbo": "^2.11.10",
     "typescript": "~7.0.2",
     "vite": "^8.3.5"
+  },
+  "overrides": {
+    "sharp": "$sharp",
+    "onnxruntime-node": {
+      "tar": "8.1.3"
+    }
   }
 }

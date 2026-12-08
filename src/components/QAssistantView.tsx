@@ -25,6 +25,7 @@ import { hasCrisisIntent } from '../services/crisisDetection';
 import { getSupabaseClient } from '../services/supabase';
 import { CategoryScroller } from './CategoryScroller';
 import { AssistantMarkdown } from './AssistantMarkdown';
+import { NovaVoice } from './NovaVoice';
 
 interface QAssistantViewProps {
   onOpenReflection?: () => void;
@@ -72,6 +73,22 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
   const [hostedAccessLoading, setHostedAccessLoading] = useState(true);
   const [hostedFallbackNotice, setHostedFallbackNotice] = useState<string | null>(null);
   const [modelProgress, setModelProgress] = useState<string | null>(null);
+  const [textChat, setTextChat] = useState(() => {
+    try { return localStorage.getItem('q_nova_text_chat') === 'true'; }
+    catch { return false; }
+  });
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [spokenReply, setSpokenReply] = useState<ChatMessage | null>(null);
+  const voiceEnabled = useRef(!textChat);
+
+  function toggleChatMode() {
+    voiceEnabled.current = textChat;
+    setTextChat(!textChat);
+    setShowTranscript(false);
+    setSpokenReply(null);
+    try { localStorage.setItem('q_nova_text_chat', String(!textChat)); }
+    catch { /* The preference still applies for this visit. */ }
+  }
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -91,7 +108,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
       const welcomeMsg: ChatMessage = {
         id: 'msg-welcome',
         sender: 'q_ai',
-        text: `Hello ${profile.name || 'friend'}. I am Q Intelligence, your personalized AI life companion tailored for LGBTQ+ lived experiences.\n\nWhether you need guidance on affirming healthcare, workplace name updates, local safe spaces, coming out strategies, or legal rights in your region, I'm here to support you safely and confidentially. How can I help you today?`,
+        text: `Hello ${profile.name || 'friend'}. I'm Nova, your AI companion from Q Intelligence. How can I help you today?`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         category: 'Welcome'
       };
@@ -132,12 +149,13 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
   }, [userId]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading]);
+    messagesEndRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [messages, isLoading, textChat, showTranscript]);
 
   const handleSendMessage = async (textToSend?: string) => {
     const query = textToSend || inputPrompt;
     if (!query.trim() || isLoading || historyAction.current) return;
+    setSpokenReply(null);
 
     const userMsg: ChatMessage = {
       id: `usr-${Date.now()}`,
@@ -154,6 +172,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
 
     const countryCode = detectUserCountry(profile.locationRegion);
     if (hasCrisisIntent(query)) {
+      setShowTranscript(true);
       const supportMsg: ChatMessage = { id: `q-safe-${Date.now()}`, sender: 'q_ai', text: "It sounds like you're going through a really difficult time. Support is available right now.", timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
       setMessages(current => [...current, supportMsg]);
       onOpenCrisis?.(countryCode);
@@ -250,7 +269,12 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
         trustedSources: trustedKnowledge?.items
       };
 
-      if (data.isCrisis && data.action === 'TRIGGER_CRISIS_MODAL') onOpenCrisis?.(data.country);
+      if (data.isCrisis) {
+        setShowTranscript(true);
+        if (data.action === 'TRIGGER_CRISIS_MODAL') onOpenCrisis?.(data.country);
+      } else if (voiceEnabled.current) {
+        setSpokenReply(aiMsg);
+      }
 
       setMessages((prev) => [...prev, aiMsg]);
       await persistMessage(aiMsg);
@@ -277,6 +301,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
         actionItems: []
       };
       setMessages((prev) => [...prev, fallbackMsg]);
+      setShowTranscript(true);
       await persistMessage(fallbackMsg);
       if (/\b(stress|stressed|anxious|anxiety|overwhelmed|panic|dysphoria|depressed|depression|burnout|unsafe|coming out|health concern|workplace conflict|grief|trauma)\b/i.test(query)) {
         setReflectionPrompt(true);
@@ -306,6 +331,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
 
   const handleClearHistory = async () => {
     if (isLoading || historyAction.current) return;
+    setSpokenReply(null);
     historyAction.current = true; setClearingHistory(true);
     try {
     try { await clearChatHistory(); }
@@ -333,7 +359,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
     <div className="mx-auto flex min-h-[calc(100dvh-18rem)] max-w-4xl flex-col gap-3 sm:min-h-[calc(100dvh-11rem)]">
       {storageError && <div role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900"><p>{storageError}</p>{unsavedMessages.current.size > 0 && <button type="button" disabled={retryingStorage} onClick={() => void retryMessages()} className="mt-2 rounded border border-rose-400 px-3 py-2">{retryingStorage ? 'Saving messages…' : 'Retry saving messages'}</button>}</div>}
       {/* Top Controls Bar */}
-      <div className="pride-card pride-edge relative flex items-center justify-between overflow-hidden rounded-3xl p-3.5">
+      <div className="pride-card pride-edge relative flex flex-wrap items-center justify-between gap-2 overflow-hidden rounded-3xl p-3.5">
         <div className="pride-spectrum absolute inset-x-0 top-0 h-1" />
         <div className="flex items-center gap-3">
           <QLogo size="md" className="shadow-lg" />
@@ -348,7 +374,10 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={toggleChatMode} className="rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-900">
+            {textChat ? 'Nova Voice' : 'Text chat'}
+          </button>
           <select aria-label="AI provider" value={aiProvider} onChange={event => { const provider = event.target.value as 'local' | 'hosted'; if (provider === 'hosted' && !hasHostedAccess) { onOpenSubscription?.(); return; } setAiProvider(provider); localStorage.setItem('q_ai_provider', provider); }} className="px-2 py-2 rounded-xl bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700" title="Local AI keeps generation on this device">
             <option value="local">Private local AI</option>
             <option value="hosted" disabled={!hasHostedAccess}>{hasHostedAccess ? 'Hosted AI' : 'Hosted AI — subscribers'}</option>
@@ -421,9 +450,14 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
       </div>
 
 
-      {/* Main Conversation Canvas */}
-      <div className="q-ai-canvas pride-edge min-h-[18rem] flex-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="max-h-[70dvh] min-h-[18rem] space-y-3.5 overflow-y-auto p-3.5 sm:max-h-[calc(100dvh-18rem)] sm:p-4">
+      {!textChat && <NovaVoice key={spokenReply?.id ?? 'idle'} reply={spokenReply?.text} busy={isLoading} onVoiceError={() => setShowTranscript(true)} />}
+      {!textChat && (
+        <button type="button" aria-expanded={showTranscript} aria-controls="nova-transcript" onClick={() => setShowTranscript(value => !value)} className="self-start rounded-lg px-3 py-2 text-sm font-semibold text-violet-900 underline underline-offset-2">
+          {showTranscript ? 'Hide written replies' : 'Read replies'}
+        </button>
+      )}
+      <div id="nova-transcript" hidden={!textChat && !showTranscript} className="q-ai-canvas pride-edge min-h-[18rem] flex-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div role="log" aria-label="Conversation with Nova" className="max-h-[70dvh] min-h-[18rem] space-y-3.5 overflow-y-auto p-3.5 sm:max-h-[calc(100dvh-18rem)] sm:p-4">
           {messages.map((msg) => {
           const isAI = msg.sender === 'q_ai';
           return (
@@ -433,7 +467,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
             >
               {/* Avatar */}
               {isAI ? (
-                <QLogo size="sm" alt="Q Intelligence" className="shadow-lg" />
+                <img src="/nova/avatar.webp" alt="" className="size-9 shrink-0 rounded-full object-cover" />
               ) : (
                 <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 border bg-slate-800 text-white border-slate-900 shadow-sm">
                   <User className="w-4 h-4" />
@@ -488,7 +522,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
                 {/* Footer Controls for AI messages */}
                 {isAI && (
                   <div className="q-ai-message-meta flex items-center justify-between pt-2 border-t border-slate-200 text-[10px] text-slate-500">
-                    <span>Q Intelligence • {msg.timestamp}</span>
+                    <span>Nova • {msg.timestamp}</span>
                     <button
                       onClick={() => handleSaveToGuides(msg)}
                       className="flex items-center gap-1 text-purple-700 hover:text-purple-900 font-semibold transition-colors"
@@ -548,13 +582,13 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
           <span className="hidden sm:inline">PII Shield</span>
         </span>
         <input
-          aria-label="Message to Q"
+          aria-label="Message to Nova"
           type="text"
           value={inputPrompt}
           onChange={(e) => setInputPrompt(e.target.value)}
-          placeholder="Ask Q about healthcare, legal rights, family boundaries..."
+          placeholder="Message Nova"
           disabled={isLoading}
-          className="flex-1 px-3.5 py-2.5 text-xs sm:text-sm bg-transparent text-slate-900 placeholder-slate-400 focus:outline-none font-medium"
+          className="min-w-0 flex-1 px-3.5 py-2.5 text-xs sm:text-sm bg-transparent text-slate-900 placeholder-slate-400 focus:outline-none font-medium"
         />
         <button
           type="submit"
