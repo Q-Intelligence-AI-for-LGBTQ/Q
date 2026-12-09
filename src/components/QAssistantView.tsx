@@ -10,7 +10,8 @@ import {
   Check,
   ChevronRight,
   Zap,
-  Lock
+  Lock,
+  Phone
 } from 'lucide-react';
 import { ChatMessage, UserMemoryProfile, LifeGuide } from '../types';
 import { useEncryptedStorage } from '../contexts/AccountVaultContext';
@@ -25,16 +26,18 @@ import { hasCrisisIntent } from '../services/crisisDetection';
 import { getSupabaseClient } from '../services/supabase';
 import { CategoryScroller } from './CategoryScroller';
 import { AssistantMarkdown } from './AssistantMarkdown';
-import { NovaVoice } from './NovaVoice';
+import { NovaStage } from './NovaStage';
+import { useNovaVoice, type CloudVoiceAdapter } from '../hooks/useNovaVoice';
 
 interface QAssistantViewProps {
   onOpenReflection?: () => void;
   onOpenCrisis?: (countryCode?: string) => void;
   onOpenSubscription?: () => void;
+  cloudVoiceAdapter?: CloudVoiceAdapter;
   userId: string;
 }
 
-export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection, onOpenCrisis, onOpenSubscription, userId }) => {
+export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection, onOpenCrisis, onOpenSubscription, cloudVoiceAdapter, userId }) => {
   const { getChatHistory, saveChatMessage, clearChatHistory, getMemoryProfile, saveMemoryProfile, saveLifeGuide } = useEncryptedStorage();
   const [storageError, setStorageError] = useState('');
   const [retryingStorage, setRetryingStorage] = useState(false);
@@ -79,9 +82,12 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
   });
   const [showTranscript, setShowTranscript] = useState(false);
   const [spokenReply, setSpokenReply] = useState<ChatMessage | null>(null);
+  const [stageExiting, setStageExiting] = useState(false);
   const voiceEnabled = useRef(!textChat);
+  const novaVoice = useNovaVoice({ onTranscript: text => setInputPrompt(current => `${current}${current.trim() ? ' ' : ''}${text}`), cloudAdapter: cloudVoiceAdapter });
 
   function toggleChatMode() {
+    novaVoice.cancel();
     voiceEnabled.current = textChat;
     setTextChat(!textChat);
     setShowTranscript(false);
@@ -155,6 +161,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
   const handleSendMessage = async (textToSend?: string) => {
     const query = textToSend || inputPrompt;
     if (!query.trim() || isLoading || historyAction.current) return;
+    novaVoice.cancel();
     setSpokenReply(null);
 
     const userMsg: ChatMessage = {
@@ -274,6 +281,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
         if (data.action === 'TRIGGER_CRISIS_MODAL') onOpenCrisis?.(data.country);
       } else if (voiceEnabled.current) {
         setSpokenReply(aiMsg);
+        void novaVoice.speak(aiMsg.text);
       }
 
       setMessages((prev) => [...prev, aiMsg]);
@@ -331,6 +339,8 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
 
   const handleClearHistory = async () => {
     if (isLoading || historyAction.current) return;
+    novaVoice.cancel();
+    setStageExiting(true);
     setSpokenReply(null);
     historyAction.current = true; setClearingHistory(true);
     try {
@@ -345,7 +355,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
     };
     setMessages([resetMsg]);
     await persistMessage(resetMsg);
-    } finally { historyAction.current = false; setClearingHistory(false); }
+    } finally { historyAction.current = false; setClearingHistory(false); window.setTimeout(() => setStageExiting(false), 800); }
   };
 
   const quickPrompts = [
@@ -450,12 +460,30 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
       </div>
 
 
-      {!textChat && <NovaVoice key={spokenReply?.id ?? 'idle'} reply={spokenReply?.text} busy={isLoading} onVoiceError={() => setShowTranscript(true)} />}
-      {!textChat && (
-        <button type="button" aria-expanded={showTranscript} aria-controls="nova-transcript" onClick={() => setShowTranscript(value => !value)} className="self-start rounded-lg px-3 py-2 text-sm font-semibold text-violet-900 underline underline-offset-2">
-          {showTranscript ? 'Hide written replies' : 'Read replies'}
-        </button>
-      )}
+      {!textChat && <NovaStage
+        state={stageExiting ? 'exiting' : isLoading ? 'thinking' : novaVoice.state === 'listening' ? 'listening' : novaVoice.state === 'speaking' ? 'speaking' : 'idle'}
+        voiceState={novaVoice.state}
+        caption={spokenReply?.text ?? [...messages].reverse().find(message => message.sender === 'q_ai')?.text ?? ''}
+        interimTranscript={novaVoice.interimTranscript}
+        silent={textChat}
+        voices={novaVoice.voices}
+        voiceSettings={novaVoice.settings}
+        cloudVoiceActive={novaVoice.cloudVoiceActive}
+        cloudVoiceAvailable={!!cloudVoiceAdapter}
+        cloudVoiceEnabled={novaVoice.cloudVoiceEnabled}
+        cloudAiActive={aiProvider === 'hosted'}
+        transcriptOpen={showTranscript}
+        supportsRecognition={novaVoice.supportsRecognition}
+        onToggleSilent={toggleChatMode}
+        onToggleTranscript={() => setShowTranscript(value => !value)}
+        onListen={() => { if (novaVoice.state === 'speaking') novaVoice.cancel(); else novaVoice.startListening(); }}
+        onCancelVoice={novaVoice.cancel}
+        onReplay={() => { const reply = spokenReply?.text ?? [...messages].reverse().find(message => message.sender === 'q_ai')?.text; if (reply) void novaVoice.speak(reply); }}
+        onVoiceSettings={novaVoice.updateSettings}
+        onCloudVoiceChange={novaVoice.setCloudVoiceEnabled}
+        onOpenHelpline={() => onOpenCrisis?.(detectUserCountry(profile.locationRegion))}
+      />}
+      {textChat && <button type="button" onClick={() => onOpenCrisis?.(detectUserCountry(profile.locationRegion))} className="inline-flex min-h-10 self-start items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"><Phone size={14} />24/7 Helpline</button>}
       <div id="nova-transcript" hidden={!textChat && !showTranscript} className="q-ai-canvas pride-edge min-h-[18rem] flex-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div role="log" aria-label="Conversation with Nova" className="max-h-[70dvh] min-h-[18rem] space-y-3.5 overflow-y-auto p-3.5 sm:max-h-[calc(100dvh-18rem)] sm:p-4">
           {messages.map((msg) => {
@@ -568,14 +596,14 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
           e.preventDefault();
           handleSendMessage();
         }}
-        className="q-ai-composer pride-edge flex items-center gap-2 rounded-3xl border border-violet-200 bg-white/95 p-2 shadow-xl shadow-violet-950/10 ring-4 ring-violet-100/60"
+        className={`q-ai-composer pride-edge flex items-center gap-2 rounded-full border p-2 shadow-xl ${textChat ? 'border-violet-200 bg-white/95 shadow-violet-950/10 ring-4 ring-violet-100/60' : 'border-violet-200/30 bg-[#17102b] shadow-black/30 ring-1 ring-white/5'}`}
       >
         <span
           title={inputPrompt.trim() ? 'PII shield active: this message will be masked before leaving your device' : 'PII shield ready'}
           className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10px] font-bold shrink-0 transition-colors ${
             inputPrompt.trim()
-              ? 'bg-emerald-100 text-emerald-700 animate-pulse'
-              : 'bg-slate-100 text-slate-500'
+            ? 'bg-emerald-100 text-emerald-700 animate-pulse'
+              : textChat ? 'bg-slate-100 text-slate-500' : 'bg-emerald-500/15 text-emerald-200'
           }`}
         >
           <Shield className="w-3.5 h-3.5" />
@@ -588,13 +616,13 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
           onChange={(e) => setInputPrompt(e.target.value)}
           placeholder="Message Nova"
           disabled={isLoading}
-          className="min-w-0 flex-1 px-3.5 py-2.5 text-xs sm:text-sm bg-transparent text-slate-900 placeholder-slate-400 focus:outline-none font-medium"
+          className={`min-w-0 flex-1 px-3.5 py-2.5 text-xs font-medium focus:outline-none sm:text-sm ${textChat ? 'bg-transparent text-slate-900 placeholder-slate-400' : 'bg-transparent text-white placeholder-violet-100/45'}`}
         />
         <button
           type="submit"
           aria-label="Send message"
           disabled={!inputPrompt.trim() || isLoading}
-          className="pride-spectrum shrink-0 rounded-2xl p-3 text-white shadow-lg shadow-fuchsia-500/20 transition-all hover:brightness-105 active:scale-95 disabled:opacity-40"
+          className="pride-spectrum shrink-0 rounded-full p-3 text-white shadow-lg shadow-fuchsia-500/20 transition-all hover:brightness-105 active:scale-95 disabled:opacity-40"
         >
           <Send className="w-4 h-4" />
         </button>

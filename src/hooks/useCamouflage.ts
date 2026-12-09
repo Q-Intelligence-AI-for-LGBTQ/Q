@@ -14,7 +14,17 @@ function setIdentity(masked: boolean) {
 
 export function useCamouflage() {
   const [isMasked, setIsMasked] = useState(() => { try { return localStorage.getItem(KEY) === 'true'; } catch { return false; } });
-  const enableCamouflage = useCallback(() => { localStorage.setItem(KEY, 'true'); setIsMasked(true); }, []);
+  const enableCamouflage = useCallback(() => {
+    try { localStorage.setItem(KEY, 'true'); } catch { /* The decoy still activates for this page. */ }
+    window.speechSynthesis?.cancel();
+    document.querySelectorAll('audio, video').forEach(media => {
+      const element = media as HTMLMediaElement;
+      element.pause();
+      element.muted = true;
+    });
+    window.dispatchEvent(new CustomEvent('q:camouflage', { detail: { active: true } }));
+    setIsMasked(true);
+  }, []);
   const disableCamouflage = useCallback(() => { localStorage.removeItem(KEY); setIsMasked(false); }, []);
   useEffect(() => {
     setIdentity(isMasked);
