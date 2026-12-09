@@ -461,13 +461,14 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
 
 
       {!textChat && <NovaStage
-        state={stageExiting ? 'exiting' : isLoading ? 'thinking' : novaVoice.state === 'listening' ? 'listening' : novaVoice.state === 'speaking' ? 'speaking' : 'idle'}
+        state={stageExiting ? 'exiting' : isLoading || novaVoice.state === 'preparing' ? 'thinking' : novaVoice.state === 'listening' ? 'listening' : novaVoice.state === 'speaking' ? 'speaking' : 'idle'}
         voiceState={novaVoice.state}
         caption={spokenReply?.text ?? [...messages].reverse().find(message => message.sender === 'q_ai')?.text ?? ''}
         interimTranscript={novaVoice.interimTranscript}
         silent={textChat}
         voices={novaVoice.voices}
         voiceLabel={novaVoice.voiceLabel}
+        voiceProgress={novaVoice.progress}
         voiceSettings={novaVoice.settings}
         cloudVoiceActive={novaVoice.cloudVoiceActive}
         cloudVoiceAvailable={!!cloudVoiceAdapter}

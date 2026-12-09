@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toNovaSpeechText } from '../services/novaSpeechText';
+import type { NovaSpeechMessage } from '../services/novaSpeech.types';
 
-export type NovaVoiceState = 'idle' | 'listening' | 'speaking' | 'error';
-export interface NovaVoiceSettings { pitch: number; rate: number; voiceURI: string; }
+export type NovaVoiceState = 'idle' | 'listening' | 'preparing' | 'speaking' | 'error';
+export interface NovaVoiceSettings { rate: number; voiceURI: string; }
+export interface NovaVoiceOption { voiceURI: string; name: string; lang: string; localService: true; }
 export interface CloudVoiceAdapter {
   speak(text: string, settings: NovaVoiceSettings): Promise<void>;
   cancel(): void;
@@ -19,31 +21,34 @@ interface SpeechRecognitionLike {
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 type SpeechWindow = Window & { SpeechRecognition?: SpeechRecognitionConstructor; webkitSpeechRecognition?: SpeechRecognitionConstructor };
 
-const PREFERENCE_KEY = 'q_nova_voice_settings';
+const VOICE_OPTIONS: NovaVoiceOption[] = [
+  { voiceURI: 'bf_emma', name: 'Nova · Video-inspired match', lang: 'English (UK)', localService: true },
+  { voiceURI: 'bf_isabella', name: 'English (UK) · Soft', lang: 'English (UK)', localService: true },
+  { voiceURI: 'bf_alice', name: 'English (UK) · Clear', lang: 'English (UK)', localService: true },
+  { voiceURI: 'bf_lily', name: 'English (UK) · Light', lang: 'English (UK)', localService: true },
+  { voiceURI: 'bm_george', name: 'English (UK) · Low', lang: 'English (UK)', localService: true },
+  { voiceURI: 'bm_lewis', name: 'English (UK) · Warm', lang: 'English (UK)', localService: true },
+  { voiceURI: 'af_heart', name: 'English (US) · Warm', lang: 'English (US)', localService: true },
+  { voiceURI: 'af_sarah', name: 'English (US) · Clear', lang: 'English (US)', localService: true },
+  { voiceURI: 'am_michael', name: 'English (US) · Low', lang: 'English (US)', localService: true },
+];
+const DEFAULT_SETTINGS: NovaVoiceSettings = { rate: 0.94, voiceURI: 'bf_emma' };
+const PREFERENCE_KEY = 'q_nova_voice_settings_v2';
+const announceAudioLevel = (level: number) => window.dispatchEvent(new CustomEvent('q:nova-audio-level', { detail: { level } }));
+
 function readSettings(): NovaVoiceSettings {
   try {
     const value = JSON.parse(localStorage.getItem(PREFERENCE_KEY) || '{}');
-    return { pitch: Math.min(1.5, Math.max(0.5, Number(value.pitch) || 1)), rate: Math.min(1.25, Math.max(0.75, Number(value.rate) || 0.94)), voiceURI: typeof value.voiceURI === 'string' ? value.voiceURI : '' };
-  } catch { return { pitch: 1, rate: 0.94, voiceURI: '' }; }
-}
-
-function defaultNovaVoice(voices: SpeechSynthesisVoice[]) {
-  const language = navigator.language?.toLowerCase();
-  const localized = voices.filter(voice => language && voice.lang.toLowerCase() === language);
-  const languageVoices = localized.length ? localized : voices;
-  const localVoices = languageVoices.filter(voice => voice.localService);
-  const available = localVoices.length ? localVoices : languageVoices;
-  return available.find(voice => /\bnova\b/i.test(voice.name))
-    ?? available.find(voice => /\b(emma|sonia|aria|jenny|samantha|ava)\b/i.test(voice.name))
-    ?? available.find(voice => voice.default)
-    ?? available[0];
+    const voiceURI = VOICE_OPTIONS.some(option => option.voiceURI === value.voiceURI) ? value.voiceURI : DEFAULT_SETTINGS.voiceURI;
+    return { rate: Math.min(1.25, Math.max(0.75, Number(value.rate) || DEFAULT_SETTINGS.rate)), voiceURI };
+  } catch { return DEFAULT_SETTINGS; }
 }
 
 export function useNovaVoice({ onTranscript, cloudAdapter }: { onTranscript?: (text: string) => void; cloudAdapter?: CloudVoiceAdapter } = {}) {
   const [state, setState] = useState<NovaVoiceState>('idle');
   const [errorMessage, setErrorMessage] = useState('');
+  const [progress, setProgress] = useState<number | null>(null);
   const [settings, setSettings] = useState<NovaVoiceSettings>(readSettings);
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [interimTranscript, setInterimTranscript] = useState('');
   const [cloudVoiceActive, setCloudVoiceActive] = useState(false);
   const [cloudVoiceEnabled, setCloudVoiceEnabledState] = useState(false);
@@ -53,32 +58,28 @@ export function useNovaVoice({ onTranscript, cloudAdapter }: { onTranscript?: (t
   const cloudAdapterRef = useRef(cloudAdapter);
   cloudAdapterRef.current = cloudAdapter;
   const operation = useRef(0);
+  const workerRef = useRef<Worker | null>(null);
+  const timeoutRef = useRef<number | null>(null);
+  const playbackCleanup = useRef<(() => void) | null>(null);
 
   const cancel = useCallback(() => {
     operation.current += 1;
     try { recognition.current?.abort(); } catch { /* Recognition may already have stopped. */ }
     recognition.current = null;
+    workerRef.current?.terminate(); workerRef.current = null;
+    if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
+    timeoutRef.current = null;
+    playbackCleanup.current?.(); playbackCleanup.current = null;
     window.speechSynthesis?.cancel();
     cloudAdapterRef.current?.cancel();
-    setInterimTranscript('');
-    setCloudVoiceActive(false);
-    setErrorMessage('');
-    setState('idle');
+    setInterimTranscript(''); setProgress(null); setCloudVoiceActive(false); setErrorMessage(''); setState('idle');
+    announceAudioLevel(0);
   }, []);
 
   useEffect(() => {
-    const updateVoices = () => setVoices(window.speechSynthesis?.getVoices() ?? []);
-    updateVoices();
-    window.speechSynthesis?.addEventListener?.('voiceschanged', updateVoices);
-    const disguise = (event: Event) => {
-      if ((event as CustomEvent<{ active?: boolean }>).detail?.active) cancel();
-    };
+    const disguise = (event: Event) => { if ((event as CustomEvent<{ active?: boolean }>).detail?.active) cancel(); };
     window.addEventListener('q:camouflage', disguise);
-    return () => {
-      window.speechSynthesis?.removeEventListener?.('voiceschanged', updateVoices);
-      window.removeEventListener('q:camouflage', disguise);
-      cancel();
-    };
+    return () => { window.removeEventListener('q:camouflage', disguise); cancel(); };
   }, [cancel]);
 
   const updateSettings = useCallback((next: Partial<NovaVoiceSettings>) => {
@@ -90,13 +91,58 @@ export function useNovaVoice({ onTranscript, cloudAdapter }: { onTranscript?: (t
   }, []);
 
   const setCloudVoiceEnabled = useCallback((enabled: boolean) => {
-    if (!enabled && cloudAdapterRef.current) {
-      cancel();
-    }
+    if (!enabled && cloudAdapterRef.current) cancel();
     setCloudVoiceEnabledState(enabled);
   }, [cancel]);
 
-  const selectedVoice = voices.find(voice => voice.voiceURI === settings.voiceURI) ?? defaultNovaVoice(voices);
+  const playLocalWav = useCallback((wav: ArrayBuffer, currentOperation: number) => {
+    const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+    const player = new Audio(url);
+    // Synthesis speed is already applied by Kokoro in the worker.
+    player.preservesPitch = true;
+    let frame = 0;
+    let context: AudioContext | undefined;
+    let analyser: AnalyserNode | undefined;
+    let samples: Uint8Array<ArrayBuffer> | undefined;
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      cancelAnimationFrame(frame);
+      player.pause(); player.removeAttribute('src'); player.load(); URL.revokeObjectURL(url);
+      if (context) void context.close().catch(() => undefined);
+      if (playbackCleanup.current === cleanup) playbackCleanup.current = null;
+      announceAudioLevel(0);
+    };
+    playbackCleanup.current = cleanup;
+    try {
+      if (window.AudioContext) {
+        context = new AudioContext(); analyser = context.createAnalyser(); analyser.fftSize = 256;
+        const source = context.createMediaElementSource(player);
+        source.connect(analyser); analyser.connect(context.destination); samples = new Uint8Array(analyser.fftSize);
+        const sampleAmplitude = () => {
+          if (!analyser || !samples || cleaned || operation.current !== currentOperation) return;
+          analyser.getByteTimeDomainData(samples);
+          let sum = 0;
+          for (const sample of samples) { const normalized = (sample - 128) / 128; sum += normalized * normalized; }
+          announceAudioLevel(Math.min(1, Math.sqrt(sum / samples.length) * 3.5));
+          frame = requestAnimationFrame(sampleAmplitude);
+        };
+        void context.resume().catch(() => undefined);
+        frame = requestAnimationFrame(sampleAmplitude);
+      }
+    } catch { /* Speech remains usable without audio-reactive visuals. */ }
+    player.onplaying = () => { if (operation.current === currentOperation) { setErrorMessage(''); setState('speaking'); } };
+    player.onended = () => { if (operation.current === currentOperation) setState('idle'); cleanup(); };
+    player.onerror = () => {
+      if (operation.current === currentOperation) { setErrorMessage('Nova’s local voice could not play. Tap Play reply to try again.'); setState('error'); }
+      cleanup();
+    };
+    void player.play().catch(() => {
+      if (operation.current === currentOperation) { setErrorMessage('Your browser blocked Nova’s voice. Tap Play reply to start it.'); setState('error'); }
+      cleanup();
+    });
+  }, []);
 
   const speak = useCallback(async (text: string) => {
     cancel();
@@ -107,45 +153,48 @@ export function useNovaVoice({ onTranscript, cloudAdapter }: { onTranscript?: (t
         setCloudVoiceActive(true); setState('speaking');
         await cloudAdapterRef.current.speak(spokenText, settings);
       } catch {
-        if (operation.current === currentOperation) { setErrorMessage('Cloud voice could not speak this reply. Switch to local voice and try again.'); setState('error'); }
-      }
-      finally {
-        if (operation.current === currentOperation) {
-          setCloudVoiceActive(false);
-          setState(current => current === 'error' ? current : 'idle');
-        }
+        if (operation.current === currentOperation) { setErrorMessage('Cloud voice could not speak this reply. Switch to Nova’s local voice and try again.'); setState('error'); }
+      } finally {
+        if (operation.current === currentOperation) { setCloudVoiceActive(false); setState(current => current === 'error' ? current : 'idle'); }
       }
       return;
     }
-    if (!window.speechSynthesis || !('SpeechSynthesisUtterance' in window)) { setErrorMessage('This browser does not support voice playback. You can read the transcript below.'); setState('error'); return; }
-    const selectedVoice = voices.find(voice => voice.voiceURI === settings.voiceURI) ?? defaultNovaVoice(voices);
-    let usedFallbackVoice = false;
-    const queueUtterance = (voice?: SpeechSynthesisVoice) => {
-      const utterance = new SpeechSynthesisUtterance(spokenText);
-      utterance.pitch = settings.pitch; utterance.rate = settings.rate;
-      if (voice) utterance.voice = voice;
-      utterance.onstart = () => { if (operation.current === currentOperation) { setErrorMessage(''); setCloudVoiceActive(!!voice && !voice.localService); setState('speaking'); } };
-      utterance.onend = () => { if (operation.current === currentOperation) { setCloudVoiceActive(false); setState('idle'); } };
-      utterance.onerror = event => {
+
+    setState('preparing'); setProgress(null); setErrorMessage('');
+    try {
+      const worker = new Worker(new URL('../services/novaSpeech.worker.ts', import.meta.url), { type: 'module' });
+      workerRef.current = worker;
+      timeoutRef.current = window.setTimeout(() => {
         if (operation.current !== currentOperation) return;
-        const error = (event as SpeechSynthesisErrorEvent).error;
-        if (error === 'canceled' || error === 'interrupted') { setCloudVoiceActive(false); setState('idle'); return; }
-        if (voice && !usedFallbackVoice) {
-          usedFallbackVoice = true;
-          queueUtterance();
-          return;
+        worker.terminate(); workerRef.current = null; timeoutRef.current = null;
+        setErrorMessage('Nova’s local voice model took too long to respond. Keep this page open for the first model download, then retry.'); setState('error');
+      }, 180_000);
+      worker.onmessage = ({ data }: MessageEvent<NovaSpeechMessage>) => {
+        if (operation.current !== currentOperation) return;
+        if (data && 'progress' in data) { setProgress(Math.max(0, Math.min(100, Math.floor(data.progress)))); return; }
+        if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
+        timeoutRef.current = null; worker.terminate();
+        if (workerRef.current === worker) workerRef.current = null;
+        if (!data || 'error' in data) {
+          setErrorMessage(data && 'error' in data ? `Nova’s local voice could not load: ${data.error}` : 'Nova’s local voice could not load. Check WebAssembly support and try again.');
+          setState('error'); return;
         }
-        setErrorMessage(error === 'not-allowed'
-          ? 'Your browser blocked voice playback. Use Play reply after interacting with the page.'
-          : 'Your browser could not play its available voice. Try another voice in Voice settings.');
-        setCloudVoiceActive(false);
-        setState('error');
+        if (!('wav' in data)) return;
+        setProgress(null);
+        playLocalWav(data.wav, currentOperation);
       };
-      setState('speaking');
-      window.speechSynthesis.speak(utterance);
-    };
-    queueUtterance(selectedVoice);
-  }, [cancel, cloudVoiceEnabled, settings, voices]);
+      worker.onerror = () => {
+        if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+        if (operation.current !== currentOperation) return;
+        worker.terminate(); if (workerRef.current === worker) workerRef.current = null;
+        setErrorMessage('Nova’s local voice could not start. Check WebAssembly support and try again.'); setState('error');
+      };
+      worker.postMessage({ text: spokenText, voiceId: settings.voiceURI, speed: settings.rate });
+    } catch {
+      setErrorMessage('Nova’s local voice could not start. Try refreshing the page.'); setState('error');
+    }
+  }, [cancel, cloudVoiceEnabled, playLocalWav, settings]);
 
   const startListening = useCallback(() => {
     cancel();
@@ -174,8 +223,12 @@ export function useNovaVoice({ onTranscript, cloudAdapter }: { onTranscript?: (t
       recognition.current = null; setInterimTranscript(''); setState(current => current === 'error' ? current : 'idle');
     };
     try { instance.start(); setState('listening'); return true; }
-    catch { recognition.current = null; setState('error'); return false; }
+    catch {
+      recognition.current = null; setErrorMessage('Your browser could not start speech input. Check microphone permission and try again.'); setState('error'); return false;
+    }
   }, [cancel]);
 
-  return { state, errorMessage, settings, voices, voiceLabel: selectedVoice?.name ?? 'Browser default', interimTranscript, cloudVoiceActive, cloudVoiceEnabled, setCloudVoiceEnabled, updateSettings, speak, cancel, startListening, stopListening: cancel, supportsRecognition: !!((window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition) };
+  const selectedVoice = VOICE_OPTIONS.find(voice => voice.voiceURI === settings.voiceURI) ?? VOICE_OPTIONS[0];
+  const supportsRecognition = !!((window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition);
+  return { state, errorMessage, progress, settings, voices: VOICE_OPTIONS, voiceLabel: selectedVoice.name, interimTranscript, cloudVoiceActive, cloudVoiceEnabled, setCloudVoiceEnabled, updateSettings, speak, cancel, startListening, stopListening: cancel, supportsRecognition };
 }

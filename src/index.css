@@ -157,6 +157,7 @@ input {
 .nova-listening { filter: drop-shadow(0 0 22px rgba(6, 182, 212, .55)); transform: scale(1.025); }
 .nova-listening .nova-core-glow { background: rgba(6, 182, 212, .4); }
 .nova-orbit-speaking { border-color: rgba(236, 72, 153, .65); box-shadow: 0 0 30px rgba(236, 72, 153, .2); }
+.nova-stage[data-state="speaking"] .nova-orbit-one { box-shadow: 0 0 calc(18px + var(--nova-audio-glow, 0px)) rgba(6, 182, 212, var(--nova-audio-opacity, .12)); }
 .nova-orbit-listening { border-color: rgba(6, 182, 212, .75); box-shadow: 0 0 30px rgba(6, 182, 212, .2); }
 .nova-exiting { animation: nova-exit .75s ease-in forwards; }
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Captions, Mic, MicOff, Phone, Play, ShieldCheck, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
-import type { NovaVoiceSettings, NovaVoiceState } from '../hooks/useNovaVoice';
+import type { NovaVoiceOption, NovaVoiceSettings, NovaVoiceState } from '../hooks/useNovaVoice';
 
 export type NovaStageState = 'entering' | 'idle' | 'listening' | 'thinking' | 'speaking' | 'exiting';
 
@@ -10,7 +10,7 @@ interface NovaStageProps {
   caption: string;
   interimTranscript?: string;
   silent: boolean;
-  voices: SpeechSynthesisVoice[];
+  voices: NovaVoiceOption[];
   voiceLabel: string;
   voiceSettings: NovaVoiceSettings;
   cloudVoiceActive?: boolean;
@@ -26,6 +26,7 @@ interface NovaStageProps {
   onReplay: () => void;
   onPreviewVoice: () => void;
   errorMessage?: string;
+  voiceProgress?: number | null;
   onVoiceSettings: (settings: Partial<NovaVoiceSettings>) => void;
   onCloudVoiceChange?: (enabled: boolean) => void;
   onOpenHelpline: () => void;
@@ -38,9 +39,21 @@ const statusText: Record<NovaStageState, string> = {
 
 export function NovaStage(props: NovaStageProps) {
   const video = useRef<HTMLVideoElement>(null);
+  const stage = useRef<HTMLElement>(null);
   const [entered, setEntered] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mediaPaused, setMediaPaused] = useState(false);
+
+  useEffect(() => {
+    const updateLevel = (event: Event) => {
+      const level = (event as CustomEvent<{ level?: number }>).detail?.level;
+      const normalized = Math.min(1, Math.max(0, level ?? 0));
+      stage.current?.style.setProperty('--nova-audio-glow', `${normalized * 56}px`);
+      stage.current?.style.setProperty('--nova-audio-opacity', String(0.12 + normalized * 0.5));
+    };
+    window.addEventListener('q:nova-audio-level', updateLevel);
+    return () => window.removeEventListener('q:nova-audio-level', updateLevel);
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setEntered(true), 1200);
@@ -69,7 +82,7 @@ export function NovaStage(props: NovaStageProps) {
   const stageState: NovaStageState = !entered ? 'entering' : props.state;
 
   return (
-    <section aria-label="Nova voice companion" className="nova-stage relative isolate flex min-h-[min(76dvh,760px)] w-full flex-col items-center justify-between overflow-hidden rounded-[2rem] border border-white/10 px-4 py-5 text-center text-white sm:px-8 sm:py-7" data-state={stageState}>
+    <section ref={stage} aria-label="Nova voice companion" className="nova-stage relative isolate flex min-h-[min(76dvh,760px)] w-full flex-col items-center justify-between overflow-hidden rounded-[2rem] border border-white/10 px-4 py-5 text-center text-white sm:px-8 sm:py-7" data-state={stageState}>
       <div className="nova-stage-stars pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
       <div className="relative z-10 flex w-full flex-wrap items-center justify-between gap-2">
         <div className="text-left">
@@ -95,7 +108,7 @@ export function NovaStage(props: NovaStageProps) {
         <div className="relative z-10 mt-1">
           <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Nova</h2>
           <p role="status" aria-live="polite" className="mt-1 text-sm text-violet-100/80">{statusText[stageState]}</p>
-          <p className="mt-1 text-[11px] text-violet-100/55">Nova voice · {props.voiceLabel}</p>
+        <p className="mt-1 text-[11px] text-violet-100/55">On-device Nova voice · {props.voiceLabel}</p>
         </div>
       </div>
 
@@ -123,21 +136,19 @@ export function NovaStage(props: NovaStageProps) {
         </div>
         <p className="text-[11px] leading-5 text-white/55">{props.supportsRecognition ? 'Microphone transcription is handled by your browser; on-device processing varies.' : 'Speech input isn’t supported by this browser. You can type below.'}</p>
         {props.cloudVoiceAvailable && props.cloudVoiceEnabled && <p className="text-xs text-fuchsia-100/80">Cloud voice is opted in. Nova’s reply text is sent to the configured voice provider when spoken.</p>}
+        {props.voiceState === 'preparing' && <p role="status" aria-live="polite" className="text-xs text-cyan-100">Preparing Nova’s on-device voice{props.voiceProgress == null ? '… first use downloads the voice model' : ` · ${props.voiceProgress}%`}</p>}
         {props.voiceState === 'error' && <p role="status" className="text-xs text-amber-100">{props.errorMessage || 'Voice isn’t available right now. You can keep chatting by text.'}</p>}
-        {settingsOpen && <div className="mx-auto grid max-w-xl gap-3 rounded-2xl border border-white/10 bg-slate-950/70 p-4 text-left sm:grid-cols-3">
+        {settingsOpen && <div className="mx-auto grid max-w-xl gap-3 rounded-2xl border border-white/10 bg-slate-950/70 p-4 text-left sm:grid-cols-2">
           <label className="space-y-1 text-xs text-violet-100">Nova’s voice
             <select value={props.voiceSettings.voiceURI} onChange={event => props.onVoiceSettings({ voiceURI: event.target.value })} className="block min-h-10 w-full rounded-lg border border-white/15 bg-slate-900 px-2 text-sm text-white">
-              <option value="">Nova voice preset</option>{props.voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}{voice.localService ? ' · on device' : ' · browser service'}</option>)}
+              {props.voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang} · on device</option>)}
             </select>
-          </label>
-          <label className="space-y-1 text-xs text-violet-100">Pitch <span>{props.voiceSettings.pitch.toFixed(1)}</span>
-            <input aria-label="Voice pitch" type="range" min="0.5" max="1.5" step="0.1" value={props.voiceSettings.pitch} onChange={event => props.onVoiceSettings({ pitch: Number(event.target.value) })} className="block min-h-10 w-full accent-cyan-300" />
           </label>
           <label className="space-y-1 text-xs text-violet-100">Speaking rate <span>{props.voiceSettings.rate.toFixed(2)}×</span>
             <input aria-label="Speaking rate" type="range" min="0.75" max="1.25" step="0.05" value={props.voiceSettings.rate} onChange={event => props.onVoiceSettings({ rate: Number(event.target.value) })} className="block min-h-10 w-full accent-cyan-300" />
           </label>
-          <button type="button" onClick={props.onPreviewVoice} className="min-h-10 rounded-lg border border-violet-200/20 bg-violet-400/10 px-3 text-sm font-semibold text-violet-100 hover:bg-violet-400/20 sm:col-span-3">Preview Nova’s voice</button>
-          <p className="flex items-start gap-1.5 text-[11px] leading-5 text-white/60 sm:col-span-3"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-emerald-300" />Voice playback and microphone transcription use your browser’s speech services. On-device processing support and privacy behavior vary by browser.</p>
+          <button type="button" onClick={props.onPreviewVoice} className="min-h-10 rounded-lg border border-violet-200/20 bg-violet-400/10 px-3 text-sm font-semibold text-violet-100 hover:bg-violet-400/20 sm:col-span-2">Preview Nova’s voice</button>
+          <p className="flex items-start gap-1.5 text-[11px] leading-5 text-white/60 sm:col-span-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-emerald-300" />Nova’s speech is generated on this device. Microphone transcription uses your browser’s speech recognition service, whose processing location varies by browser.</p>
         </div>}
       </div>
     </section>

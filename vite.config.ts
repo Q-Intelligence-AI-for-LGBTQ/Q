@@ -3,10 +3,11 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
 import { videoCompressorAssets } from './videoCompressorAssets';
+import { novaVoiceAssets } from './novaVoiceAssets';
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss(), videoCompressorAssets()],
+    plugins: [react(), tailwindcss(), videoCompressorAssets(), novaVoiceAssets()],
     worker: { format: 'es' },
     resolve: {
       alias: {
