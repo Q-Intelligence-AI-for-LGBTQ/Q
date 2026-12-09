@@ -467,6 +467,7 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
         interimTranscript={novaVoice.interimTranscript}
         silent={textChat}
         voices={novaVoice.voices}
+        voiceLabel={novaVoice.voiceLabel}
         voiceSettings={novaVoice.settings}
         cloudVoiceActive={novaVoice.cloudVoiceActive}
         cloudVoiceAvailable={!!cloudVoiceAdapter}
@@ -479,6 +480,8 @@ export const QAssistantView: React.FC<QAssistantViewProps> = ({ onOpenReflection
         onListen={() => { if (novaVoice.state === 'speaking') novaVoice.cancel(); else novaVoice.startListening(); }}
         onCancelVoice={novaVoice.cancel}
         onReplay={() => { const reply = spokenReply?.text ?? [...messages].reverse().find(message => message.sender === 'q_ai')?.text; if (reply) void novaVoice.speak(reply); }}
+        onPreviewVoice={() => { void novaVoice.speak('Hi, I’m Nova. I’m here with you.'); }}
+        errorMessage={novaVoice.errorMessage}
         onVoiceSettings={novaVoice.updateSettings}
         onCloudVoiceChange={novaVoice.setCloudVoiceEnabled}
         onOpenHelpline={() => onOpenCrisis?.(detectUserCountry(profile.locationRegion))}

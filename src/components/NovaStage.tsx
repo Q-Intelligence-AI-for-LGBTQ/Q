@@ -11,6 +11,7 @@ interface NovaStageProps {
   interimTranscript?: string;
   silent: boolean;
   voices: SpeechSynthesisVoice[];
+  voiceLabel: string;
   voiceSettings: NovaVoiceSettings;
   cloudVoiceActive?: boolean;
   cloudVoiceAvailable?: boolean;
@@ -23,6 +24,8 @@ interface NovaStageProps {
   onListen: () => void;
   onCancelVoice: () => void;
   onReplay: () => void;
+  onPreviewVoice: () => void;
+  errorMessage?: string;
   onVoiceSettings: (settings: Partial<NovaVoiceSettings>) => void;
   onCloudVoiceChange?: (enabled: boolean) => void;
   onOpenHelpline: () => void;
@@ -92,6 +95,7 @@ export function NovaStage(props: NovaStageProps) {
         <div className="relative z-10 mt-1">
           <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Nova</h2>
           <p role="status" aria-live="polite" className="mt-1 text-sm text-violet-100/80">{statusText[stageState]}</p>
+          <p className="mt-1 text-[11px] text-violet-100/55">Nova voice · {props.voiceLabel}</p>
         </div>
       </div>
 
@@ -119,11 +123,11 @@ export function NovaStage(props: NovaStageProps) {
         </div>
         <p className="text-[11px] leading-5 text-white/55">{props.supportsRecognition ? 'Microphone transcription is handled by your browser; on-device processing varies.' : 'Speech input isn’t supported by this browser. You can type below.'}</p>
         {props.cloudVoiceAvailable && props.cloudVoiceEnabled && <p className="text-xs text-fuchsia-100/80">Cloud voice is opted in. Nova’s reply text is sent to the configured voice provider when spoken.</p>}
-        {props.voiceState === 'error' && <p role="status" className="text-xs text-amber-100">Voice isn’t available right now. You can keep chatting by text.</p>}
+        {props.voiceState === 'error' && <p role="status" className="text-xs text-amber-100">{props.errorMessage || 'Voice isn’t available right now. You can keep chatting by text.'}</p>}
         {settingsOpen && <div className="mx-auto grid max-w-xl gap-3 rounded-2xl border border-white/10 bg-slate-950/70 p-4 text-left sm:grid-cols-3">
-          <label className="space-y-1 text-xs text-violet-100">Voice
+          <label className="space-y-1 text-xs text-violet-100">Nova’s voice
             <select value={props.voiceSettings.voiceURI} onChange={event => props.onVoiceSettings({ voiceURI: event.target.value })} className="block min-h-10 w-full rounded-lg border border-white/15 bg-slate-900 px-2 text-sm text-white">
-              <option value="">System default</option>{props.voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}
+              <option value="">Nova voice preset</option>{props.voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}{voice.localService ? ' · on device' : ' · browser service'}</option>)}
             </select>
           </label>
           <label className="space-y-1 text-xs text-violet-100">Pitch <span>{props.voiceSettings.pitch.toFixed(1)}</span>
@@ -132,6 +136,7 @@ export function NovaStage(props: NovaStageProps) {
           <label className="space-y-1 text-xs text-violet-100">Speaking rate <span>{props.voiceSettings.rate.toFixed(2)}×</span>
             <input aria-label="Speaking rate" type="range" min="0.75" max="1.25" step="0.05" value={props.voiceSettings.rate} onChange={event => props.onVoiceSettings({ rate: Number(event.target.value) })} className="block min-h-10 w-full accent-cyan-300" />
           </label>
+          <button type="button" onClick={props.onPreviewVoice} className="min-h-10 rounded-lg border border-violet-200/20 bg-violet-400/10 px-3 text-sm font-semibold text-violet-100 hover:bg-violet-400/20 sm:col-span-3">Preview Nova’s voice</button>
           <p className="flex items-start gap-1.5 text-[11px] leading-5 text-white/60 sm:col-span-3"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-emerald-300" />Voice playback and microphone transcription use your browser’s speech services. On-device processing support and privacy behavior vary by browser.</p>
         </div>}
       </div>
