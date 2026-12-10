@@ -12,12 +12,12 @@ export const businessIdentity = {
   registration: null as { authority: string; number: string; url: string } | null,
   socialProfiles: [] as { name: string; url: string }[],
   team: [
-    { name: 'Scott Harvey-Whittle', role: 'Founder, CEO', bio: '', credentials: [] },
-    { name: 'Diamond Ovrewae', role: 'Chief IT Officer', bio: '', credentials: [] },
-    { name: 'Jaime Shaw', role: 'Social Media and communications officer', bio: '', credentials: [] },
-    { name: 'Grace Nwosu', role: 'Customer Service Officer', bio: '', credentials: [] },
-    { name: 'Faith Nwaezeama', role: 'Customer Service Officer', bio: '', credentials: [] },
-  ] as { name: string; role: string; bio: string; credentials: string[] }[],
+    { name: 'Scott Harvey-Whittle', role: 'Founder, CEO', bio: '', credentials: [], photo: '/team/scott.png' },
+    { name: 'Diamond Ovrewae', role: 'Chief IT Officer', bio: '', credentials: [], photo: '/team/diamond.jpg' },
+    { name: 'Jaime Shaw', role: 'Social Media and communications officer', bio: '', credentials: [], photo: '/team/jaime.jpg' },
+    { name: 'Grace Nwosu', role: 'Customer Service Officer', bio: '', credentials: [], photo: '/team/grace.jpg' },
+    { name: 'Faith Nwaezeama', role: 'Customer Service Officer', bio: '', credentials: [], photo: '/team/faith.png' },
+  ] as { name: string; role: string; bio: string; credentials: string[]; photo?: string }[],
 };
 
 export const publicLegalPages = ['terms', 'privacy', 'refund', 'cookie', 'accessibility',
