@@ -70,7 +70,7 @@
     "remark-parse": "11.0.0",
     "tus-js-client": "4.3.1",
     "unified": "11.0.5",
-    "vite": "^8.3.5"
+    "vite": "^8.4.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.15",
@@ -89,7 +89,7 @@
     "tsx": "^4.21.0",
     "turbo": "^2.11.10",
     "typescript": "~7.0.2",
-    "vite": "^8.3.5"
+    "vite": "^8.4.1"
   },
   "overrides": {
     "sharp": "$sharp"
