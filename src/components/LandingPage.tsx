@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, LockKeyhole, ShieldCheck, Sparkles, HeartHandshake, Settings } from 'lucide-react';
 import { QLogo } from './QLogo';
 import { LegalFooter } from './LegalFooter';
+import { TeamSection } from './TeamSection';
 import { useLanguage } from '../contexts/LanguageContext';
 
 const AdvertisementVideo: React.FC = () => (
@@ -124,6 +125,8 @@ const LaunchLandingPage: React.FC = () => {
           ))}
         </div>
       </section>
+
+      <TeamSection />
 
       <LegalFooter />
     </main>

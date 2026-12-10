@@ -18,13 +18,6 @@ export function publicTrustPage(page: 'about' | 'contact') {
     <p class="intro">Affirming tools for LGBTQ+ wellbeing, private reflection and everyday guidance.</p>
     <section><h2>Our purpose</h2><p>Q offers AI-assisted conversations, journalling and practical life resources. Our aim is to help people reflect and find useful information, with clear choices about local and hosted AI.</p></section>
     <section><h2>Who operates Q</h2>${identityDetails()}<p>Scott Harvey-Whittle is the named operator and privacy contact in our Terms of Service and Privacy Policy.</p></section>
-    ${identity.team.length ? `<section class="team-section"><p class="eyebrow">The people behind Q</p><h2>Meet the team</h2><p>Our team brings together leadership, technology, communications and customer care.</p><div class="team-grid">${identity.team.map((person, index) => {
-      const initials = person.name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase();
-      const portrait = person.photo
-        ? `<img src="${escapeHtml(person.photo)}" alt="Portrait of ${escapeHtml(person.name)}" loading="lazy">`
-        : `<div class="team-placeholder" role="img" aria-label="Photo of ${escapeHtml(person.name)} coming soon"><span>${escapeHtml(initials)}</span><small>Photo coming soon</small></div>`;
-      return `<article class="team-card ${index < 2 ? 'team-lead' : 'team-member'}"><div class="team-photo">${portrait}</div><div class="team-copy"><h3>${escapeHtml(person.name)}</h3><p class="team-role">${escapeHtml(person.role)}</p>${person.bio ? `<p>${escapeHtml(person.bio)}</p>` : ''}${person.credentials.length ? `<p>${person.credentials.map(escapeHtml).join('; ')}</p>` : ''}</div></article>`;
-    }).join('')}</div></section>` : ''}
     <section><h2>What Q can and cannot do</h2><p>Q is a self-help and guidance service. It is not clinical treatment, an emergency responder or a staffed crisis helpline. AI responses can be incorrect. For urgent danger, contact local emergency services.</p><p>Local AI processes prompts in the browser. Authentication, model downloads, selected cloud continuity and hosted AI use network services. Cloud continuity backups are not end-to-end encrypted.</p><a href="/legal/ai_disclaimer">Read our AI and safety disclaimer</a></section>
     <section><h2>Accountability and contact</h2><p>Questions, complaints and correction requests can be sent to <a href="mailto:${identity.email}">${identity.email}</a>. Our policies explain billing, cancellation, data handling and service limitations.</p><a class="button" href="/contact">Contact us</a></section>` : `
     <p class="eyebrow">Get in touch</p><h1>Contact Q Intelligence</h1>
