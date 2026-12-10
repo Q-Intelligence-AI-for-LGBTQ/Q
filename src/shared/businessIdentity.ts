@@ -11,7 +11,13 @@ export const businessIdentity = {
   phone: null as string | null,
   registration: null as { authority: string; number: string; url: string } | null,
   socialProfiles: [] as { name: string; url: string }[],
-  team: [] as { name: string; role: string; bio: string; credentials: string[] }[],
+  team: [
+    { name: 'Scott Harvey-Whittle', role: 'Founder, CEO', bio: '', credentials: [] },
+    { name: 'Diamond Ovrewae', role: 'Chief IT Officer', bio: '', credentials: [] },
+    { name: 'Jaime Shaw', role: 'Social Media and communications officer', bio: '', credentials: [] },
+    { name: 'Grace Nwosu', role: 'Customer Service Officer', bio: '', credentials: [] },
+    { name: 'Faith Nwaezeama', role: 'Customer Service Officer', bio: '', credentials: [] },
+  ] as { name: string; role: string; bio: string; credentials: string[] }[],
 };
 
 export const publicLegalPages = ['terms', 'privacy', 'refund', 'cookie', 'accessibility',
