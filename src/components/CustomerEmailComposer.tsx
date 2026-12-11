@@ -1,25 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import EmailRichEditor from './EmailRichEditor';
-import { EmailTemplatesSection } from './EmailTemplatesSection';
 import { useCrmDraftState } from '../hooks/useCrmDraftState';
 import { crmMail, CrmMailError, uploadCrmMailAttachment } from '../services/crmMail';
 import { getSupabaseClient } from '../services/supabase';
 import { normalizeCrmEmailSignature, renderCrmEmailSignatureHtml } from '../services/crmEmailSignature';
 import { plainEmailHtml } from '../services/emailFormatting';
 import { matchesApprovedEmailTemplate, type EmailTemplateSelection } from '../services/approvedEmailTemplate';
+import { emailTemplates, fillEmailTemplate, templatePlaceholders } from '../data/emailTemplates';
 
 export type InternalNoteMode = { form: React.ReactNode; busy: boolean };
 
-export default function CustomerEmailComposer({ ticketId, to = '', subject = '', replyTo = '', initialContent = '', initialTemplate = null, replyTemplates, internalNote, actionsHost, onSent }: { ticketId?: string; to?: string; subject?: string; replyTo?: string; initialContent?: string; initialTemplate?: EmailTemplateSelection | null; replyTemplates?: readonly { label: string; body: string }[]; internalNote?: InternalNoteMode; actionsHost?: HTMLDivElement | null; onSent?: () => void }) {
-  const draftKey = `customerEmail:${ticketId || (initialContent ? `template:${subject}` : 'new')}`;
-  const [draft, setDraft] = useCrmDraftState(draftKey, { to, cc: '', bcc: '', subject, content: initialContent });
-  const [selectedTemplate, setSelectedTemplate] = useCrmDraftState<EmailTemplateSelection | null>(`${draftKey}:template`, initialTemplate);
+export default function CustomerEmailComposer({ ticketId, to = '', subject = '', replyTo = '', replyTemplates, internalNote, actionsHost, onSent }: { ticketId?: string; to?: string; subject?: string; replyTo?: string; replyTemplates?: readonly { label: string; body: string }[]; internalNote?: InternalNoteMode; actionsHost?: HTMLDivElement | null; onSent?: () => void }) {
+  const draftKey = `customerEmail:${ticketId || 'new'}`;
+  const [draft, setDraft] = useCrmDraftState(draftKey, { to, cc: '', bcc: '', subject, content: '' });
+  const [selectedTemplate, setSelectedTemplate] = useCrmDraftState<EmailTemplateSelection | null>(`${draftKey}:template`, null);
   const [uploads, setUploads] = useCrmDraftState<{ name: string; proof: string }[]>(`${draftKey}:attachments`, []);
   const [signature, setSignature] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [review, setReview] = useState<CrmMailError | null>(null);
   const [writingNote, setWritingNote] = useState(false);
+  const [quickReplyId, setQuickReplyId] = useState('');
   const [progress, setProgress] = useState<{ value: number; target: 95 | 100 | null } | null>(null);
   const progressTarget = progress?.target;
   const advancing = progress !== null && progress.target !== null && progress.value < progress.target;
@@ -27,10 +28,16 @@ export default function CustomerEmailComposer({ ticketId, to = '', subject = '',
   const sending = useRef(false);
   const reviewDialog = useRef<HTMLDialogElement>(null);
   const templates = useRef<HTMLDetailsElement>(null);
-  function useReplyTemplate(body: string, selection: EmailTemplateSelection | null = null) {
+  const selectedEmailTemplate = emailTemplates.find(item => quickReplyId === `email:${item.id}`) ?? null;
+  const placeholders = useMemo(() => selectedEmailTemplate
+    ? templatePlaceholders(ticketId ? '' : selectedEmailTemplate.subject, selectedEmailTemplate.body)
+    : [], [selectedEmailTemplate, ticketId]);
+  const [quickReplyValues, setQuickReplyValues] = useCrmDraftState<Record<string, string>>(`${draftKey}:quickReply:${selectedEmailTemplate?.id ?? 'none'}`, {});
+  function useReplyTemplate(body: string, selection: EmailTemplateSelection | null = null, templateSubject?: string) {
     const html = plainEmailHtml(body);
-    setDraft(current => ({ ...current, content: current.content ? `${current.content}<br><br>${html}` : html }));
+    setDraft(current => ({ ...current, ...(ticketId || !templateSubject ? {} : { subject: templateSubject }), content: current.content ? `${current.content}<br><br>${html}` : html }));
     setSelectedTemplate(selection);
+    setQuickReplyId('');
     const picker = templates.current;
     if (picker) {
       picker.open = false;
@@ -93,19 +100,32 @@ export default function CustomerEmailComposer({ ticketId, to = '', subject = '',
     <label className="block text-sm">To<input aria-label="Email recipient" disabled={busy || !!ticketId} value={draft.to} onChange={e => setDraft({ ...draft, to: e.target.value })} className="mt-1 block w-full rounded-lg bg-slate-950 p-3" /></label>
     {!ticketId && <div className="grid gap-3 sm:grid-cols-2">{(['cc','bcc'] as const).map(field => <label key={field} className="text-sm">{field === 'cc' ? 'Cc' : 'Bcc'}<input disabled={busy} value={draft[field] || ''} onChange={e => setDraft({ ...draft, [field]: e.target.value })} className="mt-1 block w-full rounded-lg bg-slate-950 p-3" /></label>)}</div>}
     <label className="block text-sm">Subject<input disabled={busy} value={draft.subject} onChange={e => setDraft({ ...draft, subject: e.target.value })} className="mt-1 block w-full rounded-lg bg-slate-950 p-3" /></label>
-    {ticketId && <details ref={templates} className="rounded-xl border border-slate-600 p-3">
-      <summary className="cursor-pointer text-sm font-semibold text-violet-200">Email reply templates</summary>
-      {!!replyTemplates?.length && <label className="mt-3 block text-sm">Quick replies
-        <select value="" disabled={busy} className="mt-1 block w-full rounded-lg bg-slate-950 p-2" onChange={event => {
-          const template = replyTemplates[event.target.selectedIndex - 1];
-          if (template) useReplyTemplate(template.body);
+    <details ref={templates} className="rounded-xl border border-slate-600 p-3">
+      <summary className="cursor-pointer text-sm font-semibold text-violet-200">Quick replies</summary>
+      <label className="mt-3 block text-sm">Choose a quick reply
+        <select value={quickReplyId} disabled={busy} className="mt-1 block w-full rounded-lg bg-slate-950 p-2" onChange={event => {
+          const value = event.target.value;
+          setQuickReplyId(value);
+          if (value.startsWith('reply:')) {
+            const reply = replyTemplates?.[Number(value.slice('reply:'.length))];
+            if (reply) useReplyTemplate(reply.body);
+          }
         }}>
           <option value="">Choose a quick reply</option>
-          {replyTemplates.map((template, index) => <option key={template.label} value={index}>{template.label}</option>)}
+          {!!replyTemplates?.length && <optgroup label="Quick replies">{replyTemplates.map((reply, index) => <option key={`${index}:${reply.label}`} value={`reply:${index}`}>{reply.label}</option>)}</optgroup>}
+          {[...new Set(emailTemplates.map(item => item.category))].map(category => <optgroup key={category} label={`${category} email templates`}>
+            {emailTemplates.filter(item => item.category === category).map(item => <option key={item.id} value={`email:${item.id}`}>{item.title}</option>)}
+          </optgroup>)}
         </select>
-      </label>}
-      <EmailTemplatesSection replyTicketId={ticketId} canUse={!busy} onUse={(_subject, body, selection) => useReplyTemplate(body, selection)} />
-    </details>}
+      </label>
+      {selectedEmailTemplate && <div className="mt-3 space-y-3 rounded-lg bg-slate-950 p-3">
+        <p className="text-sm font-semibold">{selectedEmailTemplate.title}</p>
+        {!ticketId && <p className="text-xs text-slate-300">Subject: {fillEmailTemplate(selectedEmailTemplate.subject, quickReplyValues)}</p>}
+        {placeholders.map(key => <label key={key} className="block text-xs text-slate-300"><span className="mb-1 block capitalize">{key.replaceAll('_', ' ')}</span><input value={quickReplyValues[key] || ''} maxLength={1000} disabled={busy} onChange={event => setQuickReplyValues(current => ({ ...current, [key]: event.target.value }))} className="w-full rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-sm" placeholder={`{{${key}}}`} /></label>)}
+        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-300">{fillEmailTemplate(selectedEmailTemplate.body, quickReplyValues)}</p>
+        <button type="button" disabled={busy || placeholders.some(key => !quickReplyValues[key]?.trim())} onClick={() => useReplyTemplate(fillEmailTemplate(selectedEmailTemplate.body, quickReplyValues), { id: selectedEmailTemplate.id, values: quickReplyValues }, fillEmailTemplate(selectedEmailTemplate.subject, quickReplyValues))} className="min-h-10 rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold disabled:opacity-50">Insert template</button>
+      </div>}
+    </details>
     <EmailRichEditor value={draft.content} onChange={content => setDraft({ ...draft, content })} disabled={busy} />
     <p className="text-xs text-slate-400">Your saved signature is appended automatically. {approvedTemplate ? 'This approved template can be sent directly.' : 'Q’s hosted AI checks the draft for brand voice before sending.'}</p>
     {signature && <div aria-label="Automatic email signature" className="rounded-lg bg-white p-4" dangerouslySetInnerHTML={{ __html: signature }} />}
