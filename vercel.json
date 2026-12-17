@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "crons": [{ "path": "/api/internal/email-ticket-sync", "schedule": "*/5 * * * *" }],
+  "crons": [{ "path": "/api/internal/email-ticket-sync", "schedule": "0 8 * * *" }],
   "headers": [
     {
       "source": "/(.*)",

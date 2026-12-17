@@ -89,7 +89,7 @@ A 401 usually points to session or integration authentication. A 403 calls for t
 ### Microsoft 365 and Exchange
 
 1. For inbound customer email, check Exchange Message trace and the shared mailbox folder and quarantine. Capture the message ID and received time.
-2. If Exchange received it, check the configured Vercel five-minute `/api/internal/email-ticket-sync` invocation. A 401 points to scheduler authentication. A 503 calls for mailbox/Graph and Supabase sync checks. Review the sync cursor and backlog before judging older mail missing.
+2. If Exchange received it, check the configured Vercel daily `/api/internal/email-ticket-sync` invocation (08:00 UTC on Hobby). A 401 points to scheduler authentication. A 503 calls for mailbox/Graph and Supabase sync checks. Review the sync cursor and backlog before judging older mail missing; staff can sync tickets manually from Communications between scheduled runs.
 3. For Graph access errors, check Entra app registration, consent, credential expiry, token refresh, mailbox permission and which identity is connecting. Check CRM sign-in and mailbox access separately.
 4. For an outbound message, check whether Q reports send failure, brand-review failure, or success with incomplete history. Check Sent Items and Message trace before resending. For repeated across-domain delivery failures, check Exchange service health and the domain's DNS mail records, including MX, SPF, DKIM and DMARC as relevant.
 
