@@ -12,14 +12,35 @@ export interface CloudVoiceAdapter {
 
 type SpeechRecognitionResultLike = { isFinal: boolean; 0: { transcript: string } };
 type SpeechRecognitionEventLike = { resultIndex: number; results: ArrayLike<SpeechRecognitionResultLike> };
+type SpeechRecognitionErrorLike = { error: string };
 interface SpeechRecognitionLike {
   lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null; onend: (() => void) | null;
+  onerror: ((event: SpeechRecognitionErrorLike) => void) | null; onend: (() => void) | null;
   start(): void; stop(): void; abort(): void;
 }
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 type SpeechWindow = Window & { SpeechRecognition?: SpeechRecognitionConstructor; webkitSpeechRecognition?: SpeechRecognitionConstructor };
+
+function speechRecognitionErrorMessage(error: string): string {
+  switch (error) {
+    case 'not-allowed':
+    case 'service-not-allowed':
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'Microphone or speech recognition access was blocked. Allow access for this site in your browser settings, then try again.';
+    case 'audio-capture':
+    case 'NotFoundError':
+    case 'NotReadableError':
+      return 'No usable microphone was found. Connect or enable a microphone, then try again.';
+    case 'network':
+      return 'The browser could not reach its speech recognition service. Check your internet connection and try again.';
+    case 'no-speech':
+      return 'No speech was detected. Check microphone access and try again.';
+    default:
+      return 'The browser could not start speech input. Check microphone and site permissions, then try again.';
+  }
+}
 
 const VOICE_OPTIONS: NovaVoiceOption[] = [
   { voiceURI: 'bf_emma', name: 'Nova · Video-inspired match', lang: 'English (UK)', localService: true },
@@ -215,16 +236,18 @@ export function useNovaVoice({ onTranscript, cloudAdapter }: { onTranscript?: (t
       setInterimTranscript(interim);
       if (finalText.trim()) transcriptCallback.current?.(finalText.trim());
     };
-    instance.onerror = () => {
-      if (operation.current === currentOperation) { setErrorMessage('Your browser could not start speech input. Check microphone permission and try again.'); setState('error'); }
+    instance.onerror = event => {
+      if (operation.current === currentOperation) { setErrorMessage(speechRecognitionErrorMessage(event.error)); setState('error'); }
     };
     instance.onend = () => {
       if (operation.current !== currentOperation) return;
       recognition.current = null; setInterimTranscript(''); setState(current => current === 'error' ? current : 'idle');
     };
     try { instance.start(); setState('listening'); return true; }
-    catch {
-      recognition.current = null; setErrorMessage('Your browser could not start speech input. Check microphone permission and try again.'); setState('error'); return false;
+    catch (error: unknown) {
+      recognition.current = null;
+      setErrorMessage(speechRecognitionErrorMessage(error instanceof Error ? error.name : ''));
+      setState('error'); return false;
     }
   }, [cancel]);
 
