@@ -10,6 +10,8 @@ import { combinedInboxFolders, visibleMailFolders, trashFolder } from '../src/se
 import { plainEmailHtml } from '../src/services/emailFormatting';
 import { defaultTemplates } from '../src/data/supportReplyTemplates';
 
+const originalBrandReviewEnabled = process.env.EMAIL_BRAND_REVIEW_ENABLED;
+process.env.EMAIL_BRAND_REVIEW_ENABLED = 'true';
 const owner = '00000000-0000-4000-8000-000000000001';
 const target = '00000000-0000-4000-8000-000000000002';
 const key = randomBytes(32);
@@ -206,7 +208,16 @@ try {
   assert(allowedMailOrigin('https://www.q-ai.online','https://q-ai.online'));assert.equal(allowedMailOrigin('https://q-ai.online.attacker.test','https://q-ai.online'),false);
   assert.equal(emailTemplates.length,30);assert.equal(new Set(emailTemplates.map(t=>t.id)).size,30);for(const template of emailTemplates){const fields=templatePlaceholders(template.subject,template.body);const values=Object.fromEntries(fields.map(f=>[f,'Example']));assert.equal(templatePlaceholders(fillEmailTemplate(template.subject,values),fillEmailTemplate(template.body,values)).length,0);}
   const sample=listed.folders.map((f:any)=>({...f,name:f.name}));assert.equal(combinedInboxFolders(sample).length,3);assert(!visibleMailFolders(sample).some((f:any)=>f.name==='Newsletter'));assert.equal(trashFolder([{folderId:'trash',name:'Deleted Items',type:'trash'}]),'trash');
+  process.env.EMAIL_BRAND_REVIEW_ENABLED = 'false';
+  brandReview='unavailable';
+  assert.equal((await request('/accounts/1/send',post(payload))).status,200);
+  assert.equal(savedCommunications.at(-1)?.metadata.brandChecked,false);
+  process.env.EMAIL_BRAND_REVIEW_ENABLED = 'true';
   const remove=(id=target,confirmation='visitor@example.test',auth='admin')=>fetch(`${origin}/api/admin/delete-users/${id}`,{method:'DELETE',headers:{Authorization:`Bearer ${auth}`,'Content-Type':'application/json'},body:JSON.stringify({confirmation})});
   assert.equal((await remove(target,'visitor@example.test','staff')).status,403);assert.equal((await remove(owner)).status,409);assert.equal((await remove(target,'wrong@example.test')).status,400);deletionRole='partner_admin';assert.equal((await remove()).status,409);deletionRole='user';for(const state of ['APPROVAL_PENDING','APPROVED','ACTIVE','SUSPENDED']){subscriptionStatus=state;assert.equal((await remove()).status,409);}subscriptionStatus='CANCELLED';assert.equal((await remove()).status,200);assert.equal(deletes,1);assert(audits.some(a=>a.action==='admin.user.deleted'));
   console.log('PASS Microsoft Graph mailbox isolation, staff access, history privacy, signed HTML, send/draft/reply, attachment proofs, bulk actions, provider errors, refresh deduplication, templates and admin deletion guards. No live provider or database used.');
-} finally {await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));}
+} finally {
+  if (originalBrandReviewEnabled === undefined) delete process.env.EMAIL_BRAND_REVIEW_ENABLED;
+  else process.env.EMAIL_BRAND_REVIEW_ENABLED = originalBrandReviewEnabled;
+  await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
+}

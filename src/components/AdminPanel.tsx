@@ -78,6 +78,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
   const [roleFilter,setRoleFilter]=useState('all'),[subscriptionFilter,setSubscriptionFilter]=useState('all');
   const [customerTab,setCustomerTab] = useState('communications');
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [emailBrandReviewEnabled, setEmailBrandReviewEnabled] = useState(false);
+  const [emailBrandReviewSaving, setEmailBrandReviewSaving] = useState(false);
   const [requests, setRequests] = useState<any[]>([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
   const [requestMessage, setRequestMessage] = useState<string | null>(null);
@@ -690,6 +692,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
     void loadLifeGuides();
   }, []);
 
+  useEffect(() => {
+    if (view !== 'settings' || staffRole !== 'partner_admin') return;
+    void getAuthHeaders()
+      .then((headers) => fetch('/api/v1/admin/site-settings/email-brand-review', { headers }))
+      .then(parseJsonResponse)
+      .then((data) => setEmailBrandReviewEnabled(data.enabled === true))
+      .catch((error) => setCrmMessage(error.message || 'Unable to load email brand review status.'));
+  }, [view, staffRole]);
+
   useEffect(() => { if (staffRole === 'partner_admin') void loadStaff(); }, [staffRole]);
   useEffect(() => {
     if (showPublishing && view === 'publishing') {
@@ -711,6 +722,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
       const data = await parseJsonResponse(response);
       onToggle(data.enabled);
     } catch (error: any) { setCrmMessage(error.message || 'Unable to update launch status.'); }
+  };
+
+  const updateEmailBrandReview = async (value: boolean) => {
+    setEmailBrandReviewSaving(true);
+    try {
+      const response = await fetch('/api/v1/admin/site-settings/email-brand-review', {
+        method: 'PATCH',
+        headers: await getAuthHeaders(),
+        body: JSON.stringify({ enabled: value })
+      });
+      const data = await parseJsonResponse(response);
+      setEmailBrandReviewEnabled(data.enabled);
+    } catch (error: any) {
+      setCrmMessage(error.message || 'Unable to update email brand review.');
+    } finally {
+      setEmailBrandReviewSaving(false);
+    }
   };
 
   if (adminMode && staffRole !== 'partner_admin') return <main className="mx-auto max-w-2xl p-6 text-slate-100"><h1 className="text-xl font-bold">Admin Only</h1><p className="mt-3 text-sm text-slate-300">{staffRole ? 'An Admin account is required to open this page.' : crmMessage || 'Checking Admin access…'}</p><a href="/crm" className="mt-4 inline-block text-purple-200 underline">Back to CRM</a></main>;
@@ -735,6 +763,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
               className={`relative inline-flex h-7 w-14 items-center rounded-full transition ${enabled ? 'bg-purple-600' : 'bg-slate-700'}`}
             >
               <span className={`inline-block h-6 w-6 transform rounded-full bg-white transition ${enabled ? 'translate-x-7' : 'translate-x-1'}`} />
+            </button>
+          </div>}
+          {showAdminFunctions && <div className="mt-5 flex items-center justify-between gap-4 border-t border-white/10 pt-5">
+            <div>
+              <p className="text-sm font-semibold text-white">Email brand review</p>
+              <p className="mt-1 text-sm text-slate-400">Require the hosted AI brand check before custom customer emails are sent.</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-label="Email brand review"
+              aria-checked={emailBrandReviewEnabled}
+              disabled={emailBrandReviewSaving}
+              onClick={() => void updateEmailBrandReview(!emailBrandReviewEnabled)}
+              className={`relative inline-flex h-7 w-14 shrink-0 items-center rounded-full transition disabled:opacity-50 ${emailBrandReviewEnabled ? 'bg-purple-600' : 'bg-slate-700'}`}
+            >
+              <span className={`inline-block h-6 w-6 transform rounded-full bg-white transition ${emailBrandReviewEnabled ? 'translate-x-7' : 'translate-x-1'}`} />
             </button>
           </div>}
           <button type="button" disabled={previewLoading} onClick={async () => {

@@ -64,7 +64,7 @@ export default function CustomerEmailComposer({ ticketId, to = '', subject = '',
     sending.current = true;
     setBusy(true); setError(''); setReview(null);
     setProgress(saveDraft ? null : { value: 0, target: 95 });
-    setNotice(saveDraft ? 'Saving draft…' : approvedTemplate ? 'Sending approved template…' : 'Checking Q Intelligence brand voice and sending…');
+    setNotice(saveDraft ? 'Saving draft…' : approvedTemplate ? 'Sending approved template…' : 'Sending email…');
     try {
       const { accounts } = await crmMail('/accounts');
       const result = await crmMail(`/accounts/${accounts[0].accountId}/send`, { ...draft, to: ticketId ? to : draft.to, attachments: uploads.map(item => item.proof), draft: saveDraft, contentFormat: 'html', ...(replyTo ? { replyTo } : {}), ...(ticketId ? { ticketId } : {}), ...(approvedTemplate && selectedTemplate ? { template: selectedTemplate } : {}) });
@@ -127,7 +127,7 @@ export default function CustomerEmailComposer({ ticketId, to = '', subject = '',
       </div>}
     </details>
     <EmailRichEditor value={draft.content} onChange={content => setDraft({ ...draft, content })} disabled={busy} />
-    <p className="text-xs text-slate-400">Your saved signature is appended automatically. {approvedTemplate ? 'This approved template can be sent directly.' : 'Q’s hosted AI checks the draft for brand voice before sending.'}</p>
+    <p className="text-xs text-slate-400">Your saved signature is appended automatically. {approvedTemplate ? 'This approved template can be sent directly.' : 'Complete the draft before sending.'}</p>
     {signature && <div aria-label="Automatic email signature" className="rounded-lg bg-white p-4" dangerouslySetInnerHTML={{ __html: signature }} />}
     {!!review?.suggestions.length && <dialog ref={reviewDialog} aria-label="Brand feedback and suggestions" className="max-h-[80vh] w-[min(42rem,90vw)] space-y-3 overflow-y-auto rounded-xl border border-amber-400/30 bg-slate-900 p-5 text-sm text-slate-100 backdrop:bg-black/70"><h3 className="text-lg font-semibold">This does not comply with Q Intelligence brand guidelines. Please reword.</h3><ul className="list-disc pl-5">{review.feedback.map((item,i) => <li key={i}>{item}</li>)}</ul>{review.suggestions.map((item,i) => <div key={i} className="rounded-lg bg-slate-950 p-3"><p className="text-slate-400">Original: {item.original}</p><p className="mt-1">Suggested: {item.replacement}</p></div>)}<p className="text-xs text-slate-400">Your draft has not been changed. Review the suggestions and edit your email. Check any masked personal details before using a suggestion. Sending again checks the revised email.</p><button type="button" autoFocus onClick={() => reviewDialog.current?.close()} className="min-h-11 rounded-lg bg-violet-600 px-4 py-2">Return to draft</button></dialog>}
     <div className="flex flex-wrap gap-2"><label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-slate-600 px-3 text-sm">Add attachments<input type="file" multiple disabled={busy} className="sr-only" onChange={e => void upload(e.target.files)} /></label>{uploads.map((file,i) => <button type="button" key={file.proof} disabled={busy} onClick={() => setUploads(current => current.filter((_,index) => index !== i))} className="rounded-lg border border-slate-600 px-3 text-xs" aria-label={`Remove attachment ${file.name}`}>{file.name} ×</button>)}</div>

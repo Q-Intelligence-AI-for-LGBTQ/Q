@@ -570,6 +570,33 @@ adminRouter.patch('/site-settings/launch', asyncHandler(async (req, res) => {
   return res.json({ enabled: req.body.enabled });
 }));
 
+adminRouter.get('/site-settings/email-brand-review', asyncHandler(async (req, res) => {
+  const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
+  const { data, error } = await adminCtx.serviceSupabase
+    .from('site_settings')
+    .select('value')
+    .eq('key', 'email_brand_review_enabled')
+    .maybeSingle();
+  if (error) return res.status(500).json({ error: error.message });
+  const enabled = typeof data?.value === 'boolean'
+    ? data.value
+    : process.env.EMAIL_BRAND_REVIEW_ENABLED?.trim().toLowerCase() === 'true';
+  return res.json({ enabled });
+}));
+
+adminRouter.patch('/site-settings/email-brand-review', asyncHandler(async (req, res) => {
+  const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be a boolean.' });
+  const { error } = await adminCtx.serviceSupabase.from('site_settings').upsert({
+    key: 'email_brand_review_enabled',
+    value: req.body.enabled,
+    updated_by: adminCtx.identity.user.id,
+    updated_at: new Date().toISOString()
+  });
+  if (error) return res.status(500).json({ error: error.message });
+  return res.json({ enabled: req.body.enabled });
+}));
+
 adminRouter.get('/content', asyncHandler(async (req, res) => {
   const adminCtx = await requireStaff(req, res); if (!adminCtx) return;
   const requestedLimit = Number.parseInt(String(req.query.limit ?? '100'), 10);

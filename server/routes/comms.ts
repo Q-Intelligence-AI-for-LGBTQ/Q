@@ -8,7 +8,7 @@ import { requireExactObject } from '../security.js';
 import { MailError, MAIL_SCOPES, mailConfig, sealMail, openMail, cookieValue, setMailCookie, mailId, mailRecipients, Microsoft365MailClient, boundedResponse, allowedMailOrigin } from '../microsoft365Mail.js';
 import type { MailConfig, MailSession } from '../microsoft365Mail.js';
 import { normalizeCrmEmailSignature, renderCrmEmailHtml } from '../../src/services/crmEmailSignature.js';
-import { EmailBrandReviewUnavailable, reviewCustomerEmail } from '../emailBrandReview.js';
+import { EmailBrandReviewUnavailable, isEmailBrandReviewEnabled, reviewCustomerEmail } from '../emailBrandReview.js';
 import { sanitizeEmailBody } from '../../src/services/emailFormatting.js';
 import { matchesApprovedEmailTemplate, ticketEmailSubject } from '../../src/services/approvedEmailTemplate.js';
 import { isUuid } from '../security.js';
@@ -328,7 +328,8 @@ export function createCommsRouter(dependencies: Dependencies) {
     });
     if (!payload.attachments.length) delete payload.attachments;
     const approvedTemplate = format === 'html' && matchesApprovedEmailTemplate(subject, content, req.body.template, ticket ? ticketEmailSubject(ticket.subject) : undefined);
-    if (!draft && !approvedTemplate) {
+    const brandReviewEnabled = await isEmailBrandReviewEnabled(staff.serviceSupabase);
+    if (!draft && !approvedTemplate && brandReviewEnabled) {
       let review;
       try { review = await (dependencies.reviewEmail || reviewCustomerEmail)(subject, payload.content); }
       catch (error) {
@@ -345,7 +346,7 @@ export function createCommsRouter(dependencies: Dependencies) {
     let warning: string | undefined;
     if (!draft && ticket) {
       try {
-      const logged = await staff.serviceSupabase.from('crm_communications').insert({ user_id: ticket.user_id, email_contact_id: ticket.email_contact_id, contact_request_id: ticket.id, direction: 'outbound', channel: 'email', status: 'sent', sender_email: mailbox, recipient_email: payload.toAddress, subject: subject.slice(0,160), body: 'Email reply sent through Microsoft 365. Content remains in the mailbox.', actor_id: staff.identity.user.id, external_source: 'microsoft365_office', external_id: sent?.messageId ? `${account}:${sent.messageId}` : null, metadata: { accountId: account, messageId: sent?.messageId, folderId: sent?.folderId, brandChecked: !approvedTemplate, approvedTemplate } });
+      const logged = await staff.serviceSupabase.from('crm_communications').insert({ user_id: ticket.user_id, email_contact_id: ticket.email_contact_id, contact_request_id: ticket.id, direction: 'outbound', channel: 'email', status: 'sent', sender_email: mailbox, recipient_email: payload.toAddress, subject: subject.slice(0,160), body: 'Email reply sent through Microsoft 365. Content remains in the mailbox.', actor_id: staff.identity.user.id, external_source: 'microsoft365_office', external_id: sent?.messageId ? `${account}:${sent.messageId}` : null, metadata: { accountId: account, messageId: sent?.messageId, folderId: sent?.folderId, brandChecked: brandReviewEnabled && !approvedTemplate, approvedTemplate } });
       const updated = await staff.serviceSupabase.from('contact_requests').update({ status: 'waiting_for_user', updated_at: new Date().toISOString() }).eq('id', ticket.id);
       if (logged.error || updated.error) warning = 'Email sent. CRM history could not be fully updated; refresh email sync. Do not resend.';
       } catch { warning = 'Email sent. CRM history could not be fully updated; refresh email sync. Do not resend.'; }

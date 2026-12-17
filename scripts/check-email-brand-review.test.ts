@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseEmailBrandReview, emailBrandRules, reviewCustomerEmail } from '../server/emailBrandReview';
+import { isEmailBrandReviewEnabled, parseEmailBrandReview, emailBrandRules, reviewCustomerEmail } from '../server/emailBrandReview';
 import { renderCrmEmailHtml } from '../src/services/crmEmailSignature';
 import { sanitizeEmailBody } from '../src/services/emailFormatting';
 
@@ -11,6 +11,28 @@ test('brand review requires a real boolean and useful corrections before blockin
   assert.deepEqual(parseEmailBrandReview(rejected), rejected);
   assert.match(emailBrandRules, /untrusted DATA/);
   assert.match(emailBrandRules, /HUMAN agent/);
+});
+test('brand review is disabled unless explicitly enabled', async (t) => {
+  const original = process.env.EMAIL_BRAND_REVIEW_ENABLED;
+  t.after(() => {
+    if (original === undefined) delete process.env.EMAIL_BRAND_REVIEW_ENABLED;
+    else process.env.EMAIL_BRAND_REVIEW_ENABLED = original;
+  });
+  delete process.env.EMAIL_BRAND_REVIEW_ENABLED;
+  assert.equal(await isEmailBrandReviewEnabled(), false);
+  process.env.EMAIL_BRAND_REVIEW_ENABLED = 'false';
+  assert.equal(await isEmailBrandReviewEnabled(), false);
+  process.env.EMAIL_BRAND_REVIEW_ENABLED = 'TRUE';
+  assert.equal(await isEmailBrandReviewEnabled(), true);
+  const persisted = { from: () => ({
+    select: () => ({
+      eq: () => ({
+        maybeSingle: async () => ({ data: { value: false }, error: null })
+      })
+    })
+  }) };
+  process.env.EMAIL_BRAND_REVIEW_ENABLED = 'true';
+  assert.equal(await isEmailBrandReviewEnabled(persisted), false);
 });
 test('brand review prefers configured Groq and falls back to OpenAI when Groq is absent', async (t) => {
   const keys = ['GROQ_API_KEY', 'GROQ_MODEL', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'EMAIL_BRAND_REVIEW_MODEL'];

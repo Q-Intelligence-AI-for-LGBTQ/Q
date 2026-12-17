@@ -31,6 +31,21 @@ Return JSON only: {"compliant":boolean,"feedback":string[],"suggestions":[{"orig
 If compliant, both arrays must be empty. Otherwise give at least one actionable reason and suggestion.`;
 export type EmailBrandReview = { compliant: boolean; feedback: string[]; suggestions: { original: string; replacement: string }[] };
 export class EmailBrandReviewUnavailable extends Error {}
+export async function isEmailBrandReviewEnabled(serviceSupabase?: { from: (table: string) => any }): Promise<boolean> {
+  if (serviceSupabase) {
+    try {
+      const { data, error } = await serviceSupabase
+        .from('site_settings')
+        .select('value')
+        .eq('key', 'email_brand_review_enabled')
+        .maybeSingle();
+      if (!error && data && typeof data.value === 'boolean') return data.value;
+    } catch {
+      // Fall back to the server environment if settings storage is unavailable.
+    }
+  }
+  return process.env.EMAIL_BRAND_REVIEW_ENABLED?.trim().toLowerCase() === 'true';
+}
 export function parseEmailBrandReview(value: unknown): EmailBrandReview {
   const result = value as EmailBrandReview;
   if (!result || typeof result.compliant !== 'boolean' || !Array.isArray(result.feedback) || result.feedback.length > 10 || result.feedback.some(x => typeof x !== 'string' || !x.trim() || x.length > 1000) || !Array.isArray(result.suggestions) || result.suggestions.length > 5 || result.suggestions.some(x => !x || typeof x.original !== 'string' || typeof x.replacement !== 'string' || !x.replacement.trim() || x.original.length > 2000 || x.replacement.length > 2000) || (!result.compliant && (!result.feedback.length || !result.suggestions.length)) || (result.compliant && (result.feedback.length || result.suggestions.length))) throw Error('Invalid brand review');
