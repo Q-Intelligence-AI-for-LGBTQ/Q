@@ -10,21 +10,34 @@ import { sendSupportEmail } from '../supportMail.js';
 import { allowedMailOrigin, mailId } from '../microsoft365Mail.js';
 import { staffIdentityName } from '../staffIdentityName.js';
 import { normalizeCrmEmailSignature, type CrmEmailSignature } from '../../src/services/crmEmailSignature.js';
+import { readTicketingEnabled, sendTicketingUnavailable } from '../ticketingAvailability.js';
 
 const hash = (token: string | Buffer) => createHash('sha256').update(token).digest('hex');
 const cookieName = 'q_support_session';
 const publicColumns = 'id,category,subject,message,status,created_at,updated_at';
 const messageColumns = 'id,author_id,author_kind,internal,body,created_at';
-type Dependencies = { db: () => any; authenticate: typeof getAuthenticatedUser; staff: typeof requireStaff; email: typeof sendSupportEmail; origin: typeof getCanonicalAppUrl };
+type Dependencies = { db: () => any; authenticate: typeof getAuthenticatedUser; staff: typeof requireStaff; email: typeof sendSupportEmail; origin: typeof getCanonicalAppUrl; ticketingEnabled?: typeof readTicketingEnabled };
 
 export function createSupportRouter(deps: Dependencies) {
   const router = express.Router();
+  const ticketingEnabled = deps.ticketingEnabled || readTicketingEnabled;
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store, private'); res.setHeader('Referrer-Policy', 'no-referrer'); next(); });
   router.use((_req, res, next) => { const db = deps.db(); if (!db) return res.status(503).json({ error: 'Support is temporarily unavailable.' }); res.locals.db = db; next(); });
   router.use((req, res, next) => {
     if (req.method !== 'GET' && req.headers.origin && !allowedMailOrigin(req.headers.origin, deps.origin())) return res.status(403).json({ error: 'Open support on Q’s configured site address.' });
     next();
   });
+  router.use(asyncHandler(async (req, res, next) => {
+    if (req.path === '/status' || (req.path === '/access/logout' && req.method === 'POST')) return next();
+    const unavailable = sendTicketingUnavailable(res, await ticketingEnabled(res.locals.db));
+    if (unavailable) return unavailable;
+    next();
+  }));
+  router.get('/status', asyncHandler(async (_req, res) => {
+    const enabled = await ticketingEnabled(res.locals.db);
+    if (enabled === null) return sendTicketingUnavailable(res, null);
+    return res.json({ enabled });
+  }));
   function failure(res: express.Response, error: any) {
     const message = String(error?.message || '');
     if (message.includes('SUPPORT_ASSIGNEE_INVALID')) return res.status(400).json({ error: 'Choose a staff member with support access.' });

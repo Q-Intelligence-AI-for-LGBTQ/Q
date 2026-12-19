@@ -7,6 +7,7 @@ import TicketEmail from './TicketEmail';
 import TicketContactHistory from './TicketContactHistory';
 import { defaultTemplates, type ReplyTemplate } from '../data/supportReplyTemplates';
 import { supportApi } from '../services/support';
+import { useTicketingAvailability } from '../hooks/useTicketingAvailability';
 import { supportCategories, supportStatuses, supportStatusLabels, type SupportConversation, type SupportRequest } from '../shared/support';
 
 const emptyRequest = { id: '', name: '', category: 'general', subject: '', message: '' };
@@ -52,6 +53,7 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
   const [templateBody, setTemplateBody] = useState('');
   const [filters, setFilters] = useState({ status: '', category: '', assigned: '', archived: 'false' });
   const [assignees, setAssignees] = useState<{ id: string; label: string }[]>([]);
+  const ticketing = useTicketingAvailability();
   const generation = useRef(0);
   const detailGeneration = useRef(0);
   const mutation = useRef(false);
@@ -153,9 +155,10 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
     if (version === detailGeneration.current && !signal?.aborted) setDetail(result);
   }, [base, guest]);
   useEffect(() => {
+    if (ticketing.enabled !== true) return;
     const controller = new AbortController(); setError(''); void load(controller.signal);
     return () => { controller.abort(); generation.current++; };
-  }, [load,refreshToken]);
+  }, [load, refreshToken, ticketing.enabled]);
   useEffect(() => {
     setDetail(null); setError('');
     if (!selected) return;
@@ -278,6 +281,14 @@ export default function SupportRequests({ staff = false, guest = false, canBulkE
       await loadDetail(selected);setNotice('Notification attempt recorded. Check its status below.');
     } catch(err) { report(err); } finally {mutation.current=false;setBusy(false);}
   }
+
+  if (ticketing.enabled === false) return <section aria-labelledby="q-support-heading" className={`${staff ? 'text-slate-100' : 'text-slate-900'} space-y-3`}>
+    <h2 id="q-support-heading" className="text-xl font-bold">Support ticketing is temporarily unavailable</h2>
+    <p className={muted}>Our out-of-office response is active while the support team is unavailable. For assistance, contact <a className="underline" href="mailto:cs@q-ai.online">cs@q-ai.online</a>.</p>
+  </section>;
+  if (ticketing.enabled === null) return <section aria-live="polite" className={`${staff ? 'text-slate-100' : 'text-slate-900'} space-y-3`}>
+    {ticketing.error ? <p role="alert" className="rounded-xl bg-rose-100 p-3 text-sm text-rose-900">{ticketing.error}</p> : <p role="status">Checking support availability…</p>}
+  </section>;
 
   const replyForm = (
     <div className="space-y-3">

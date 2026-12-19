@@ -6,6 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createSupportRouter } from '../server/routes/support';
 import { createCrmNotificationsRouter } from '../server/routes/crmNotifications';
 import { sendSupportEmail } from '../server/supportMail';
+import { readTicketingEnabled, validateTicketingUpdate } from '../server/ticketingAvailability';
 
 const db = new PGlite();
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
@@ -31,6 +32,8 @@ const performanceMigration = await readFile('supabase/migrations/20261126094102_
 await db.exec(performanceMigration);
 await db.exec(performanceMigration);
 await db.exec(await readFile('supabase/migrations/20261126100622_scope_support_ticket_history_to_assignee.sql','utf8'));
+await db.exec(`create table public.site_settings(key text primary key,value jsonb not null,updated_at timestamptz not null default now(),updated_by uuid references auth.users(id))`);
+await db.exec(await readFile('supabase/migrations/20261219150000_ticketing_availability.sql','utf8'));
 assert.equal((await db.query<{ status:string }>('select status from contact_requests where id=$1',[legacy])).rows[0].status,'resolved');
 assert.equal((await db.query('select * from support_messages where request_id=$1',[legacy])).rows.length,1);
 assert.equal((await db.query('select * from support_notifications')).rows.length,0);
@@ -40,7 +43,7 @@ await db.query(`insert into profiles(id,role,staff_permissions) values($1,'staff
 
 // A small query adapter executes actual PostgreSQL against the migration while
 // the production Express router performs all ownership/capability checks.
-const tables = new Set(['contact_requests','support_messages','support_events','support_access','support_notifications','profiles']);
+const tables = new Set(['contact_requests','support_messages','support_events','support_access','support_notifications','profiles','site_settings']);
 class Query {
   private fields = '*'; private conditions: string[] = []; private values: unknown[] = [];
   private mode = 'select'; private payload: any; private sorts: string[] = []; private maximum?: number; private single = false;
@@ -101,7 +104,7 @@ const service = {
     return {data:result.rows[0].result,error:null};
   } catch(error) { return {data:null,error:{message:(error as Error).message}}; }
 } };
-let emailFailure = false;
+let emailFailure = false, ticketingEnabled = true;
 const deliveries:{ email:string;link:string }[]=[];
 const app=express();app.use(express.json());
 const staffAccess: NonNullable<Parameters<typeof createCrmNotificationsRouter>[0]> = async(req,res)=>{
@@ -112,6 +115,7 @@ const staffAccess: NonNullable<Parameters<typeof createCrmNotificationsRouter>[0
 };
 app.use('/api/crm/notifications',createCrmNotificationsRouter(staffAccess));
 app.use('/api/support',createSupportRouter({ db:()=>service,
+  ticketingEnabled:async()=>ticketingEnabled,
   authenticate:async req=>{
     const id=req.headers.authorization?.replace('Bearer ','');
     if(!id || ![userA,userB,staffId,noAccessStaff].includes(id)) return null;
@@ -132,6 +136,15 @@ async function assignments(actor: string) {
   return (await response.json()).assignments;
 }
 try {
+  assert.equal(await readTicketingEnabled(service), true);
+  await db.query(`update site_settings set value = 'false'::jsonb where key = 'ticketing_enabled'`);
+  assert.equal(await readTicketingEnabled(service), false);
+  await db.query(`update site_settings set value = 'true'::jsonb where key = 'ticketing_enabled'`);
+  assert.equal(validateTicketingUpdate({ enabled: false }), null);
+  assert.equal(validateTicketingUpdate({ enabled: false, responderConfirmed: true })?.enabled, false);
+  assert.equal(validateTicketingUpdate({ enabled: true })?.enabled, true);
+  assert.equal(validateTicketingUpdate({ enabled: false, responderConfirmed: true, extra: true }), null);
+  assert.deepEqual(await json('/status'), { enabled: true });
   assert.equal((await request('/requests')).status,401);
   assert.equal((await request('/staff/requests',{actor:userA})).status,403);
   assert.equal((await request('/staff/requests',{actor:noAccessStaff})).status,403);
@@ -285,6 +298,14 @@ try {
   });
   assert.deepEqual(daily.daily, [{ day: '2026-07-15', received: 1, completed: 1, reopened: 1 }]);
   assert.equal(daily.agents.find((agent: any) => agent.id === otherStaff).assignedUnanswered, 1);
+  ticketingEnabled = false;
+  assert.deepEqual(await json('/status'), { enabled: false });
+  const disabledTicket = await request('/requests', { actor: userA, method: 'POST', body: { id: randomUUID(), name: 'Test', category: 'technical', subject: 'Paused request', message: 'A new support question' } });
+  assert.equal(disabledTicket.status, 503);
+  assert.equal((await disabledTicket.json()).code, 'TICKETING_DISABLED');
+  assert.equal((await request('/staff/requests', { actor: adminId })).status, 503);
+  assert.equal((await request('/access/logout', { method: 'POST' })).status, 200);
+  ticketingEnabled = true;
   for (const [period, fromDate, throughDate] of [
     ['week', '2026-07-13', '2026-07-19'], ['month', '2026-07-01', '2026-07-31'],
   ]) {

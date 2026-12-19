@@ -99,7 +99,7 @@ const service = {
 let emailFailure = false;
 const deliveries:{ email:string;link:string }[]=[];
 const app=express();app.use(express.json());
-app.use('/api/support',createSupportRouter({ db:()=>service,
+app.use('/api/support',createSupportRouter({ db:()=>service, ticketingEnabled:async()=>true,
   authenticate:async req=>{
     const id=req.headers.authorization?.replace('Bearer ','');
     if(!id || ![userA,userB,staffId,noAccessStaff].includes(id)) return null;

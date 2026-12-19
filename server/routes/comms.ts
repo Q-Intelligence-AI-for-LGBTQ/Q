@@ -12,8 +12,9 @@ import { EmailBrandReviewUnavailable, isEmailBrandReviewEnabled, reviewCustomerE
 import { sanitizeEmailBody } from '../../src/services/emailFormatting.js';
 import { matchesApprovedEmailTemplate, ticketEmailSubject } from '../../src/services/approvedEmailTemplate.js';
 import { isUuid } from '../security.js';
+import { readTicketingEnabled, sendTicketingUnavailable } from '../ticketingAvailability.js';
 
-type Dependencies = { authoriseStaff: typeof requireStaff; config: () => MailConfig | null; fetcher: typeof fetch; mailbox?: string; privateMailbox?: boolean; personalMailbox?: boolean; reviewEmail?: typeof reviewCustomerEmail };
+type Dependencies = { authoriseStaff: typeof requireStaff; config: () => MailConfig | null; fetcher: typeof fetch; mailbox?: string; privateMailbox?: boolean; personalMailbox?: boolean; reviewEmail?: typeof reviewCustomerEmail; ticketingEnabled?: typeof readTicketingEnabled };
 type AttachmentProof = { owner: string; account: string; expires: number; attachment: { storeName: string; attachmentName: string; attachmentPath: string } };
 const sessionCookie = 'q_m365_mail';
 const stateCookie = 'q_m365_state';
@@ -30,6 +31,7 @@ const mailMessagePage = (messages: any[], hasMore: boolean) => ({ messages: mess
 
 export function createCommsRouter(dependencies: Dependencies) {
   const router = express.Router();
+  const ticketingEnabled = dependencies.ticketingEnabled || readTicketingEnabled;
   const mailbox = dependencies.mailbox || dependencies.config()?.mailboxId || 'cs@q-ai.online';
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store, private'); res.setHeader('Pragma', 'no-cache'); res.setHeader('Referrer-Policy', 'no-referrer'); next(); });
   router.get('/oauth/callback', (_req, res) => res.redirect('/crm/comms?connection=setup'));
@@ -46,6 +48,12 @@ export function createCommsRouter(dependencies: Dependencies) {
       if (context.role !== 'partner_admin' && context.permissions?.length && !context.permissions.includes('support.write')) {
         return res.status(403).json({ error: 'Support write access is required to sync email tickets.' });
       }
+    }
+    const ticketingRoute = req.path === '/tickets/sync' || /^\/tickets\/[^/]+\/history$/.test(req.path) ||
+      (req.path.startsWith('/accounts/') && req.path.endsWith('/send') && Boolean(req.body?.ticketId));
+    if (ticketingRoute) {
+      const unavailable = sendTicketingUnavailable(res, await ticketingEnabled(context.serviceSupabase));
+      if (unavailable) return unavailable;
     }
     const config = dependencies.config(); res.locals.mailConfig = config;
     if (req.method !== 'GET' && req.headers.origin && config && !allowedMailOrigin(req.headers.origin, config.appOrigin)) return res.status(403).json({ error: 'Open the communications portal on Q at the configured app origin.' });

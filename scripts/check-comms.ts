@@ -19,7 +19,7 @@ const signature = { name: 'Alex <Support>', title: 'Customer service', pronouns:
 const config: MailConfig = { clientId: 'fixture', tenantId: 'fixture', mailboxId: 'cs@q-ai.online', useSignedInUser: false, refreshToken: 'fixture-refresh', key, accountsOrigin: 'https://login.microsoftonline.com/fixture/oauth2/v2.0', mailOrigin: 'https://graph.microsoft.com/v1.0', redirectUri: '', appOrigin: '', secure: false };
 const session: MailSession = { owner, access: 'fixture-access', refresh: 'fixture-refresh', expires: Date.now()+3600000, tokenExpires: Date.now()+3600000 };
 const calls: { url: URL; init: RequestInit }[] = [];
-let configured = true, providerStatus = 200, hasSignature = true;
+let configured = true, providerStatus = 200, hasSignature = true, ticketingEnabled = true;
 let brandReview: 'pass' | 'reject' | 'unavailable' = 'pass';
 const folders = [ ['inbox','Inbox',7], ['sent','Sent Items',0], ['drafts','Drafts',0], ['trash','Deleted Items',0], ['notify','Notification',2], ['news','Newsletter',3] ].map(([id,displayName,unreadItemCount])=>({id,displayName,unreadItemCount}));
 const message = (id: string, folder: string, from = 'visitor@example.test', to = 'cs@q-ai.online') => ({ id, parentFolderId: folder, subject: 'Help', from: {emailAddress:{address:from}}, toRecipients:[{emailAddress:{address:to}}], receivedDateTime:'2026-11-14T12:00:00Z', bodyPreview:'PRIVATE_BODY_NOT_HISTORY', isRead:false, hasAttachments:true });
@@ -104,7 +104,7 @@ const authoriseStaff = (async (req:any,res:any) => {
   return {identity:{user:{id:owner,user_metadata:{crm_email_signature:hasSignature?signature:null}}},role:'staff',permissions:req.headers.authorization==='Bearer limited'?['support.read']:[],serviceSupabase:{from:contactQuery,rpc:communicationsRpc,auth:{admin:{listUsers:async()=>({data:{users:[{id:target,email:'Visitor@example.test'}]},error:null}),getUserById:async(id:string)=>({data:{user:id===target?{id:target,email:'visitor@example.test'}:null}})}}}};
 }) as any;
 const app=express(); app.use(express.json({limit:'256kb'}));
-app.use('/api/comms',createCommsRouter({authoriseStaff,config:()=>configured?config:null,fetcher,reviewEmail:async()=>{
+app.use('/api/comms',createCommsRouter({authoriseStaff,config:()=>configured?config:null,fetcher,ticketingEnabled:async()=>ticketingEnabled,reviewEmail:async()=>{
   if (brandReview === 'unavailable') throw Error('Provider unavailable');
   return brandReview === 'reject' ? {compliant:false,feedback:['Avoid guaranteed outcomes.'],suggestions:[{original:'Guaranteed fix',replacement:'We can look into this with you.'}]} : {compliant:true,feedback:[],suggestions:[]};
 }}));
@@ -167,6 +167,11 @@ try {
   assert.equal((await request('/accounts/1/send',post(templateEmail))).status,200);
   assert.equal(mutations().length,before + 1);
   const quickReply = { ...payload, to: ticket.email, ticketId, replyTo: ticket.email_message_id, subject: 'Re: Help', contentFormat: 'html', content: plainEmailHtml(defaultTemplates[0].body) };
+  ticketingEnabled=false;
+  assert.equal((await request('/tickets/sync',post({start:1}))).status,503);
+  assert.equal((await request(`/tickets/${ticketId}/history`)).status,503);
+  assert.equal((await request('/accounts/1/send',post(quickReply))).status,503);
+  ticketingEnabled=true;
   ticket.assigned_to = target;
   assert.equal((await request(`/tickets/${ticketId}/history`)).status, 404);
   assert.equal((await request('/accounts/1/send', post(quickReply))).status, 404);
@@ -206,6 +211,9 @@ try {
   const sealed=sealMail(session,key,'session');assert.deepEqual(openMail(sealed,key,'session'),session);assert.equal(openMail(sealed,key,'state'),null);assert.equal(openMail(sealed.slice(0,-4)+'AAAA',key,'session'),null);assert.equal(validMailSession(session,target),false);assert.equal(validMailSession({...session,expires:0},owner),false);
   assert.throws(()=>mailRecipients('a@example.test\r\nBcc: b@example.test'),/valid/);
   assert(allowedMailOrigin('https://www.q-ai.online','https://q-ai.online'));assert.equal(allowedMailOrigin('https://q-ai.online.attacker.test','https://q-ai.online'),false);
+  ticketingEnabled=false;
+  assert.equal((await request('/accounts/1/send',post(payload))).status,200);
+  ticketingEnabled=true;
   assert.equal(emailTemplates.length,30);assert.equal(new Set(emailTemplates.map(t=>t.id)).size,30);for(const template of emailTemplates){const fields=templatePlaceholders(template.subject,template.body);const values=Object.fromEntries(fields.map(f=>[f,'Example']));assert.equal(templatePlaceholders(fillEmailTemplate(template.subject,values),fillEmailTemplate(template.body,values)).length,0);}
   const sample=listed.folders.map((f:any)=>({...f,name:f.name}));assert.equal(combinedInboxFolders(sample).length,3);assert(!visibleMailFolders(sample).some((f:any)=>f.name==='Newsletter'));assert.equal(trashFolder([{folderId:'trash',name:'Deleted Items',type:'trash'}]),'trash');
   process.env.EMAIL_BRAND_REVIEW_ENABLED = 'false';

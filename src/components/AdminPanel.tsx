@@ -80,6 +80,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
   const [previewLoading, setPreviewLoading] = useState(false);
   const [emailBrandReviewEnabled, setEmailBrandReviewEnabled] = useState(false);
   const [emailBrandReviewSaving, setEmailBrandReviewSaving] = useState(false);
+  const [ticketingEnabled, setTicketingEnabled] = useState<boolean | null>(null);
+  const [ticketingSaving, setTicketingSaving] = useState(false);
+  const [ticketingConfirmOpen, setTicketingConfirmOpen] = useState(false);
+  const [ticketingResponderConfirmed, setTicketingResponderConfirmed] = useState(false);
   const [requests, setRequests] = useState<any[]>([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
   const [requestMessage, setRequestMessage] = useState<string | null>(null);
@@ -701,6 +705,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
       .catch((error) => setCrmMessage(error.message || 'Unable to load email brand review status.'));
   }, [view, staffRole]);
 
+  useEffect(() => {
+    if (view !== 'settings' || staffRole !== 'partner_admin') return;
+    void getAuthHeaders()
+      .then((headers) => fetch('/api/v1/admin/site-settings/ticketing', { headers }))
+      .then(parseJsonResponse)
+      .then((data) => setTicketingEnabled(data.enabled))
+      .catch((error) => setCrmMessage(error.message || 'Unable to load ticketing status.'));
+  }, [view, staffRole]);
+
   useEffect(() => { if (staffRole === 'partner_admin') void loadStaff(); }, [staffRole]);
   useEffect(() => {
     if (showPublishing && view === 'publishing') {
@@ -741,6 +754,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
     }
   };
 
+  const updateTicketing = async (value: boolean, responderConfirmed = false) => {
+    setTicketingSaving(true);
+    setCrmMessage(null);
+    try {
+      const response = await fetch('/api/v1/admin/site-settings/ticketing', {
+        method: 'PATCH',
+        headers: await getAuthHeaders(),
+        body: JSON.stringify({ enabled: value, ...(value ? {} : { responderConfirmed }) })
+      });
+      const data = await parseJsonResponse(response);
+      setTicketingEnabled(data.enabled);
+      setTicketingConfirmOpen(false);
+      setTicketingResponderConfirmed(false);
+      window.dispatchEvent(new Event('q-ticketing-availability-changed'));
+    } catch (error: any) {
+      setCrmMessage(error.message || 'Unable to update ticketing status.');
+    } finally {
+      setTicketingSaving(false);
+    }
+  };
+
   if (adminMode && staffRole !== 'partner_admin') return <main className="mx-auto max-w-2xl p-6 text-slate-100"><h1 className="text-xl font-bold">Admin Only</h1><p className="mt-3 text-sm text-slate-300">{staffRole ? 'An Admin account is required to open this page.' : crmMessage || 'Checking Admin access…'}</p><a href="/crm" className="mt-4 inline-block text-purple-200 underline">Back to CRM</a></main>;
 
   return (
@@ -763,6 +797,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
               className={`relative inline-flex h-7 w-14 items-center rounded-full transition ${enabled ? 'bg-purple-600' : 'bg-slate-700'}`}
             >
               <span className={`inline-block h-6 w-6 transform rounded-full bg-white transition ${enabled ? 'translate-x-7' : 'translate-x-1'}`} />
+            </button>
+          </div>}
+          {showAdminFunctions && <div className="mt-5 flex items-center justify-between gap-4 border-t border-white/10 pt-5">
+            <div>
+              <p className="text-sm font-semibold text-white">Customer support ticketing</p>
+              <p className="mt-1 max-w-2xl text-sm text-slate-400">When disabled, customers cannot create or access tickets, staff ticket workflows stop, and office email stops syncing into tickets. Existing ticket records are kept. Confirm an out-of-office or auto-responder is active on the customer-service mailbox before switching this off.</p>
+              <p className="mt-2 text-xs text-slate-400">Status: {ticketingEnabled === null ? 'Loading…' : ticketingEnabled ? 'Enabled' : 'Disabled'}</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-label="Customer support ticketing"
+              aria-checked={ticketingEnabled === true}
+              disabled={ticketingSaving || ticketingEnabled === null}
+              onClick={() => ticketingEnabled ? (setTicketingResponderConfirmed(false), setTicketingConfirmOpen(true)) : void updateTicketing(true)}
+              className={`relative inline-flex h-7 w-14 shrink-0 items-center rounded-full transition disabled:opacity-50 ${ticketingEnabled ? 'bg-purple-600' : 'bg-slate-700'}`}
+            >
+              <span className={`inline-block h-6 w-6 transform rounded-full bg-white transition ${ticketingEnabled ? 'translate-x-7' : 'translate-x-1'}`} />
             </button>
           </div>}
           {showAdminFunctions && <div className="mt-5 flex items-center justify-between gap-4 border-t border-white/10 pt-5">
@@ -794,6 +846,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ enabled, onToggle, onClo
         {view === "settings" && <>{showAdminFunctions && <div className="mt-6 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">
           Current status: {enabled ? 'Live site enabled' : 'Maintenance page enabled'}
         </div>}</>}
+
+        {ticketingConfirmOpen && view === 'settings' && <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/90 p-4" role="dialog" aria-modal="true" aria-labelledby="ticketing-confirm-title">
+          <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-slate-900 p-6">
+            <h2 id="ticketing-confirm-title" className="text-lg font-bold text-white">Switch off customer support ticketing?</h2>
+            <p className="mt-3 text-sm leading-6 text-slate-300">Customers and staff will lose access to ticket workflows, and office email will stop syncing into tickets. Existing ticket records will remain stored. Q does not verify Microsoft 365 responder settings.</p>
+            <label className="mt-4 flex items-start gap-3 text-sm text-slate-200">
+              <input type="checkbox" checked={ticketingResponderConfirmed} onChange={event => setTicketingResponderConfirmed(event.target.checked)} className="mt-1" />
+              <span>I confirm an out-of-office or auto-responder is active on the customer-service mailbox.</span>
+            </label>
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" disabled={ticketingSaving} onClick={() => setTicketingConfirmOpen(false)} className="min-h-11 rounded-lg border border-slate-700 px-4 text-sm text-slate-200 disabled:opacity-50">Cancel</button>
+              <button type="button" disabled={ticketingSaving || !ticketingResponderConfirmed} onClick={() => void updateTicketing(false, true)} className="min-h-11 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white disabled:opacity-50">{ticketingSaving ? 'Switching off…' : 'Confirm and switch off'}</button>
+            </div>
+          </div>
+        </div>}
 
         {view === "publishing" && <>{showPublishing && <HelpVideoAdmin />}</>}
         {view === "integrations" && <>{showAdminFunctions && <BrevoWebhookAdmin />}</>}

@@ -15,6 +15,7 @@ import { normalizeCrmEmailSignature } from '../../src/services/crmEmailSignature
 import { buildCommunityNewsletter, deliverCommunityNewsletter, NoEligibleCommunityPostsError } from '../communityNewsletter.js';
 import { createLaunchAvailabilityHandler } from '../launchAvailability.js';
 import { assertPasswordResetEligible, SsoPasswordResetError } from '../passwordResetEligibility.js';
+import { readTicketingEnabled, sendTicketingUnavailable, validateTicketingUpdate } from '../ticketingAvailability.js';
 
 export const adminRouter = express.Router();
 
@@ -568,6 +569,30 @@ adminRouter.patch('/site-settings/launch', asyncHandler(async (req, res) => {
   const { error } = await adminCtx.serviceSupabase.from('site_settings').upsert({ key: 'launch_override', value: req.body.enabled, updated_by: adminCtx.identity.user.id, updated_at: new Date().toISOString() });
   if (error) return res.status(500).json({ error: error.message });
   return res.json({ enabled: req.body.enabled });
+}));
+
+adminRouter.get('/site-settings/ticketing', asyncHandler(async (req, res) => {
+  const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
+  const { data, error } = await adminCtx.serviceSupabase.from('site_settings').select('value').eq('key', 'ticketing_enabled').maybeSingle();
+  if (error) return res.status(503).json({ error: 'Ticketing availability could not be loaded. Please try again.' });
+  if (data && typeof data.value !== 'boolean') return res.status(503).json({ error: 'Ticketing availability has an invalid setting. Please contact support.' });
+  return res.json({ enabled: data?.value ?? true });
+}));
+
+adminRouter.patch('/site-settings/ticketing', asyncHandler(async (req, res) => {
+  const adminCtx = await requireAdmin(req, res); if (!adminCtx) return;
+  const update = validateTicketingUpdate(req.body);
+  if (!update) {
+    return res.status(400).json({ error: 'Confirm that the customer-service out-of-office or auto-responder is active before disabling ticketing.' });
+  }
+  const { error } = await adminCtx.serviceSupabase.from('site_settings').upsert({
+    key: 'ticketing_enabled',
+    value: update.enabled,
+    updated_by: adminCtx.identity.user.id,
+    updated_at: new Date().toISOString()
+  });
+  if (error) return res.status(503).json({ error: 'Ticketing availability could not be saved. Please try again.' });
+  return res.json({ enabled: update.enabled });
 }));
 
 adminRouter.get('/site-settings/email-brand-review', asyncHandler(async (req, res) => {
@@ -1210,6 +1235,14 @@ adminRouter.delete('/crm/products/:id', asyncHandler(async (req, res) => {
     return res.status(500).json({ error: deleteError.message });
   }
   return res.json({ success: true, id: product.id, name: product.name });
+}));
+
+adminRouter.use('/contact-requests', asyncHandler(async (_req, res, next) => {
+  const serviceSupabase = getServiceSupabase();
+  if (!serviceSupabase) return res.status(503).json({ error: 'Support ticketing is temporarily unavailable.' });
+  const unavailable = sendTicketingUnavailable(res, await readTicketingEnabled(serviceSupabase));
+  if (unavailable) return unavailable;
+  next();
 }));
 
 adminRouter.post('/contact-requests', asyncHandler(async (req, res) => {
