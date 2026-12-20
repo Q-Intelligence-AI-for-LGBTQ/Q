@@ -14,6 +14,7 @@
     "check:secure-storage": "tsx --test scripts/check-secure-storage.test.ts",
     "check:release": "node scripts/check-release.mjs",
     "check:staff-permissions": "tsx scripts/check-staff-permissions.ts",
+    "check:auth-audit": "tsx --test scripts/check-auth-audit.test.ts",
     "check:staff-chat": "tsx scripts/check-staff-chat.ts",
     "check:staff-chat-notifications": "tsx scripts/check-staff-chat-notifications.ts",
     "check:crm-notifications": "tsx scripts/check-crm-notifications.ts",

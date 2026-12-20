@@ -38,6 +38,7 @@ function londonMidnight(value: string) {
 }
 
 function auditSource(action: string) {
+  if (action.startsWith('auth.')) return 'Authentication activity';
   if (action.startsWith('ui.')) return 'Browser activity';
   if (action.startsWith('crm.')) return 'CRM activity';
   return 'Server event';
@@ -54,7 +55,7 @@ serviceReportsRouter.get('/service-report', asyncHandler(async (req, res) => {
   const admin = await requireAdmin(req, res);
   if (!admin) return;
 
-  const { from, through, tickets, audit, audience = 'all' } = req.query;
+  const { from, through, tickets, audit, signIns, signOuts, audience = 'all' } = req.query;
   if (!isValidDate(from) || !isValidDate(through) || through < from) {
     return res.status(400).json({ error: 'Choose a valid start and end date.' });
   }
@@ -63,11 +64,21 @@ serviceReportsRouter.get('/service-report', asyncHandler(async (req, res) => {
     return res.status(400).json({ error: `Choose a date range of ${maximumRangeDays} days or less.` });
   }
   if ((tickets !== 'true' && tickets !== 'false') || (audit !== 'true' && audit !== 'false') ||
-      (tickets === 'false' && audit === 'false') ||
+      (signIns !== 'true' && signIns !== 'false') || (signOuts !== 'true' && signOuts !== 'false') ||
+      (tickets === 'false' && audit === 'false' && signIns === 'false' && signOuts === 'false') ||
       (audience !== 'all' && audience !== 'customers' && audience !== 'staff')) {
     return res.status(400).json({ error: 'Choose at least one report section and a valid audit audience.' });
   }
 
+  const includeAudit = audit === 'true';
+  const includeSignIns = signIns === 'true';
+  const includeSignOuts = signOuts === 'true';
+  const selectedAuthActions = [
+    ...(includeSignIns ? ['auth.sign_in'] : []),
+    ...(includeSignOuts ? ['auth.sign_out'] : []),
+  ];
+  const includeSecurityEvents = includeAudit || selectedAuthActions.length > 0;
+  const includeAnyAudit = includeSecurityEvents;
   const db = admin.serviceSupabase;
   const report: Record<string, unknown> = { fromDate: from, throughDate: through };
   if (tickets === 'true') {
@@ -96,15 +107,24 @@ serviceReportsRouter.get('/service-report', asyncHandler(async (req, res) => {
     report.tickets = { ...data, agents };
   }
 
-  if (audit === 'true') {
+  if (includeAnyAudit) {
     const start = londonMidnight(from);
     const end = londonMidnight(nextCalendarDate(through));
     const countQuery = (table: string, timestamp: string) => db.from(table)
       .select('id', { count: 'exact', head: true })
       .gte(timestamp, start).lt(timestamp, end);
+    const securityCountQuery = includeSecurityEvents
+      ? (() => {
+        const query = countQuery('security_events', 'occurred_at');
+        return includeAudit ? query : query.in('action', selectedAuthActions);
+      })()
+      : Promise.resolve({ count: 0, error: null });
+    const crmCountQuery = includeAudit
+      ? countQuery('crm_activities', 'created_at')
+      : Promise.resolve({ count: 0, error: null });
     const [securityCount, crmCount] = await Promise.all([
-      countQuery('security_events', 'occurred_at'),
-      countQuery('crm_activities', 'created_at'),
+      securityCountQuery,
+      crmCountQuery,
     ]);
     if (securityCount.error || crmCount.error) {
       console.error(`[Service Report] Audit count failed requestId=${getRequestId(req)}`, securityCount.error?.message ?? crmCount.error?.message);
@@ -120,9 +140,18 @@ serviceReportsRouter.get('/service-report', asyncHandler(async (req, res) => {
       .gte(timestamp, start).lt(timestamp, end)
       .order(timestamp, { ascending: true }).order('id', { ascending: true })
       .limit(maximumAuditEvents);
+    const securityQuery = includeSecurityEvents
+      ? (() => {
+        const query = rangeQuery('security_events', 'id,occurred_at,actor_id,action,outcome', 'occurred_at');
+        return includeAudit ? query : query.in('action', selectedAuthActions);
+      })()
+      : Promise.resolve({ data: [], error: null });
+    const crmQuery = includeAudit
+      ? rangeQuery('crm_activities', 'id,created_at,actor_id,activity_type', 'created_at')
+      : Promise.resolve({ data: [], error: null });
     const [securityResult, crmResult] = await Promise.all([
-      rangeQuery('security_events', 'id,occurred_at,actor_id,action,outcome', 'occurred_at'),
-      rangeQuery('crm_activities', 'id,created_at,actor_id,activity_type', 'created_at'),
+      securityQuery,
+      crmQuery,
     ]);
     if (securityResult.error || crmResult.error) {
       console.error(`[Service Report] Audit query failed requestId=${getRequestId(req)}`, securityResult.error?.message ?? crmResult.error?.message);
@@ -144,14 +173,21 @@ serviceReportsRouter.get('/service-report', asyncHandler(async (req, res) => {
     }
     const staffIds = new Set((staffProfiles ?? []).map((profile: { id: string }) => profile.id));
     const events = [
-      ...securityEvents.map(event => ({
+      ...securityEvents.filter(event => {
+        if (event.action === 'auth.sign_in') return includeSignIns;
+        if (event.action === 'auth.sign_out') return includeSignOuts;
+        return includeAudit;
+      }).map(event => ({
         timestamp: event.occurred_at,
-        action: event.action,
-        result: event.action.startsWith('ui.') ? 'Observed' : event.outcome,
+        action: event.action === 'auth.sign_in' ? 'Signed in'
+          : event.action === 'auth.sign_out' ? 'Signed out' : event.action,
+        result: event.action === 'auth.sign_in' ? 'Successful sign-in'
+          : event.action === 'auth.sign_out' ? 'Successful sign-out'
+            : event.action.startsWith('ui.') ? 'Observed' : event.outcome,
         source: auditSource(event.action),
         audience: staffIds.has(event.actor_id ?? '') ? 'staff' : 'customers',
       })),
-      ...crmActivities.map(event => ({
+      ...(includeAudit ? crmActivities : []).map(event => ({
         timestamp: event.created_at,
         action: `crm.${event.activity_type}`,
         result: 'Recorded',

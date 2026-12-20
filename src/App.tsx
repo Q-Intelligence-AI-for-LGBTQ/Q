@@ -17,6 +17,7 @@ import { LandingPage } from './components/LandingPage';
 import { CrmAccessPage } from './components/CrmAccessPage';
 import { getSecuritySettings, saveSecuritySettings } from './services/storage';
 import { getSyncStatus as readEncryptedSyncStatus } from './services/encryptedAppStorage';
+import { recordAuthenticationEvent } from './services/authAudit';
 import { crmMicrosoftSsoDeniedKey, crmMicrosoftSsoPendingKey, getSupabaseClient, mapSupabaseUser } from './services/supabase';
 import { SyncStatusState, SecuritySettings, AuthUser } from './types';
 import { FakeNotesApp } from './components/FakeNotesApp';
@@ -326,7 +327,13 @@ export default function App() {
       }
     };
 
-    const observer = observeAccountIdentity(supabase, applySession, user => setCurrentUser(mapSupabaseUser(user)));
+    const observer = observeAccountIdentity(supabase, applySession, user => setCurrentUser(mapSupabaseUser(user)), (event, session, previousSession) => {
+      const action = event === 'SIGNED_IN' ? 'auth.sign_in' : 'auth.sign_out';
+      const accessToken = event === 'SIGNED_IN' ? session?.access_token : previousSession?.access_token;
+      if (accessToken) void recordAuthenticationEvent(action, accessToken).catch(error => {
+        console.warn('Authentication activity logging failed:', error);
+      });
+    });
     identityObserver.current = observer;
 
     return () => {

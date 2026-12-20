@@ -6,6 +6,7 @@ import { requireExactObject } from '../security.js';
 export const userActivityRouter = express.Router();
 
 const allowedActions = new Set(['ui.click', 'ui.page_view', 'ui.submit', 'ui.change']);
+const allowedAuthenticationActions = new Set(['auth.sign_in', 'auth.sign_out']);
 const safeText = (value: unknown, maximum: number) => typeof value === 'string' && value.length <= maximum && !/[\r\n<>]/.test(value);
 const crmDetailKeys = [
   'previousRole', 'role', 'permissions', 'verificationRequired', 'creditId', 'amountMinor',
@@ -56,6 +57,31 @@ userActivityRouter.post('/events', asyncHandler(async (req, res) => {
     return res.status(503).json({ error: 'Activity logging is temporarily unavailable.' });
   }
   return res.status(202).json({ accepted: rows.length });
+}));
+
+userActivityRouter.post('/auth-events', asyncHandler(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!requireExactObject(req.body, ['action']) ||
+      typeof req.body.action !== 'string' || !allowedAuthenticationActions.has(req.body.action)) {
+    return res.status(400).json({ error: 'Invalid authentication activity event.' });
+  }
+  const identity = await getAuthenticatedUser(req);
+  if (!identity) return res.status(401).json({ error: 'Authentication required.' });
+  const db = getServiceSupabase();
+  if (!db) return res.status(503).json({ error: 'Authentication activity logging is temporarily unavailable.' });
+  const requestId = getRequestId(req);
+  const { error } = await db.from('security_events').insert({
+    actor_id: identity.user.id,
+    action: req.body.action,
+    outcome: 'allowed',
+    request_id: requestId,
+    metadata: { source: 'q_auth_state' },
+  });
+  if (error) {
+    console.error(`[Authentication Audit] requestId=${requestId}`, error.message);
+    return res.status(503).json({ error: 'Authentication activity could not be recorded.' });
+  }
+  return res.status(202).json({ accepted: true });
 }));
 
 userActivityRouter.get('/audit-log', asyncHandler(async (req, res) => {

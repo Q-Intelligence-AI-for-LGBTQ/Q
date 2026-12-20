@@ -8,6 +8,8 @@ type Sections = {
   agents: boolean;
   breakdown: boolean;
   audit: boolean;
+  signIns: boolean;
+  signOuts: boolean;
 };
 
 type TicketReport = {
@@ -51,9 +53,12 @@ const sectionLabels: Record<keyof Sections, string> = {
   daily: 'Daily ticket activity',
   agents: 'Agent activity',
   breakdown: 'Ticket breakdown',
-  audit: 'Audit activity',
+  audit: 'Other audit activity',
+  signIns: 'Sign-ins',
+  signOuts: 'Sign-outs',
 };
 const count = (value: number) => value.toLocaleString('en-GB');
+const includesAudit = (sections: Sections) => sections.audit || sections.signIns || sections.signOuts;
 
 function londonDate(date: Date) {
   return new Intl.DateTimeFormat('sv-SE', {
@@ -132,7 +137,7 @@ function csvRows(report: GeneratedReport) {
       rows.push(['Ticket breakdown', item.dimension, item.label, item.total, '', '', '', '', '']);
     }
   }
-  if (report.data.audit && report.sections.audit) {
+  if (report.data.audit && includesAudit(report.sections)) {
     for (const event of report.data.audit.events) {
       rows.push(['Audit activity', '', '', '', event.timestamp, event.audience, event.action, event.result, event.source]);
     }
@@ -205,8 +210,8 @@ function downloadPdf(report: GeneratedReport) {
     heading('Ticket breakdown');
     for (const item of ticket.breakdown) write(`${item.dimension} · ${item.label}: ${item.total}`);
   }
-  if (report.data.audit && report.sections.audit) {
-    heading(`Audit activity (${report.data.audit.audience}; ${count(report.data.audit.totalEvents)} events)`);
+  if (report.data.audit && includesAudit(report.sections)) {
+    heading(`Audit and authentication activity (${report.data.audit.audience}; ${count(report.data.audit.totalEvents)} events)`);
     for (const event of report.data.audit.events) {
       write(`${eventTime(event.timestamp)} UK · ${event.audience} · ${event.action} · ${event.result} · ${event.source}`);
     }
@@ -222,6 +227,7 @@ export default function ServiceReportMaker() {
   const [audience, setAudience] = useState<AuditReport['audience']>('all');
   const [sections, setSections] = useState<Sections>({
     performance: true, daily: true, agents: true, breakdown: true, audit: true,
+    signIns: true, signOuts: true,
   });
   const [generated, setGenerated] = useState<GeneratedReport>();
   const [loading, setLoading] = useState(false);
@@ -258,6 +264,8 @@ export default function ServiceReportMaker() {
         through,
         tickets: String(sections.performance || sections.daily || sections.agents || sections.breakdown),
         audit: String(sections.audit),
+        signIns: String(sections.signIns),
+        signOuts: String(sections.signOuts),
         audience,
       });
       const response = await fetch(`/api/v1/admin/service-report?${query}`, {
@@ -280,7 +288,7 @@ export default function ServiceReportMaker() {
   return <section aria-labelledby="service-report-title" className="space-y-6">
     <header>
       <h2 id="service-report-title" className="text-2xl font-bold">Customer service report maker</h2>
-      <p className="mt-1 max-w-3xl text-sm text-slate-400">Choose a reporting period and the sections to include, then download a CSV or PDF. Audit exports omit account identifiers, email addresses, and event metadata.</p>
+      <p className="mt-1 max-w-3xl text-sm text-slate-400">Choose a reporting period and the sections to include, then download a CSV or PDF. Successful sign-ins and sign-outs are logged when selected. Exports omit account identifiers, email addresses, and event metadata.</p>
     </header>
     <form onSubmit={generate} className="space-y-5 rounded-xl border border-slate-700 bg-slate-900/50 p-4 sm:p-6">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -302,7 +310,7 @@ export default function ServiceReportMaker() {
           </label>
         ))}
       </fieldset>
-      {sections.audit && <label className="grid max-w-sm gap-1 text-sm">
+      {(sections.audit || sections.signIns || sections.signOuts) && <label className="grid max-w-sm gap-1 text-sm">
         Audit audience
         <select value={audience} onChange={event => { setAudience(event.target.value as AuditReport['audience']); setGenerated(undefined); }} className="min-h-11 rounded-lg border border-slate-700 bg-slate-950 px-3">
           <option value="all">All activity</option>
@@ -363,7 +371,7 @@ export default function ServiceReportMaker() {
           <h4 className="mb-2 font-semibold">Ticket breakdown</h4>
           <p className="text-sm text-slate-300">{ticket.breakdown.length} topic and channel groups included in the CSV and PDF export.</p>
         </div>}
-        {generated.data.audit && generated.sections.audit && <div>
+        {generated.data.audit && includesAudit(generated.sections) && <div>
           <h4 className="mb-2 font-semibold">Audit activity · {count(generated.data.audit.totalEvents)} events</h4>
           {generated.data.audit.events.length ? <div className="overflow-x-auto rounded-lg border border-slate-800">
             <table className="w-full text-left text-sm">

@@ -1,18 +1,21 @@
-import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
+import type { AuthChangeEvent, Session, SupabaseClient, User } from '@supabase/supabase-js';
 
 type Client = { auth: Pick<SupabaseClient['auth'], 'getSession' | 'getUser' | 'onAuthStateChange'> };
+type AuthenticationEvent = (event: AuthChangeEvent, session: Session | null, previousSession: Session | null) => void;
 
 // Refresh display identity without writing the SDK session cache. Explicit JWTs
 // keep reads tied to their source session; revisions reject superseded replies.
-export function observeAccountIdentity(client: Client, onSession: (session: Session | null) => void, onUser: (user: User) => void) {
+export function observeAccountIdentity(client: Client, onSession: (session: Session | null) => void, onUser: (user: User) => void, onAuthenticationEvent?: AuthenticationEvent) {
   let revision = 0, closed = false;
   let owner: string | null = null;
+  let activeSession: Session | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const cancelTimer = () => { if (timer !== undefined) clearTimeout(timer); timer = undefined; };
   const apply = (session: Session | null) => {
     if (closed) return;
     const attempt = ++revision;
     owner = session?.user.id ?? null;
+    activeSession = session;
     cancelTimer();
     onSession(session);
     if (!session?.access_token) return;
@@ -26,7 +29,11 @@ export function observeAccountIdentity(client: Client, onSession: (session: Sess
     }, 0);
   };
   const initialRevision = revision;
-  const { data } = client.auth.onAuthStateChange((_event, session) => apply(session));
+  const { data } = client.auth.onAuthStateChange((event, session) => {
+    const previousSession = activeSession;
+    if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') onAuthenticationEvent?.(event, session, previousSession);
+    apply(session);
+  });
   void client.auth.getSession().then(result => {
     if (!closed && revision === initialRevision && !result.error) apply(result.data.session);
   }).catch(() => {});
