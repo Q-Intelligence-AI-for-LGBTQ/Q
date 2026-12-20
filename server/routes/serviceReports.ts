@@ -1,0 +1,166 @@
+import express from 'express';
+import { asyncHandler, getRequestId } from '../middleware.js';
+import { staffIdentityName } from '../staffIdentityName.js';
+import { getServiceSupabase, requireAdmin } from './admin.js';
+
+const maximumRangeDays = 400;
+const maximumAuditEvents = 5000;
+const staffRoles = ['staff', 'cs_manager', 'partner_admin', 'social_media_manager', 'outreach'];
+const reportDatePattern = /^[1-9]\d{3}-\d{2}-\d{2}$/;
+type SecurityEventRow = { occurred_at: string; actor_id: string | null; action: string; outcome: string };
+type CrmActivityRow = { created_at: string; actor_id: string | null; activity_type: string };
+
+function isValidDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !reportDatePattern.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function nextCalendarDate(value: string) {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+function londonMidnight(value: string) {
+  const utc = Date.parse(`${value}T00:00:00.000Z`);
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(utc));
+  const fields = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]));
+  const localAsUtc = Date.UTC(
+    Number(fields.year), Number(fields.month) - 1, Number(fields.day),
+    Number(fields.hour), Number(fields.minute),
+  );
+  return new Date(utc - (localAsUtc - utc)).toISOString();
+}
+
+function auditSource(action: string) {
+  if (action.startsWith('ui.')) return 'Browser activity';
+  if (action.startsWith('crm.')) return 'CRM activity';
+  return 'Server event';
+}
+
+function compareEvents(left: { timestamp: string; action: string }, right: { timestamp: string; action: string }) {
+  return left.timestamp.localeCompare(right.timestamp) || left.action.localeCompare(right.action);
+}
+
+export const serviceReportsRouter = express.Router();
+
+serviceReportsRouter.get('/service-report', asyncHandler(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+
+  const { from, through, tickets, audit, audience = 'all' } = req.query;
+  if (!isValidDate(from) || !isValidDate(through) || through < from) {
+    return res.status(400).json({ error: 'Choose a valid start and end date.' });
+  }
+  const rangeDays = (Date.parse(`${through}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / 86_400_000 + 1;
+  if (rangeDays > maximumRangeDays) {
+    return res.status(400).json({ error: `Choose a date range of ${maximumRangeDays} days or less.` });
+  }
+  if ((tickets !== 'true' && tickets !== 'false') || (audit !== 'true' && audit !== 'false') ||
+      (tickets === 'false' && audit === 'false') ||
+      (audience !== 'all' && audience !== 'customers' && audience !== 'staff')) {
+    return res.status(400).json({ error: 'Choose at least one report section and a valid audit audience.' });
+  }
+
+  const db = admin.serviceSupabase;
+  const report: Record<string, unknown> = { fromDate: from, throughDate: through };
+  if (tickets === 'true') {
+    const { data, error } = await db.rpc('support_ticket_performance_range', {
+      p_from_date: from,
+      p_through_date: through,
+    });
+    if (error || !data) {
+      console.error(`[Service Report] Ticket query failed requestId=${getRequestId(req)}`, error?.message ?? 'No report returned');
+      return res.status(503).json({ error: 'Ticket performance data is temporarily unavailable.' });
+    }
+
+    const agents = await Promise.all((data.agents ?? []).map(async (agent: {
+      id: string | null; role: string | null; preferred_name: string | null;
+      tickets: number; replies: number; completed: number;
+    }) => ({
+      name: agent.id ? await staffIdentityName(db, {
+        id: agent.id,
+        role: agent.role || '',
+        preferred_name: agent.preferred_name,
+      }) : 'Unknown agent',
+      tickets: agent.tickets,
+      replies: agent.replies,
+      completed: agent.completed,
+    })));
+    report.tickets = { ...data, agents };
+  }
+
+  if (audit === 'true') {
+    const start = londonMidnight(from);
+    const end = londonMidnight(nextCalendarDate(through));
+    const countQuery = (table: string, timestamp: string) => db.from(table)
+      .select('id', { count: 'exact', head: true })
+      .gte(timestamp, start).lt(timestamp, end);
+    const [securityCount, crmCount] = await Promise.all([
+      countQuery('security_events', 'occurred_at'),
+      countQuery('crm_activities', 'created_at'),
+    ]);
+    if (securityCount.error || crmCount.error) {
+      console.error(`[Service Report] Audit count failed requestId=${getRequestId(req)}`, securityCount.error?.message ?? crmCount.error?.message);
+      return res.status(503).json({ error: 'Audit activity is temporarily unavailable.' });
+    }
+    const total = (securityCount.count ?? 0) + (crmCount.count ?? 0);
+    if (total > maximumAuditEvents) {
+      return res.status(413).json({ error: `This range contains more than ${maximumAuditEvents.toLocaleString('en-GB')} audit events. Narrow the date range and try again.` });
+    }
+
+    const rangeQuery = (table: string, fields: string, timestamp: string) => db.from(table)
+      .select(fields)
+      .gte(timestamp, start).lt(timestamp, end)
+      .order(timestamp, { ascending: true }).order('id', { ascending: true })
+      .limit(maximumAuditEvents);
+    const [securityResult, crmResult] = await Promise.all([
+      rangeQuery('security_events', 'id,occurred_at,actor_id,action,outcome', 'occurred_at'),
+      rangeQuery('crm_activities', 'id,created_at,actor_id,activity_type', 'created_at'),
+    ]);
+    if (securityResult.error || crmResult.error) {
+      console.error(`[Service Report] Audit query failed requestId=${getRequestId(req)}`, securityResult.error?.message ?? crmResult.error?.message);
+      return res.status(503).json({ error: 'Audit activity is temporarily unavailable.' });
+    }
+
+    const securityEvents = (securityResult.data ?? []) as unknown as SecurityEventRow[];
+    const crmActivities = (crmResult.data ?? []) as unknown as CrmActivityRow[];
+    const actorIds = [...new Set([
+      ...securityEvents.map(event => event.actor_id),
+      ...crmActivities.map(event => event.actor_id),
+    ].filter((id): id is string => Boolean(id)))];
+    const { data: staffProfiles, error: profileError } = actorIds.length
+      ? await db.from('profiles').select('id').in('id', actorIds).in('role', staffRoles)
+      : { data: [], error: null };
+    if (profileError) {
+      console.error(`[Service Report] Audit audience lookup failed requestId=${getRequestId(req)}`, profileError.message);
+      return res.status(503).json({ error: 'Audit activity is temporarily unavailable.' });
+    }
+    const staffIds = new Set((staffProfiles ?? []).map((profile: { id: string }) => profile.id));
+    const events = [
+      ...securityEvents.map(event => ({
+        timestamp: event.occurred_at,
+        action: event.action,
+        result: event.action.startsWith('ui.') ? 'Observed' : event.outcome,
+        source: auditSource(event.action),
+        audience: staffIds.has(event.actor_id ?? '') ? 'staff' : 'customers',
+      })),
+      ...crmActivities.map(event => ({
+        timestamp: event.created_at,
+        action: `crm.${event.activity_type}`,
+        result: 'Recorded',
+        source: 'CRM activity',
+        audience: staffIds.has(event.actor_id ?? '') || !event.actor_id ? 'staff' : 'customers',
+      })),
+    ].filter(event => audience === 'all' || event.audience === audience).sort(compareEvents);
+    report.audit = { audience, totalEvents: events.length, events };
+  }
+
+  return res.json(report);
+}));

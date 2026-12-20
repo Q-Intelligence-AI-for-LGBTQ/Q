@@ -31,6 +31,7 @@ await db.exec(await readFile('supabase/migrations/20261125231231_support_ticket_
 const performanceMigration = await readFile('supabase/migrations/20261126094102_expand_support_ticket_performance.sql','utf8');
 await db.exec(performanceMigration);
 await db.exec(performanceMigration);
+await db.exec(await readFile('supabase/migrations/20261220120000_support_ticket_performance_range.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261126100622_scope_support_ticket_history_to_assignee.sql','utf8'));
 await db.exec(`create table public.site_settings(key text primary key,value jsonb not null,updated_at timestamptz not null default now(),updated_by uuid references auth.users(id))`);
 await db.exec(await readFile('supabase/migrations/20261219150000_ticketing_availability.sql','utf8'));
@@ -87,6 +88,7 @@ const argTypes: Record<string,Record<string,string>> = {
   change_support_request:{p_request_id:'uuid',p_actor_id:'uuid',p_staff:'boolean',p_action:'text',p_message_id:'uuid',p_body:'text',p_status:'text',p_assignee:'uuid'},
   exchange_support_access:{p_link_hash:'text',p_session_hash:'text'},
   support_ticket_performance:{p_period:'text',p_date:'date'},
+  support_ticket_performance_range:{p_from_date:'date',p_through_date:'date'},
   support_assigned_contact_history:{p_request_id:'uuid',p_offset:'integer',p_include_crm:'boolean',p_assignee:'uuid'}
 };
 const service = {
@@ -298,6 +300,22 @@ try {
   });
   assert.deepEqual(daily.daily, [{ day: '2026-07-15', received: 1, completed: 1, reopened: 1 }]);
   assert.equal(daily.agents.find((agent: any) => agent.id === otherStaff).assignedUnanswered, 1);
+  const rangeReport = await service.rpc('support_ticket_performance_range', {
+    p_from_date: '2026-07-15', p_through_date: '2026-07-15',
+  });
+  assert.equal(rangeReport.error, null);
+  assert.equal(rangeReport.data.fromDate, '2026-07-15');
+  assert.deepEqual(rangeReport.data.performance, daily.performance);
+  assert.deepEqual(rangeReport.data.daily, [{ day: '2026-07-15', received: 1, completed: 1, reopened: 1 }]);
+  assert.deepEqual(rangeReport.data.agents.find((agent: any) => agent.id === staffId), {
+    id: staffId, role: 'staff', preferred_name: null, tickets: 2, replies: 3, completed: 1,
+  });
+  const extendedRange = await service.rpc('support_ticket_performance_range', {
+    p_from_date: '2026-07-15', p_through_date: '2026-07-16',
+  });
+  assert.equal(extendedRange.data.agents.find((agent: any) => agent.id === staffId).replies, 4);
+  assert.equal(extendedRange.data.daily.length, 2);
+  await assert.rejects(db.query("select public.support_ticket_performance_range('2026-07-15','2027-08-20')"), /400 days/);
   ticketingEnabled = false;
   assert.deepEqual(await json('/status'), { enabled: false });
   const disabledTicket = await request('/requests', { actor: userA, method: 'POST', body: { id: randomUUID(), name: 'Test', category: 'technical', subject: 'Paused request', message: 'A new support question' } });
@@ -317,6 +335,7 @@ try {
   await db.exec('set role authenticated');
   await assert.rejects(db.query("select public.support_ticket_analytics('day','2026-07-15')"), /permission denied/);
   await assert.rejects(db.query("select public.support_ticket_performance('day','2026-07-15')"), /permission denied/);
+  await assert.rejects(db.query("select public.support_ticket_performance_range('2026-07-15','2026-07-16')"), /permission denied/);
   await assert.rejects(db.query('select public.support_contact_history($1,0,true)', [untouched]), /permission denied/);
   await db.exec('reset role');
   const historyPath = `/staff/requests/${untouched}/history`;

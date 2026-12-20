@@ -69,6 +69,7 @@ const CommsPortal = lazy(() => import('./components/CommsPortal'));
 const OnlineUsersPage = lazy(() => import('./components/OnlineUsersPage'));
 const CustomerArchivePage = lazy(() => import('./components/CustomerArchivePage'));
 const AdminAuditLogPage = lazy(() => import('./components/AdminAuditLogPage'));
+const ServiceReportMaker = lazy(() => import('./components/ServiceReportMaker'));
 const StaffChat = lazy(() => import('./components/StaffChat'));
 const DeveloperPage = lazy(() => import('./components/DeveloperPage').then(({ DeveloperPage }) => ({ default: DeveloperPage })));
 const NewsUpdatesPage = lazy(() => import('./components/NewsUpdatesPage').then(({ NewsUpdatesPage }) => ({ default: NewsUpdatesPage })));
@@ -495,7 +496,7 @@ export default function App() {
       <div className="q-scroll-page bg-slate-950 text-slate-100">
         <StatusPageButton />
         <CrmDraftProvider key={currentUser.id} userId={currentUser.id}><CrmNotifications userId={currentUser.id} /><Suspense fallback={<LoadingView label="Loading CRM..." />}>
-          <CrmWorkspace onPreview={startPreview} view={isChatRoute?'chat':isOnlineUsersRoute?'online':isCommsRoute?'communications':crmView} onSignOut={handleSignOut}>{crmView === 'community-outreach' || crmView === 'university-outreach' ? <OutreachPage scope={crmView==='community-outreach'?'community':'university'}/> : isChatRoute ? <StaffChat /> : isOnlineUsersRoute ? <OnlineUsersPage onSignOut={handleSignOut} /> : isCommsRoute ? <CommsPortal onSignOut={handleSignOut} canBulkEdit={canManageSupportTickets(crmRole)} canDeleteTickets={crmRole === 'partner_admin'} canEscalate={canEscalateTickets} /> : crmView === 'contacts' ? <CrmContacts /> : crmView === 'customer-archive' ? <CustomerArchivePage /> : crmView === 'audit-log' ? <AdminAuditLogPage /> : <AdminPanel view={crmView} adminMode={isAdminFunctionsRoute} onClose={() => window.location.assign('/app')} onPreview={startPreview} enabled={launchEnabled} onToggle={setLaunchEnabled} onSignOut={handleSignOut} />}</CrmWorkspace>
+          <CrmWorkspace onPreview={startPreview} view={isChatRoute?'chat':isOnlineUsersRoute?'online':isCommsRoute?'communications':crmView} onSignOut={handleSignOut}>{crmView === 'community-outreach' || crmView === 'university-outreach' ? <OutreachPage scope={crmView==='community-outreach'?'community':'university'}/> : isChatRoute ? <StaffChat /> : isOnlineUsersRoute ? <OnlineUsersPage onSignOut={handleSignOut} /> : isCommsRoute ? <CommsPortal onSignOut={handleSignOut} canBulkEdit={canManageSupportTickets(crmRole)} canDeleteTickets={crmRole === 'partner_admin'} canEscalate={canEscalateTickets} /> : crmView === 'contacts' ? <CrmContacts /> : crmView === 'customer-archive' ? <CustomerArchivePage /> : crmView === 'audit-log' ? <AdminAuditLogPage /> : crmView === 'service-reports' ? <ServiceReportMaker /> : <AdminPanel view={crmView} adminMode={isAdminFunctionsRoute} onClose={() => window.location.assign('/app')} onPreview={startPreview} enabled={launchEnabled} onToggle={setLaunchEnabled} onSignOut={handleSignOut} />}</CrmWorkspace>
         </Suspense></CrmDraftProvider>
       </div>
     );
