@@ -88,6 +88,13 @@ serviceReportsRouter.get('/service-report', asyncHandler(async (req, res) => {
     });
     if (error || !data) {
       console.error(`[Service Report] Ticket query failed requestId=${getRequestId(req)}`, error?.message ?? 'No report returned');
+      if (error?.code === 'PGRST202' || error?.code === '42883' ||
+          /support_ticket_performance_range.*(not found|does not exist)/i.test(error?.message ?? '')) {
+        return res.status(503).json({
+          error: 'Service report database migration is not applied. Ask a repository administrator to configure the Supabase production migration secrets and rerun the migration workflow.',
+          code: 'SERVICE_REPORT_MIGRATION_REQUIRED',
+        });
+      }
       return res.status(503).json({ error: 'Ticket performance data is temporarily unavailable.' });
     }
 

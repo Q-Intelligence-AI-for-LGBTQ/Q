@@ -46,6 +46,12 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       ? Response.json({ role: 'partner_admin' })
       : Response.json([{ id: userId }]);
   }
+  if (url.pathname === '/rest/v1/rpc/support_ticket_performance_range') {
+    return Response.json({
+      code: 'PGRST202',
+      message: 'Could not find the function support_ticket_performance_range',
+    }, { status: 404 });
+  }
   if (url.pathname === '/rest/v1/security_events') {
     let rows = securityEvents.filter(row => {
       const start = url.searchParams.get('occurred_at');
@@ -100,11 +106,11 @@ async function post(body: unknown, token?: string) {
   });
 }
 
-async function getReport(signIns: boolean, signOuts: boolean) {
+async function getReport(signIns: boolean, signOuts: boolean, tickets = false) {
   const query = new URLSearchParams({
     from: '2026-07-15',
     through: '2026-07-15',
-    tickets: 'false',
+    tickets: String(tickets),
     audit: 'false',
     signIns: String(signIns),
     signOuts: String(signOuts),
@@ -144,4 +150,21 @@ test('service reports can select sign-in and sign-out logs independently', async
   assert.deepEqual(signInsOnly.audit.events.map((event: { action: string }) => event.action), ['Signed in']);
   const signOutsOnly = await getReport(false, true);
   assert.deepEqual(signOutsOnly.audit.events.map((event: { action: string }) => event.action), ['Signed out']);
+});
+
+test('service reports explain when the range-report migration is not deployed', async () => {
+  const query = new URLSearchParams({
+    from: '2026-07-15',
+    through: '2026-07-15',
+    tickets: 'true',
+    audit: 'false',
+    signIns: 'false',
+    signOuts: 'false',
+    audience: 'all',
+  });
+  const response = await fetch(`${origin}/api/v1/admin/service-report?${query}`, {
+    headers: { Authorization: 'Bearer valid-session' },
+  });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'SERVICE_REPORT_MIGRATION_REQUIRED');
 });
