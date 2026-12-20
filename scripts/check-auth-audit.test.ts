@@ -6,6 +6,7 @@ import { userActivityRouter } from '../server/routes/userActivity.js';
 
 const userId = '93e8d037-e47c-4c64-bfa7-77d64cb4966a';
 const staffId = '53e8d037-e47c-4c64-bfa7-77d64cb4966a';
+const customerId = '13e8d037-e47c-4c64-bfa7-77d64cb4966a';
 const inserted: Record<string, unknown>[] = [];
 const securityEvents = [
   { id: '00000000-0000-4000-8000-000000000001', occurred_at: '2026-07-15T10:00:00.000Z', actor_id: staffId, subject_id: null, action: 'auth.sign_in', outcome: 'allowed' },
@@ -57,8 +58,8 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (select === 'id,role,preferred_name') {
       const profile = { id: staffId, role: 'staff', preferred_name: null };
       if (url.searchParams.get('id') === `eq.${staffId}`) return Response.json(profile);
-      if (url.searchParams.get('id') === `eq.${userId}`) {
-        return Response.json({ id: userId, role: 'partner_admin', preferred_name: null });
+      if (url.searchParams.get('id') === `eq.${customerId}`) {
+        return Response.json({ id: customerId, role: 'user', preferred_name: null });
       }
       return Response.json([profile]);
     }
@@ -234,7 +235,7 @@ test('service reports list safe staff options and filter tickets and audit event
 });
 
 test('service reports reject malformed and non-staff filters', async () => {
-  for (const selectedId of ['not-a-uuid', userId]) {
+  for (const selectedId of ['not-a-uuid', customerId]) {
     const query = new URLSearchParams({
       from: '2026-07-15',
       through: '2026-07-15',
@@ -247,7 +248,7 @@ test('service reports reject malformed and non-staff filters', async () => {
     const response = await fetch(`${origin}/api/v1/admin/service-report?${query}`, {
       headers: { Authorization: 'Bearer valid-session' },
     });
-    assert.equal(response.status, 400);
+    assert.equal(response.status, 400, `selected ID ${selectedId}`);
   }
 });
 
