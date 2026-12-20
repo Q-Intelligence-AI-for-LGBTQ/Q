@@ -5,11 +5,18 @@ import { serviceReportsRouter } from '../server/routes/serviceReports.js';
 import { userActivityRouter } from '../server/routes/userActivity.js';
 
 const userId = '93e8d037-e47c-4c64-bfa7-77d64cb4966a';
+const staffId = '53e8d037-e47c-4c64-bfa7-77d64cb4966a';
 const inserted: Record<string, unknown>[] = [];
 const securityEvents = [
-  { id: '00000000-0000-4000-8000-000000000001', occurred_at: '2026-07-15T10:00:00.000Z', actor_id: userId, action: 'auth.sign_in', outcome: 'allowed' },
-  { id: '00000000-0000-4000-8000-000000000002', occurred_at: '2026-07-15T11:00:00.000Z', actor_id: userId, action: 'auth.sign_out', outcome: 'allowed' },
-  { id: '00000000-0000-4000-8000-000000000003', occurred_at: '2026-07-15T12:00:00.000Z', actor_id: userId, action: 'admin.test', outcome: 'allowed' },
+  { id: '00000000-0000-4000-8000-000000000001', occurred_at: '2026-07-15T10:00:00.000Z', actor_id: staffId, subject_id: null, action: 'auth.sign_in', outcome: 'allowed' },
+  { id: '00000000-0000-4000-8000-000000000002', occurred_at: '2026-07-15T11:00:00.000Z', actor_id: staffId, subject_id: null, action: 'auth.sign_out', outcome: 'allowed' },
+  { id: '00000000-0000-4000-8000-000000000003', occurred_at: '2026-07-15T12:00:00.000Z', actor_id: userId, subject_id: staffId, action: 'admin.test', outcome: 'allowed' },
+  { id: '00000000-0000-4000-8000-000000000004', occurred_at: '2026-07-15T13:00:00.000Z', actor_id: userId, subject_id: null, action: 'admin.unrelated', outcome: 'allowed' },
+];
+const crmActivities = [
+  { id: '00000000-0000-4000-8000-000000000005', created_at: '2026-07-15T14:00:00.000Z', actor_id: staffId, user_id: userId, activity_type: 'staff_note' },
+  { id: '00000000-0000-4000-8000-000000000006', created_at: '2026-07-15T15:00:00.000Z', actor_id: userId, user_id: staffId, activity_type: 'customer_update' },
+  { id: '00000000-0000-4000-8000-000000000007', created_at: '2026-07-15T16:00:00.000Z', actor_id: userId, user_id: userId, activity_type: 'unrelated' },
 ];
 const previousFetch = globalThis.fetch;
 const previousEnv = {
@@ -36,15 +43,23 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     }
     return Response.json({ id: userId, aud: 'authenticated', role: 'authenticated' });
   }
+  if (url.pathname === `/auth/v1/admin/users/${staffId}`) {
+    return Response.json({ user: { id: staffId, user_metadata: { full_name: 'Support Tester' } } });
+  }
   if (url.pathname === '/rest/v1/security_events' && (init?.method ?? request?.method) === 'POST') {
     const body = init?.body ?? await request?.clone().text();
     inserted.push(JSON.parse(String(body)) as Record<string, unknown>);
     return new Response(null, { status: 201 });
   }
   if (url.pathname === '/rest/v1/profiles') {
-    return url.searchParams.get('select') === 'role'
-      ? Response.json({ role: 'partner_admin' })
-      : Response.json([{ id: userId }]);
+    const select = url.searchParams.get('select');
+    if (select === 'role') return Response.json({ role: 'partner_admin' });
+    if (select === 'id,role,preferred_name') {
+      const profile = { id: staffId, role: 'staff', preferred_name: null };
+      return url.searchParams.has('id') ? Response.json(profile) : Response.json([profile]);
+    }
+    const actorFilter = url.searchParams.get('id') || '';
+    return Response.json(actorFilter.includes(staffId) ? [{ id: staffId }] : []);
   }
   if (url.pathname === '/rest/v1/rpc/support_ticket_performance_range') {
     return Response.json({
@@ -52,12 +67,40 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       message: 'Could not find the function support_ticket_performance_range',
     }, { status: 404 });
   }
+  if (url.pathname === '/rest/v1/rpc/support_ticket_assigned_performance_range') {
+    const body = JSON.parse(String(init?.body ?? await request?.clone().text())) as { p_staff_id: string };
+    if (body.p_staff_id !== staffId) return Response.json({ message: 'Unexpected staff filter' }, { status: 400 });
+    return Response.json({
+      fromDate: '2026-07-15',
+      throughDate: '2026-07-15',
+      performance: { assigned: 1, received: 1, responded: 1, completed: 0, reopened: 0, medianResponseMinutes: 30, p90ResponseMinutes: 30, medianCompletionMinutes: null, p90CompletionMinutes: null },
+      agents: [{ id: staffId, role: 'staff', preferred_name: null, tickets: 1, replies: 1, completed: 0 }],
+      daily: [],
+      breakdown: [],
+    });
+  }
+  if (url.pathname === '/rest/v1/crm_activities') {
+    const timestamps = url.searchParams.getAll('created_at');
+    const start = timestamps.find(value => value.startsWith('gte.')) ?? '';
+    const end = timestamps.find(value => value.startsWith('lt.')) ?? '';
+    const staffFilter = url.searchParams.get('or')?.includes(staffId) ?? false;
+    let rows = crmActivities.filter(row =>
+      (!start || !start.startsWith('gte.') || row.created_at >= start.slice(4))
+      && (!end || !end.startsWith('lt.') || row.created_at < end.slice(3))
+      && (!staffFilter || row.actor_id === staffId || row.user_id === staffId));
+    if ((init?.method ?? request?.method) === 'HEAD') {
+      return new Response(null, { status: 200, headers: { 'content-range': `*/${rows.length}` } });
+    }
+    return Response.json(rows);
+  }
   if (url.pathname === '/rest/v1/security_events') {
+    const timestamps = url.searchParams.getAll('occurred_at');
+    const start = timestamps.find(value => value.startsWith('gte.'));
+    const end = timestamps.find(value => value.startsWith('lt.'));
     let rows = securityEvents.filter(row => {
-      const start = url.searchParams.get('occurred_at');
-      const end = url.searchParams.get('occurred_at');
       return (!start || !start.startsWith('gte.') || row.occurred_at >= start.slice(4))
-        && (!end || !end.startsWith('lt.') || row.occurred_at < end.slice(3));
+        && (!end || !end.startsWith('lt.') || row.occurred_at < end.slice(3))
+        && (!url.searchParams.get('or')?.includes(staffId) || row.actor_id === staffId || row.subject_id === staffId);
     });
     const actionFilter = url.searchParams.get('action');
     if (actionFilter?.startsWith('in.(')) {
@@ -123,6 +166,24 @@ async function getReport(signIns: boolean, signOuts: boolean, tickets = false) {
   return response.json();
 }
 
+async function getStaffReport() {
+  const query = new URLSearchParams({
+    from: '2026-07-15',
+    through: '2026-07-15',
+    tickets: 'true',
+    audit: 'true',
+    signIns: 'true',
+    signOuts: 'true',
+    audience: 'all',
+    staffId,
+  });
+  const response = await fetch(`${origin}/api/v1/admin/service-report?${query}`, {
+    headers: { Authorization: 'Bearer valid-session' },
+  });
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
 test('records only authenticated sign-in and sign-out events for the verified user', async () => {
   for (const action of ['auth.sign_in', 'auth.sign_out']) {
     const response = await post({ action }, 'valid-session');
@@ -150,6 +211,22 @@ test('service reports can select sign-in and sign-out logs independently', async
   assert.deepEqual(signInsOnly.audit.events.map((event: { action: string }) => event.action), ['Signed in']);
   const signOutsOnly = await getReport(false, true);
   assert.deepEqual(signOutsOnly.audit.events.map((event: { action: string }) => event.action), ['Signed out']);
+});
+
+test('service reports list safe staff options and filter tickets and audit events by staff member', async () => {
+  const staffResponse = await fetch(`${origin}/api/v1/admin/service-report/staff`, {
+    headers: { Authorization: 'Bearer valid-session' },
+  });
+  assert.equal(staffResponse.status, 200);
+  const staffList = await staffResponse.json();
+  assert.deepEqual(staffList.staff, [{ id: staffId, name: 'Support Tester', role: 'staff' }]);
+
+  const report = await getStaffReport();
+  assert.equal(report.staffName, 'Support Tester');
+  assert.equal(report.tickets.performance.assigned, 1);
+  assert.deepEqual(report.audit.events.map((event: { action: string }) => event.action), [
+    'Signed in', 'Signed out', 'admin.test', 'crm.staff_note', 'crm.customer_update',
+  ]);
 });
 
 test('service reports explain when the range-report migration is not deployed', async () => {

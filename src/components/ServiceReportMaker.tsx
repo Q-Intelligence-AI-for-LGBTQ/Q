@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import { getSupabaseClient } from '../services/supabase';
 
@@ -14,6 +14,7 @@ type Sections = {
 
 type TicketReport = {
   performance: {
+    assigned?: number;
     received: number;
     responded: number;
     completed: number;
@@ -37,9 +38,12 @@ type AuditReport = {
 type Report = {
   fromDate: string;
   throughDate: string;
+  staffName?: string | null;
   tickets?: TicketReport;
   audit?: AuditReport;
 };
+
+type StaffOption = { id: string; name: string; role: string };
 
 type GeneratedReport = {
   data: Report;
@@ -100,6 +104,7 @@ function csvRows(report: GeneratedReport) {
     ['Report', 'Customer service report'],
     ['From', report.data.fromDate],
     ['Through', report.data.throughDate],
+    ['Staff member', report.data.staffName || 'All staff'],
     ['Generated', new Date().toISOString()],
     [],
     ['Section', 'Metric', 'Detail', 'Value', 'Timestamp', 'Audience', 'Action', 'Result', 'Source'],
@@ -107,6 +112,7 @@ function csvRows(report: GeneratedReport) {
   const ticket = report.data.tickets;
   if (ticket && report.sections.performance) {
     const metrics: [string, string | number][] = [
+      ...(ticket.performance.assigned === undefined ? [] : [['Tickets assigned to staff member', ticket.performance.assigned] as [string, number]]),
       ['Tickets received', ticket.performance.received],
       ['Received and replied to by period end', ticket.performance.responded],
       ['Completions', ticket.performance.completed],
@@ -180,10 +186,12 @@ function downloadPdf(report: GeneratedReport) {
 
   write('Customer service report', true);
   write(`Reporting period: ${report.data.fromDate} to ${report.data.throughDate}`);
+  write(`Staff member: ${report.data.staffName || 'All staff'}`);
   write(`Generated: ${eventTime(new Date().toISOString())} (UK time)`);
   if (ticket && report.sections.performance) {
     heading('Ticket performance');
     for (const [label, value] of [
+      ...(ticket.performance.assigned === undefined ? [] : [['Tickets assigned to staff member', count(ticket.performance.assigned)]]),
       ['Tickets received', count(ticket.performance.received)],
       ['Received and replied to by period end', count(ticket.performance.responded)],
       ['Completions', count(ticket.performance.completed)],
@@ -224,6 +232,10 @@ export default function ServiceReportMaker() {
   const today = londonDate(new Date());
   const [from, setFrom] = useState(() => shiftDate(today, -29));
   const [through, setThrough] = useState(today);
+  const [staffId, setStaffId] = useState('');
+  const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
+  const [staffLoading, setStaffLoading] = useState(true);
+  const [staffError, setStaffError] = useState('');
   const [audience, setAudience] = useState<AuditReport['audience']>('all');
   const [sections, setSections] = useState<Sections>({
     performance: true, daily: true, agents: true, breakdown: true, audit: true,
@@ -232,6 +244,29 @@ export default function ServiceReportMaker() {
   const [generated, setGenerated] = useState<GeneratedReport>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    async function loadStaff() {
+      try {
+        const session = (await getSupabaseClient()?.auth.getSession())?.data.session;
+        if (!session) throw new Error('Sign in with an administrator account to load staff.');
+        const response = await fetch('/api/v1/admin/service-report/staff', {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          cache: 'no-store',
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Unable to load staff.');
+        if (active) setStaffOptions(result.staff as StaffOption[]);
+      } catch (reason) {
+        if (active) setStaffError(reason instanceof Error ? reason.message : 'Unable to load staff.');
+      } finally {
+        if (active) setStaffLoading(false);
+      }
+    }
+    void loadStaff();
+    return () => { active = false; };
+  }, []);
 
   const updateSection = (section: keyof Sections, checked: boolean) => {
     setSections(current => ({ ...current, [section]: checked }));
@@ -268,6 +303,7 @@ export default function ServiceReportMaker() {
         signOuts: String(sections.signOuts),
         audience,
       });
+      if (staffId) query.set('staffId', staffId);
       const response = await fetch(`/api/v1/admin/service-report?${query}`, {
         headers: { Authorization: `Bearer ${session.access_token}` },
         cache: 'no-store',
@@ -301,6 +337,14 @@ export default function ServiceReportMaker() {
           <input required type="date" value={through} min={from || undefined} onChange={event => { setThrough(event.target.value); setGenerated(undefined); }} className="min-h-11 rounded-lg border border-slate-700 bg-slate-950 px-3 [color-scheme:dark]" />
         </label>
       </div>
+      <label className="grid max-w-xl gap-1 text-sm">
+        Staff member
+        <select value={staffId} disabled={staffLoading || Boolean(staffError)} onChange={event => { setStaffId(event.target.value); setGenerated(undefined); }} className="min-h-11 rounded-lg border border-slate-700 bg-slate-950 px-3 disabled:opacity-50">
+          <option value="">{staffLoading ? 'Loading staff…' : 'All staff'}</option>
+          {staffOptions.map(staff => <option key={staff.id} value={staff.id}>{staff.name} · {staff.role.replaceAll('_', ' ')}</option>)}
+        </select>
+      </label>
+      {staffError && <p role="status" className="text-sm text-amber-200">Staff filters are unavailable: {staffError} You can still generate an all-staff report.</p>}
       <fieldset className="grid gap-2 sm:grid-cols-2">
         <legend className="mb-2 text-sm font-semibold">Include sections</legend>
         {(Object.keys(sectionLabels) as (keyof Sections)[]).map(section => (
@@ -329,7 +373,7 @@ export default function ServiceReportMaker() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-lg font-semibold">Report preview</h3>
-            <p className="mt-1 text-sm text-slate-400">{generated.data.fromDate} to {generated.data.throughDate} · {selectedSections.map(section => sectionLabels[section]).join(', ')}</p>
+            <p className="mt-1 text-sm text-slate-400">{generated.data.fromDate} to {generated.data.throughDate} · {generated.data.staffName || 'All staff'} · {selectedSections.map(section => sectionLabels[section]).join(', ')}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={button} onClick={() => downloadCsv(generated)}>Download CSV</button>
@@ -338,6 +382,7 @@ export default function ServiceReportMaker() {
         </div>
         {ticket && generated.sections.performance && <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[
+            ...(ticket.performance.assigned === undefined ? [] : [['Tickets assigned to staff member', ticket.performance.assigned] as [string, number]]),
             ['Tickets received', ticket.performance.received],
             ['Replied to by period end', ticket.performance.responded],
             ['Completions', ticket.performance.completed],
