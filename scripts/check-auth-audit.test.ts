@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import express from 'express';
+import { serviceReportsRouter } from '../server/routes/serviceReports.js';
 import { userActivityRouter } from '../server/routes/userActivity.js';
 
 const userId = '93e8d037-e47c-4c64-bfa7-77d64cb4966a';
 const inserted: Record<string, unknown>[] = [];
+const securityEvents = [
+  { id: '00000000-0000-4000-8000-000000000001', occurred_at: '2026-07-15T10:00:00.000Z', actor_id: userId, action: 'auth.sign_in', outcome: 'allowed' },
+  { id: '00000000-0000-4000-8000-000000000002', occurred_at: '2026-07-15T11:00:00.000Z', actor_id: userId, action: 'auth.sign_out', outcome: 'allowed' },
+  { id: '00000000-0000-4000-8000-000000000003', occurred_at: '2026-07-15T12:00:00.000Z', actor_id: userId, action: 'admin.test', outcome: 'allowed' },
+];
 const previousFetch = globalThis.fetch;
 const previousEnv = {
   supabaseUrl: process.env.SUPABASE_URL,
@@ -35,12 +41,35 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     inserted.push(JSON.parse(String(body)) as Record<string, unknown>);
     return new Response(null, { status: 201 });
   }
+  if (url.pathname === '/rest/v1/profiles') {
+    return url.searchParams.get('select') === 'role'
+      ? Response.json({ role: 'partner_admin' })
+      : Response.json([{ id: userId }]);
+  }
+  if (url.pathname === '/rest/v1/security_events') {
+    let rows = securityEvents.filter(row => {
+      const start = url.searchParams.get('occurred_at');
+      const end = url.searchParams.get('occurred_at');
+      return (!start || !start.startsWith('gte.') || row.occurred_at >= start.slice(4))
+        && (!end || !end.startsWith('lt.') || row.occurred_at < end.slice(3));
+    });
+    const actionFilter = url.searchParams.get('action');
+    if (actionFilter?.startsWith('in.(')) {
+      const actions = actionFilter.slice(4, -1).split(',');
+      rows = rows.filter(row => actions.includes(row.action));
+    }
+    if ((init?.method ?? request?.method) === 'HEAD') {
+      return new Response(null, { status: 200, headers: { 'content-range': `*/${rows.length}` } });
+    }
+    return Response.json(rows);
+  }
   return Response.json({ message: 'Unexpected Supabase request' }, { status: 500 });
 };
 
 const app = express();
 app.use(express.json());
 app.use('/api/activity', userActivityRouter);
+app.use('/api/v1/admin', serviceReportsRouter);
 const server = app.listen(0, '127.0.0.1');
 await new Promise<void>(resolve => server.once('listening', resolve));
 const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -71,6 +100,23 @@ async function post(body: unknown, token?: string) {
   });
 }
 
+async function getReport(signIns: boolean, signOuts: boolean) {
+  const query = new URLSearchParams({
+    from: '2026-07-15',
+    through: '2026-07-15',
+    tickets: 'false',
+    audit: 'false',
+    signIns: String(signIns),
+    signOuts: String(signOuts),
+    audience: 'all',
+  });
+  const response = await fetch(`${origin}/api/v1/admin/service-report?${query}`, {
+    headers: { Authorization: 'Bearer valid-session' },
+  });
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
 test('records only authenticated sign-in and sign-out events for the verified user', async () => {
   for (const action of ['auth.sign_in', 'auth.sign_out']) {
     const response = await post({ action }, 'valid-session');
@@ -91,4 +137,11 @@ test('rejects invalid and unauthenticated authentication activity', async () => 
   assert.equal((await post({ action: 'auth.sign_in', actor_id: userId }, 'valid-session')).status, 400);
   assert.equal((await post({ action: 'auth.sign_in' })).status, 401);
   assert.equal(inserted.length, 2);
+});
+
+test('service reports can select sign-in and sign-out logs independently', async () => {
+  const signInsOnly = await getReport(true, false);
+  assert.deepEqual(signInsOnly.audit.events.map((event: { action: string }) => event.action), ['Signed in']);
+  const signOutsOnly = await getReport(false, true);
+  assert.deepEqual(signOutsOnly.audit.events.map((event: { action: string }) => event.action), ['Signed out']);
 });
