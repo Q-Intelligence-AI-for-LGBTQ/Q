@@ -221,12 +221,12 @@ serviceReportsRouter.get('/service-report', asyncHandler(async (req, res) => {
 
     const securityEvents = (securityResult.data ?? []) as unknown as SecurityEventRow[];
     const crmActivities = (crmResult.data ?? []) as unknown as CrmActivityRow[];
-    const actorIds = [...new Set([
-      ...securityEvents.map(event => event.actor_id),
-      ...crmActivities.map(event => event.actor_id),
+    const relatedUserIds = [...new Set([
+      ...securityEvents.flatMap(event => [event.actor_id, event.subject_id]),
+      ...crmActivities.flatMap(event => [event.actor_id, event.user_id]),
     ].filter((id): id is string => Boolean(id)))];
-    const { data: staffProfiles, error: profileError } = actorIds.length
-      ? await db.from('profiles').select('id').in('id', actorIds).in('role', staffRoles)
+    const { data: staffProfiles, error: profileError } = relatedUserIds.length
+      ? await db.from('profiles').select('id').in('id', relatedUserIds).in('role', staffRoles)
       : { data: [], error: null };
     if (profileError) {
       console.error(`[Service Report] Audit audience lookup failed requestId=${getRequestId(req)}`, profileError.message);
@@ -247,7 +247,7 @@ serviceReportsRouter.get('/service-report', asyncHandler(async (req, res) => {
           : event.action === 'auth.sign_out' ? 'Successful sign-out'
             : event.action.startsWith('ui.') ? 'Observed' : event.outcome,
         source: auditSource(event.action),
-        audience: staffIds.has(event.actor_id ?? '') ? 'staff' : 'customers',
+        audience: staffIds.has(event.actor_id ?? '') || staffIds.has(event.subject_id ?? '') ? 'staff' : 'customers',
       })),
       ...(includeAudit ? crmActivities.filter(event => typeof staffId !== 'string' ||
         event.actor_id === staffId || event.user_id === staffId) : []).map(event => ({
@@ -255,7 +255,7 @@ serviceReportsRouter.get('/service-report', asyncHandler(async (req, res) => {
         action: `crm.${event.activity_type}`,
         result: 'Recorded',
         source: 'CRM activity',
-        audience: staffIds.has(event.actor_id ?? '') || !event.actor_id ? 'staff' : 'customers',
+        audience: staffIds.has(event.actor_id ?? '') || staffIds.has(event.user_id ?? '') || !event.actor_id ? 'staff' : 'customers',
       })),
     ].filter(event => audience === 'all' || event.audience === audience).sort(compareEvents);
     report.audit = { audience, totalEvents: events.length, events };

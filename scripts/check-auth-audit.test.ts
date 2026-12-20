@@ -56,7 +56,11 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (select === 'role') return Response.json({ role: 'partner_admin' });
     if (select === 'id,role,preferred_name') {
       const profile = { id: staffId, role: 'staff', preferred_name: null };
-      return url.searchParams.has('id') ? Response.json(profile) : Response.json([profile]);
+      if (url.searchParams.get('id') === `eq.${staffId}`) return Response.json(profile);
+      if (url.searchParams.get('id') === `eq.${userId}`) {
+        return Response.json({ id: userId, role: 'partner_admin', preferred_name: null });
+      }
+      return Response.json([profile]);
     }
     const actorFilter = url.searchParams.get('id') || '';
     return Response.json(actorFilter.includes(staffId) ? [{ id: staffId }] : []);
@@ -227,6 +231,24 @@ test('service reports list safe staff options and filter tickets and audit event
   assert.deepEqual(report.audit.events.map((event: { action: string }) => event.action), [
     'Signed in', 'Signed out', 'admin.test', 'crm.staff_note', 'crm.customer_update',
   ]);
+});
+
+test('service reports reject malformed and non-staff filters', async () => {
+  for (const selectedId of ['not-a-uuid', userId]) {
+    const query = new URLSearchParams({
+      from: '2026-07-15',
+      through: '2026-07-15',
+      tickets: 'false',
+      audit: 'false',
+      signIns: 'true',
+      signOuts: 'false',
+      staffId: selectedId,
+    });
+    const response = await fetch(`${origin}/api/v1/admin/service-report?${query}`, {
+      headers: { Authorization: 'Bearer valid-session' },
+    });
+    assert.equal(response.status, 400);
+  }
 });
 
 test('service reports explain when the range-report migration is not deployed', async () => {
